@@ -150,19 +150,44 @@ export function parseKiriminWebhookPayload(body: Record<string, unknown>): Parse
   );
   const interactiveTitle = pickStr([listReply, buttonReply, contentObj], ["title", "text"]);
 
-  // Media extraction
-  const mediaObj = (data.media || data.image || body.media || body.image || {}) as Record<
-    string,
-    unknown
-  >;
+  // Media extraction (Image & Video)
+  const mediaObj = (data.media ||
+    data.image ||
+    data.video ||
+    msgObj.media ||
+    msgObj.image ||
+    msgObj.video ||
+    contentObj.media ||
+    contentObj.image ||
+    contentObj.video ||
+    body.media ||
+    body.image ||
+    body.video ||
+    {}) as Record<string, unknown>;
   const attachments = Array.isArray(data.attachments)
     ? (data.attachments[0] as Record<string, unknown> | undefined)
     : undefined;
   const mediaUrl = pickStr(
-    [data, mediaObj, attachments, msgObj, body],
-    ["media_url", "image_url", "file_url", "attachment_url", "url", "link", "download_url"]
+    [data, mediaObj, attachments, msgObj, contentObj, body],
+    [
+      "media_url",
+      "video_url",
+      "image_url",
+      "file_url",
+      "attachment_url",
+      "url",
+      "link",
+      "download_url",
+      "src",
+    ]
   );
-  const mediaCaption = pickStr([data, mediaObj, msgObj, body], ["caption"]);
+  const mediaMimeOrType = pickStr(
+    [mediaObj, attachments, data, msgObj, body],
+    ["mime_type", "mimetype", "media_type", "type"]
+  ).toLowerCase();
+  const isVideoMedia =
+    mediaMimeOrType.includes("video") || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(mediaUrl);
+  const mediaCaption = pickStr([data, mediaObj, msgObj, contentObj, body], ["caption"]);
 
   // Location extraction
   const locObj = (data.location || contentObj.location || msgObj.location || body.location || {}) as Record<
@@ -192,7 +217,7 @@ export function parseKiriminWebhookPayload(body: Record<string, unknown>): Parse
     }
   }
 
-  if (!text && mediaUrl) text = "[FOTO_WHATSAPP]";
+  if (!text && mediaUrl) text = isVideoMedia ? "[VIDEO_WHATSAPP]" : "[FOTO_WHATSAPP]";
   if (!text && latitude !== null && longitude !== null) text = "[LOKASI_WHATSAPP]";
 
   const messageId =

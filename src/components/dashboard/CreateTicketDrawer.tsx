@@ -2,11 +2,12 @@
 
 import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { Lottie } from "lottie-react";
+import completedGreenAnim from "@/assets/completed-green.json";
 import {
   AlertCircle,
   Building2,
   Check,
-  CheckCircle2,
   Copy,
   Droplet,
   FileText,
@@ -245,10 +246,15 @@ export function CreateTicketDrawer({
                 <motion.div
                   initial={{ opacity: 0, scale: 0.97 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  className="py-10 text-center space-y-5"
+                  className="py-8 text-center space-y-5"
                 >
-                  <div className="w-14 h-14 rounded-2xl bg-emerald-500/12 border border-emerald-500/20 text-emerald-500 flex items-center justify-center mx-auto">
-                    <CheckCircle2 className="w-7 h-7" />
+                  <div className="w-28 h-28 mx-auto -my-2 flex items-center justify-center">
+                    <Lottie
+                      src={completedGreenAnim}
+                      autoplay
+                      loop={false}
+                      className="w-28 h-28"
+                    />
                   </div>
                   <div>
                     <h3 className="text-base font-semibold text-fg">Aduan Berhasil Dicatat</h3>

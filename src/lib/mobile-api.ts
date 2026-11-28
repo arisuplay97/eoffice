@@ -418,12 +418,19 @@ export async function handleMobileSendChat(
 ): Promise<MobileApiResponse> {
   const phoneRaw = String(payload.phone ?? payload.noHp ?? "").trim();
   const nama = String(payload.namaPelanggan ?? payload.nama ?? "Pelanggan Mobile").trim();
-  const message = String(payload.message ?? payload.pesan ?? "").trim();
+  const rawMessage = String(payload.message ?? payload.pesan ?? "").trim();
+  const mediaUrlRaw = String(
+    payload.mediaUrl ?? payload.fotoUrl ?? payload.videoUrl ?? payload.attachmentUrl ?? ""
+  ).trim();
+  const mediaUrl = mediaUrlRaw || null;
   const aduanId = payload.aduanId ? String(payload.aduanId).trim() : null;
 
-  if (!phoneRaw || !message) {
-    return fail("VALIDATION_ERROR", "phone dan message wajib diisi.");
+  if (!phoneRaw || (!rawMessage && !mediaUrl)) {
+    return fail("VALIDATION_ERROR", "phone dan message atau mediaUrl wajib diisi.");
   }
+
+  const isVideo = mediaUrl ? /\.(mp4|webm|mov|m4v)(\?|$)/i.test(mediaUrl) : false;
+  const message = rawMessage || (isVideo ? "[Video Pelanggan]" : "[Foto Pelanggan]");
 
   const normalized = normalizePhone(phoneRaw) || phoneRaw.replace(/[^0-9]/g, "");
   const queueKey = `mobile:${normalized}`;
@@ -459,6 +466,7 @@ export async function handleMobileSendChat(
       queueId: queue.id,
       sender: "CUSTOMER",
       message: message.slice(0, 2000),
+      mediaUrl,
       createdAt: now,
     },
   });

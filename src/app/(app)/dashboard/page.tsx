@@ -30,8 +30,9 @@ import type {
   DashboardSectionKey,
   DashboardTicketRow,
 } from "@/components/dashboard/types";
-import AnnouncementPopup from "@/components/AnnouncementPopup";
+import AnnouncementPopup, { CompletedPopup } from "@/components/AnnouncementPopup";
 import { useAduanBaru } from "@/hooks/useAduanBaru";
+import { useAduanSelesai } from "@/hooks/useAduanSelesai";
 import { formatRelative } from "@/lib/utils";
 
 const SECTION_HEADER: Record<
@@ -221,6 +222,7 @@ export default function DashboardPage() {
   }, [data, isAdmin, activeSection]);
 
   const { allBaruAduan, pendingAduan, dismiss, dismissAll } = useAduanBaru(data?.user?.role);
+  const { pendingSelesai, dismissSelesai, dismissAllSelesai } = useAduanSelesai(data?.user?.role);
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
@@ -456,13 +458,26 @@ export default function DashboardPage() {
         onChanged={() => fetchDashboard(true)}
       />
 
-      {/* NON-BLOCKING FLOATING LIVE ALERT */}
+      {/* CENTERED LIVE ALERT POPUPS (INCOMING RED & COMPLETED BLUE) */}
       <AnnouncementPopup
         items={pendingAduan}
+        suppressed={createDrawerOpen}
         onDismiss={dismiss}
         onDismissAll={dismissAll}
         onViewDetail={(id) => {
           dismiss(id);
+          setActiveTicket({ id, tab: "ringkasan" });
+        }}
+        onDashboardRefresh={() => fetchDashboard(true)}
+      />
+
+      <CompletedPopup
+        items={pendingSelesai}
+        suppressed={createDrawerOpen || pendingAduan.length > 0}
+        onDismiss={dismissSelesai}
+        onDismissAll={dismissAllSelesai}
+        onViewDetail={(id) => {
+          dismissSelesai(id);
           setActiveTicket({ id, tab: "ringkasan" });
         }}
         onDashboardRefresh={() => fetchDashboard(true)}

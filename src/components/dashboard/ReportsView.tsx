@@ -6,6 +6,7 @@ import {
   Building2,
   Calendar,
   Download,
+  ExternalLink,
   FileSpreadsheet,
   FileText,
   QrCode,
@@ -15,7 +16,6 @@ import XLSX from "xlsx-js-style";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { CABANG_LIST } from "@/lib/constants";
-import { AnimatedNumber } from "@/components/ui/Controls";
 import type { DashboardUser } from "./types";
 
 interface ReportsViewProps {
@@ -68,7 +68,6 @@ export function ReportsView({ user }: ReportsViewProps) {
     }
   }, [period, cabangId, startDate, endDate]);
 
-  // Auto-load report preview seamlessly whenever filters change (no clunky 2-step manual click!)
   useEffect(() => {
     fetchReport();
   }, [fetchReport]);
@@ -78,27 +77,31 @@ export function ReportsView({ user }: ReportsViewProps) {
     const { meta, stats, rows } = reportData;
 
     const aoa: any[][] = [
-      ["Laporan Gangguan Per Cabang"],
-      ["SIAGA TIARA - PERUMDAM Tirta Ardhia Rinjani"],
-      [`Periode: ${meta.periodLabel || "Semua Periode"}`],
-      [`Cabang : ${meta.cabangLabel || "Semua Cabang"}`],
-      [`Tanggal Cetak: ${meta.tanggalCetak || meta.generatedAt}`],
-      [],
-      ["Detail Aduan Gangguan"],
+      ["PERUMDAM TIRTA ARDHIA RINJANI — KABUPATEN LOMBOK TENGAH"],
+      ["LAPORAN REKAPITULASI PENGADUAN GANGGUAN LAYANAN (SIAGA TIARA)"],
       [
-        `Jumlah Aduan : ${stats.totalAduan}    Selesai : ${stats.totalSelesai}    Telat Respon : ${stats.totalTelatRespon}`,
+        `Periode: ${meta.periodLabel || "Semua Periode"}   |   Cabang: ${
+          meta.cabangLabel || "Semua Cabang"
+        }   |   Tanggal Cetak: ${meta.tanggalCetak || meta.generatedAt}`,
+      ],
+      [
+        `Kode Dokumen: ${meta.reportCode}   |   Verifikasi: ${meta.verificationUrl || "-"}`,
+      ],
+      [],
+      [
+        `Ringkasan: Total Aduan ${stats.totalAduan}   •   Tuntas Selesai ${stats.totalSelesai} (${stats.persenSelesai}%)   •   Terlambat SLA ${stats.totalTelatRespon}`,
       ],
       [],
       [
         "No",
-        "ID",
-        "Waktu",
+        "ID Tiket",
+        "Waktu Masuk",
         "Cabang",
         "Pelanggan",
         "No HP",
-        "Jenis",
+        "Jenis Gangguan",
         "Sumber Aduan",
-        "No Pelanggan",
+        "No Pelanggan (SR)",
         "Status",
         "Petugas",
         "SLA",
@@ -126,26 +129,29 @@ export function ReportsView({ user }: ReportsViewProps) {
 
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     if (ws["A1"]) {
-      ws["A1"].s = { font: { name: "Calibri", sz: 14, bold: true, color: { rgb: "000000" } } };
+      ws["A1"].s = { font: { name: "Calibri", sz: 10, bold: true, color: { rgb: "475569" } } };
     }
-    ["A2", "A3", "A4", "A5", "A8"].forEach((ref) => {
-      if (ws[ref]) ws[ref].s = { font: { name: "Calibri", sz: 10, color: { rgb: "000000" } } };
+    if (ws["A2"]) {
+      ws["A2"].s = { font: { name: "Calibri", sz: 13, bold: true, color: { rgb: "0F172A" } } };
+    }
+    ["A3", "A4"].forEach((ref) => {
+      if (ws[ref]) ws[ref].s = { font: { name: "Calibri", sz: 10, color: { rgb: "334155" } } };
     });
-    if (ws["A7"]) {
-      ws["A7"].s = { font: { name: "Calibri", sz: 11, bold: true, color: { rgb: "000000" } } };
+    if (ws["A6"]) {
+      ws["A6"].s = { font: { name: "Calibri", sz: 10, bold: true, color: { rgb: "0F172A" } } };
     }
 
     const headerCols = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M"];
     headerCols.forEach((col) => {
-      const ref = `${col}10`;
+      const ref = `${col}8`;
       if (ws[ref]) {
         ws[ref].s = {
           font: { name: "Calibri", sz: 10, bold: true, color: { rgb: "FFFFFF" } },
-          fill: { fgColor: { rgb: "0F2744" } },
+          fill: { fgColor: { rgb: "1E293B" } },
           alignment: { horizontal: "center", vertical: "center", wrapText: true },
           border: {
-            top: { style: "thin", color: { rgb: "334155" } },
-            bottom: { style: "thin", color: { rgb: "334155" } },
+            top: { style: "thin", color: { rgb: "1E293B" } },
+            bottom: { style: "thin", color: { rgb: "1E293B" } },
             left: { style: "thin", color: { rgb: "334155" } },
             right: { style: "thin", color: { rgb: "334155" } },
           },
@@ -154,20 +160,20 @@ export function ReportsView({ user }: ReportsViewProps) {
     });
 
     const thinBorder = {
-      top: { style: "thin", color: { rgb: "D1D5DB" } },
-      bottom: { style: "thin", color: { rgb: "D1D5DB" } },
-      left: { style: "thin", color: { rgb: "D1D5DB" } },
-      right: { style: "thin", color: { rgb: "D1D5DB" } },
+      top: { style: "thin", color: { rgb: "E2E8F0" } },
+      bottom: { style: "thin", color: { rgb: "E2E8F0" } },
+      left: { style: "thin", color: { rgb: "E2E8F0" } },
+      right: { style: "thin", color: { rgb: "E2E8F0" } },
     };
 
     rows.forEach((_: any, idx: number) => {
-      const rowNum = 11 + idx;
+      const rowNum = 9 + idx;
       headerCols.forEach((col, cIdx) => {
         const ref = `${col}${rowNum}`;
         if (!ws[ref]) return;
         if (col === "F" || col === "I") ws[ref].t = "s";
         ws[ref].s = {
-          font: { name: "Calibri", sz: 10 },
+          font: { name: "Calibri", sz: 10, color: { rgb: "1E293B" } },
           alignment: {
             horizontal: [0, 1, 2, 9, 11].includes(cIdx) ? "center" : "left",
             vertical: "center",
@@ -182,7 +188,7 @@ export function ReportsView({ user }: ReportsViewProps) {
       { wch: 13 },
       { wch: 18 },
       { wch: 18 },
-      { wch: 25 },
+      { wch: 24 },
       { wch: 16 },
       { wch: 18 },
       { wch: 18 },
@@ -190,14 +196,14 @@ export function ReportsView({ user }: ReportsViewProps) {
       { wch: 14 },
       { wch: 22 },
       { wch: 16 },
-      { wch: 45 },
+      { wch: 44 },
     ];
-    ws["!autofilter"] = { ref: `A10:M${10 + rows.length}` };
+    ws["!autofilter"] = { ref: `A8:M${8 + rows.length}` };
 
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Laporan Gangguan");
+    XLSX.utils.book_append_sheet(wb, ws, "Rekap Pengaduan");
     const cleanCabangFile = (meta.cabangLabel || "Semua").replace(/[^a-zA-Z0-9]/g, "_");
-    XLSX.writeFile(wb, `Laporan_Gangguan_${cleanCabangFile}_${period}.xlsx`);
+    XLSX.writeFile(wb, `Laporan_Pengaduan_${cleanCabangFile}_${period}.xlsx`);
   };
 
   const handleDownloadPdf = () => {
@@ -210,179 +216,231 @@ export function ReportsView({ user }: ReportsViewProps) {
       format: "a4",
     });
 
-    const pageW = doc.internal.pageSize.getWidth();
-    const pageH = doc.internal.pageSize.getHeight();
+    const pageW = doc.internal.pageSize.getWidth(); // 297 mm
+    const pageH = doc.internal.pageSize.getHeight(); // 210 mm
     const marginX = 14;
 
-    // 1. Executive Header Banner
-    doc.setFillColor(15, 39, 68);
-    doc.rect(0, 0, pageW, 28, "F");
-
-    doc.setTextColor(255, 255, 255);
+    // 1. Clean Institutional White Letterhead (Zero Slop Colored Blocks, Zero KPI Cards)
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(14);
-    doc.text("LAPORAN PENGADUAN GANGGUAN LAYANAN", marginX, 11.5);
+    doc.setFontSize(8.2);
+    doc.setTextColor(71, 85, 105);
+    doc.text("PERUMDAM TIRTA ARDHIA RINJANI — KABUPATEN LOMBOK TENGAH", marginX, 13.5);
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(13.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text("LAPORAN REKAPITULASI PENGADUAN GANGGUAN LAYANAN", marginX, 19.8);
 
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(9);
-    doc.setTextColor(203, 213, 225);
-    doc.text("PERUMDAM Tirta Ardhia Rinjani — Sistem SIAGA TIARA", marginX, 17);
-
-    doc.setFontSize(8.2);
-    doc.setTextColor(226, 232, 240);
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
     doc.text(
-      `Periode: ${meta.periodLabel || "Semua Periode"}   |   Cabang: ${meta.cabangLabel || "Semua Cabang"}   |   Dicetak: ${meta.tanggalCetak || meta.generatedAt}`,
+      "Dokumen Resmi Operasional & Pemantauan Kepatuhan SLA — Sistem SIAGA TIARA",
       marginX,
-      23.2
+      24.8
     );
 
+    // Crisp Top-Right Verification QR Code (No Box Clutter)
     if (meta.qrDataUrl) {
-      doc.setFillColor(255, 255, 255);
-      doc.roundedRect(pageW - marginX - 21, 3.5, 21, 21, 1.8, 1.8, "F");
-      doc.addImage(meta.qrDataUrl, "PNG", pageW - marginX - 20, 4.5, 19, 19);
+      const qrSize = 18.5;
+      const qrX = pageW - marginX - qrSize;
+      const qrY = 9.5;
+      doc.addImage(meta.qrDataUrl, "PNG", qrX, qrY, qrSize, qrSize);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(6.3);
+      doc.setTextColor(100, 116, 139);
+      doc.text("Scan Verifikasi", qrX + qrSize / 2, qrY + qrSize + 2.5, { align: "center" });
     }
 
-    // 2. KPI Strip
-    const kpiY = 33;
-    const gap = 4;
-    const boxW = (pageW - marginX * 2 - gap * 3) / 4;
-    const boxH = 15;
-    const kpiBoxes = [
-      { label: "TOTAL ADUAN", value: String(stats.totalAduan), color: [15, 23, 42] as [number, number, number] },
-      { label: "TUNTAS SELESAI", value: String(stats.totalSelesai), color: [5, 150, 105] as [number, number, number] },
-      { label: "TERLAMBAT SLA", value: String(stats.totalTelatRespon), color: [220, 38, 38] as [number, number, number] },
-      { label: "PERSENTASE TUNTAS", value: `${stats.persenSelesai}%`, color: [2, 132, 199] as [number, number, number] },
-    ];
+    // Formal Double Hairline Rule
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.45);
+    doc.line(marginX, 32.5, pageW - marginX, 32.5);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.18);
+    doc.line(marginX, 33.4, pageW - marginX, 33.4);
 
-    kpiBoxes.forEach((b, idx) => {
-      const bx = marginX + idx * (boxW + gap);
-      doc.setFillColor(248, 250, 252);
-      doc.setDrawColor(226, 232, 240);
-      doc.setLineWidth(0.25);
-      doc.roundedRect(bx, kpiY, boxW, boxH, 2, 2, "FD");
+    // 2. Plain-Text Metadata & Summary Line (Zero KPI Cards!)
+    const metaY = 38.5;
+    const col2X = marginX + 108;
 
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(7);
-      doc.setTextColor(100, 116, 139);
-      doc.text(b.label, bx + 4, kpiY + 5.5);
+    doc.setFontSize(8.4);
 
-      doc.setFontSize(13);
-      doc.setTextColor(b.color[0], b.color[1], b.color[2]);
-      doc.text(b.value, bx + 4, kpiY + 12);
+    // Row 1
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(100, 116, 139);
+    doc.text("Periode Laporan", marginX, metaY);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(15, 23, 42);
+    doc.text(`:  ${meta.periodLabel || "Semua Periode"}`, marginX + 27, metaY);
+
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(100, 116, 139);
+    doc.text("Tanggal Cetak", col2X, metaY);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(15, 23, 42);
+    doc.text(`:  ${meta.tanggalCetak || meta.generatedAt}`, col2X + 25, metaY);
+
+    // Row 2
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(100, 116, 139);
+    doc.text("Unit / Cabang", marginX, metaY + 4.8);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(15, 23, 42);
+    doc.text(`:  ${meta.cabangLabel || "Semua Cabang"}`, marginX + 27, metaY + 4.8);
+
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(100, 116, 139);
+    doc.text("Kode Dokumen", col2X, metaY + 4.8);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(15, 23, 42);
+    doc.text(
+      `:  ${meta.reportCode}  (Oleh: ${meta.generatedBy || "Operator"})`,
+      col2X + 25,
+      metaY + 4.8
+    );
+
+    // Plain-Text Statistical Summary Line (Replaces the 4 KPI Cards completely)
+    const summaryY = metaY + 10.6;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text(
+      `Ringkasan Rekapitulasi :   Total Aduan ${stats.totalAduan}   •   Tuntas Selesai ${stats.totalSelesai} (${stats.persenSelesai}%)   •   Terlambat SLA ${stats.totalTelatRespon}`,
+      marginX,
+      summaryY
+    );
+
+    // 3. Clean Editorial Data Table (Total Column Width = 269mm = 297 - 28)
+    const tableBody = rows.map((r: any) => {
+      const srPart = r.noPelanggan && r.noPelanggan !== "-" ? `SR: ${r.noPelanggan}` : "";
+      const hpPart = r.noHp && r.noHp !== "-" ? `${r.noHp}` : "";
+      const subContact = [srPart, hpPart].filter(Boolean).join(" · ");
+      const customerCell = subContact ? `${r.pelanggan || "-"}\n${subContact}` : String(r.pelanggan || "-");
+
+      return [
+        String(r.no),
+        String(r.id || "-"),
+        String(r.waktu || "-"),
+        String(r.cabang || "-"),
+        customerCell,
+        String(r.jenis || "-"),
+        String(r.sumberAduan || "-"),
+        String(r.status || "-"),
+        String(r.sla || "-"),
+        String(r.petugas || "-"),
+        String(r.keterangan || "-"),
+      ];
     });
 
-    // 3. Crisp A4 Landscape Table
-    const tableBody = rows.map((r: any) => [
-      String(r.no),
-      String(r.id || "-"),
-      String(r.waktu || "-"),
-      String(r.cabang || "-"),
-      `${r.pelanggan || "-"}\n${r.noPelanggan && r.noPelanggan !== "-" ? `SR: ${r.noPelanggan}` : ""}${r.noHp && r.noHp !== "-" ? ` · ${r.noHp}` : ""}`.trim(),
-      String(r.jenis || "-"),
-      String(r.sumberAduan || "-"),
-      String(r.status || "-"),
-      String(r.sla || "-"),
-      String(r.petugas || "-"),
-      String(r.keterangan || "-"),
-    ]);
-
     autoTable(doc, {
-      startY: kpiY + boxH + 5,
-      margin: { left: marginX, right: marginX, bottom: 16 },
-      head: [[
-        "No",
-        "ID Tiket",
-        "Waktu Masuk",
-        "Cabang",
-        "Pelanggan & Kontak",
-        "Gangguan",
-        "Sumber",
-        "Status",
-        "SLA",
-        "Petugas",
-        "Keterangan",
-      ]],
-      body: tableBody,
-      theme: "grid",
+      startY: summaryY + 3.8,
+      margin: { top: 14, left: marginX, right: marginX, bottom: 16 },
+      head: [
+        [
+          "No",
+          "ID Tiket",
+          "Waktu Masuk",
+          "Cabang",
+          "Pelanggan & Kontak",
+          "Gangguan",
+          "Sumber",
+          "Status",
+          "SLA",
+          "Petugas",
+          "Keterangan",
+        ],
+      ],
+      body:
+        tableBody.length > 0
+          ? tableBody
+          : [["-", "-", "-", "-", "Tidak ada data aduan pada periode ini", "-", "-", "-", "-", "-", "-"]],
+      theme: "plain",
       styles: {
         font: "helvetica",
         fontSize: 7.5,
-        cellPadding: { top: 2.6, right: 2.4, bottom: 2.6, left: 2.4 },
+        cellPadding: { top: 2.5, right: 2.2, bottom: 2.5, left: 2.2 },
         textColor: [30, 41, 59],
         lineColor: [226, 232, 240],
-        lineWidth: 0.18,
+        lineWidth: { bottom: 0.18, top: 0, left: 0, right: 0 },
         valign: "middle",
         overflow: "linebreak",
       },
       headStyles: {
-        fillColor: [15, 39, 68],
+        fillColor: [30, 41, 59],
         textColor: [255, 255, 255],
         fontStyle: "bold",
-        fontSize: 7.6,
-        halign: "center",
-        cellPadding: { top: 3.2, right: 2.4, bottom: 3.2, left: 2.4 },
+        fontSize: 7.5,
+        halign: "left",
+        lineWidth: 0,
+        cellPadding: { top: 2.8, right: 2.2, bottom: 2.8, left: 2.2 },
       },
       alternateRowStyles: {
-        fillColor: [248, 250, 252],
+        fillColor: [249, 250, 251],
       },
       columnStyles: {
         0: { cellWidth: 9, halign: "center" },
-        1: { cellWidth: 20, halign: "center", fontStyle: "bold" },
-        2: { cellWidth: 24, halign: "center" },
+        1: { cellWidth: 20, fontStyle: "bold" },
+        2: { cellWidth: 24 },
         3: { cellWidth: 22 },
-        4: { cellWidth: 37 },
+        4: { cellWidth: 38 },
         5: { cellWidth: 22 },
-        6: { cellWidth: 24 },
-        7: { cellWidth: 19, halign: "center", fontStyle: "bold" },
-        8: { cellWidth: 21, halign: "center", fontStyle: "bold" },
+        6: { cellWidth: 23 },
+        7: { cellWidth: 19, fontStyle: "bold" },
+        8: { cellWidth: 21, fontStyle: "bold" },
         9: { cellWidth: 24 },
         10: { cellWidth: 47 },
       },
       didParseCell: (hookData) => {
+        if (hookData.section === "head" && hookData.column.index === 0) {
+          hookData.cell.styles.halign = "center";
+        }
         if (hookData.section !== "body") return;
         const txt = String(hookData.cell.raw || "").toLowerCase();
         if (hookData.column.index === 7) {
           if (txt.includes("selesai")) hookData.cell.styles.textColor = [5, 150, 105];
           else if (txt.includes("baru")) hookData.cell.styles.textColor = [2, 132, 199];
-          else if (txt.includes("kendala") || txt.includes("batal")) hookData.cell.styles.textColor = [220, 38, 38];
-          else hookData.cell.styles.textColor = [217, 119, 6];
+          else if (txt.includes("kendala") || txt.includes("batal"))
+            hookData.cell.styles.textColor = [220, 38, 38];
+          else hookData.cell.styles.textColor = [180, 83, 9];
         }
         if (hookData.column.index === 8) {
           if (txt.includes("tepat")) hookData.cell.styles.textColor = [5, 150, 105];
-          else if (txt.includes("terlambat") || txt.includes("lewat")) hookData.cell.styles.textColor = [220, 38, 38];
+          else if (txt.includes("terlambat") || txt.includes("lewat"))
+            hookData.cell.styles.textColor = [220, 38, 38];
           else hookData.cell.styles.textColor = [100, 116, 139];
         }
       },
-      didDrawPage: (pageData) => {
-        const totalPages = doc.getNumberOfPages();
-        doc.setDrawColor(226, 232, 240);
-        doc.setLineWidth(0.2);
-        doc.line(marginX, pageH - 11, pageW - marginX, pageH - 11);
-
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(7.5);
-        doc.setTextColor(100, 116, 139);
-        doc.text(
-          `Kode Verifikasi: ${meta.reportCode}   •   Oleh: ${meta.generatedBy || "Operator"}   •   SIAGA TIARA PERUMDAM Tirta Ardhia Rinjani`,
-          marginX,
-          pageH - 6.5
-        );
-        doc.text(
-          `Halaman ${pageData.pageNumber} dari ${totalPages}`,
-          pageW - marginX,
-          pageH - 6.5,
-          { align: "right" }
-        );
-      },
     });
 
+    // 4. Accurate Multi-Page Footer Stamp (Computed after all pages exist)
+    const totalPages = doc.getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+      doc.setPage(p);
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.2);
+      doc.line(marginX, pageH - 11, pageW - marginX, pageH - 11);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.2);
+      doc.setTextColor(100, 116, 139);
+      doc.text(
+        `Verifikasi Dokumen: ${meta.verificationUrl || meta.reportCode}   •   PERUMDAM Tirta Ardhia Rinjani`,
+        marginX,
+        pageH - 6.8
+      );
+      doc.text(`Halaman ${p} dari ${totalPages}`, pageW - marginX, pageH - 6.8, {
+        align: "right",
+      });
+    }
+
     const cleanCabangFile = (meta.cabangLabel || "Semua").replace(/[^a-zA-Z0-9]/g, "_");
-    doc.save(`Laporan_Gangguan_${cleanCabangFile}_${period}.pdf`);
+    doc.save(`Laporan_Pengaduan_${cleanCabangFile}_${period}.pdf`);
   };
 
   return (
     <div className="space-y-4">
-      {/* Unified Filter & Export Control Strip */}
+      {/* Unified Filter Strip */}
       <div className="card p-4 space-y-3.5">
         {error && (
           <div className="p-3 rounded-lg bg-rose-500/12 border border-rose-500/20 text-rose-500 text-xs font-medium">
@@ -391,7 +449,7 @@ export function ReportsView({ user }: ReportsViewProps) {
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Spring-Animated Period Tabs */}
+          {/* Period Tabs */}
           <div className="flex items-center bg-surface-2/80 border border-line rounded-lg p-0.5 overflow-x-auto max-w-full">
             {PERIOD_CHIPS.map((p) => {
               const active = period === p.key;
@@ -443,7 +501,9 @@ export function ReportsView({ user }: ReportsViewProps) {
               title="Segarkan pratinjau"
               className="btn-outline h-8 w-8 p-0"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-fg-2 ${loading ? "animate-spin text-primary" : ""}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-fg-2 ${loading ? "animate-spin text-primary" : ""}`}
+              />
             </button>
           </div>
         </div>
@@ -473,72 +533,71 @@ export function ReportsView({ user }: ReportsViewProps) {
         )}
       </div>
 
-      {/* Live Preview Workspace */}
+      {/* Live Preview Workspace (Plain-Text Summary + QR + Table — Zero KPI Cards) */}
       {loading && !reportData ? (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-[88px] skeleton rounded-xl" />
-            ))}
-          </div>
+          <div className="h-24 skeleton rounded-xl" />
           <div className="h-64 skeleton rounded-xl" />
         </div>
       ) : reportData ? (
         <div className="space-y-4">
-          {/* 4 Bento KPI Tiles */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div className="card p-4">
-              <div className="text-[11px] font-medium text-fg-3">Total Aduan</div>
-              <div className="text-[26px] font-semibold text-fg leading-none mt-2">
-                <AnimatedNumber value={reportData.stats.totalAduan} />
-              </div>
-            </div>
-            <div className="card p-4">
-              <div className="text-[11px] font-medium text-fg-3">Tuntas Selesai</div>
-              <div className="text-[26px] font-semibold text-emerald-500 leading-none mt-2">
-                <AnimatedNumber value={reportData.stats.totalSelesai} />
-              </div>
-            </div>
-            <div className="card p-4">
-              <div className="text-[11px] font-medium text-fg-3">Terlambat SLA</div>
-              <div className="text-[26px] font-semibold text-rose-500 leading-none mt-2">
-                <AnimatedNumber value={reportData.stats.totalTelatRespon} />
-              </div>
-            </div>
-            <div className="card p-4">
-              <div className="text-[11px] font-medium text-fg-3">Persentase Tuntas</div>
-              <div className="text-[26px] font-semibold text-sky-400 leading-none mt-2">
-                <AnimatedNumber value={reportData.stats.persenSelesai} suffix="%" />
-              </div>
-            </div>
-          </div>
-
-          {/* QR Verification & Crisp Download Bar */}
-          <div className="card p-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
+          {/* Clean Document Summary & Export Header (Plain Text, No KPI Boxes) */}
+          <div className="card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-4 min-w-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={reportData.meta.qrDataUrl}
                 alt="QR Verifikasi Laporan"
-                className="h-12 w-12 rounded-lg bg-white p-1 border border-line shrink-0"
+                className="h-14 w-14 rounded-lg bg-white p-1 border border-line shrink-0"
               />
-              <div>
-                <div className="flex items-center gap-2">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-[13px] font-semibold text-fg">
                     {reportData.meta.reportCode}
                   </span>
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/12 border border-emerald-500/20 text-emerald-500 text-[10px] font-medium">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/12 text-emerald-500 text-[10.5px] font-medium">
                     <QrCode className="w-3 h-3" />
-                    Terverifikasi
+                    QR Terverifikasi
                   </span>
+                  {reportData.meta.verificationUrl && (
+                    <a
+                      href={reportData.meta.verificationUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] text-fg-3 hover:text-fg transition-colors truncate max-w-[280px]"
+                      title={reportData.meta.verificationUrl}
+                    >
+                      <span className="truncate font-mono">{reportData.meta.verificationUrl}</span>
+                      <ExternalLink className="w-3 h-3 shrink-0" />
+                    </a>
+                  )}
                 </div>
-                <p className="text-[11.5px] text-fg-3 mt-0.5">
-                  {reportData.meta.periodLabel} • {reportData.meta.cabangLabel}
+
+                <p className="text-xs text-fg-2">
+                  Periode <strong className="text-fg font-medium">{reportData.meta.periodLabel}</strong>{" "}
+                  • {reportData.meta.cabangLabel}
+                </p>
+
+                {/* Plain-Text Summary Line */}
+                <p className="text-[12.5px] text-fg-2 pt-0.5 tabular">
+                  Total Aduan:{" "}
+                  <strong className="text-fg font-semibold">{reportData.stats.totalAduan}</strong>
+                  <span className="mx-2 text-fg-3">•</span>
+                  Tuntas Selesai:{" "}
+                  <strong className="text-emerald-500 font-semibold">
+                    {reportData.stats.totalSelesai}
+                  </strong>{" "}
+                  <span className="text-fg-3">({reportData.stats.persenSelesai}%)</span>
+                  <span className="mx-2 text-fg-3">•</span>
+                  Terlambat SLA:{" "}
+                  <strong className="text-rose-500 font-semibold">
+                    {reportData.stats.totalTelatRespon}
+                  </strong>
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleDownloadExcel}
@@ -560,12 +619,12 @@ export function ReportsView({ user }: ReportsViewProps) {
 
           {/* Crisp Hairline Data Preview Table */}
           <div className="card overflow-hidden">
-            <div className="px-4 py-3 border-b border-line flex items-center justify-between">
+            <div className="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-fg">
-                Pratinjau Data ({reportData.rows.length} baris)
+                Pratinjau Data Rekapitulasi ({reportData.rows.length} baris)
               </span>
               <span className="text-[11px] text-fg-3">
-                Menampilkan hingga 25 baris pertama • Semua baris disertakan saat diunduh
+                Menampilkan hingga 25 baris pertama • Seluruh baris disertakan saat ekspor
               </span>
             </div>
             <div className="overflow-x-auto">

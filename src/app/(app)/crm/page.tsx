@@ -6,19 +6,22 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
-  BarChart3,
   Check,
   CheckCheck,
   Copy,
+  Download,
   Droplets,
+  ExternalLink,
   FileText,
+  Film,
+  Image as ImageIcon,
   Info,
-  LayoutDashboard,
+  Loader2,
   MessageSquare,
-  Monitor,
   Moon,
   PanelRightClose,
   PanelRightOpen,
+  Paperclip,
   Phone,
   RefreshCw,
   Search,
@@ -26,8 +29,6 @@ import {
   Smartphone,
   Sparkles,
   Sun,
-  Ticket,
-  Trophy,
   X,
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
@@ -56,6 +57,7 @@ interface CrmQueueItem {
     id: string;
     sender: string;
     message: string;
+    mediaUrl?: string | null;
     createdAt: string;
   }>;
 }
@@ -79,6 +81,13 @@ interface LinkedAduanInfo {
   wilayah: string;
   waktuMasuk: string;
   cabang: { nama: string; kode: string };
+}
+
+interface PendingAttachment {
+  url: string;
+  mediaType: "image" | "video";
+  filename: string;
+  size: number;
 }
 
 function ChannelGlyph({
@@ -226,6 +235,47 @@ function cleanDisplayHandle(phone: string) {
   return phone.replace(/^(fb|ig|mobile|app):/i, "");
 }
 
+function formatFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function isVideoMedia(url?: string | null, messageText?: string | null): boolean {
+  if (!url) return false;
+  if (/\.(mp4|webm|mov|m4v|ogv)(\?|#|$)/i.test(url)) return true;
+  if (/mime=video|video_url|\/video\//i.test(url)) return true;
+  if (messageText && /\[(VIDEO_WHATSAPP|Video|Video Pelanggan)\]/i.test(messageText)) {
+    return true;
+  }
+  return false;
+}
+
+function cleanBubbleCaption(rawText: string, hasMedia: boolean): string {
+  if (!rawText) return "";
+  if (!hasMedia) return rawText;
+  const cleaned = rawText
+    .replace(
+      /^\[(FOTO_WHATSAPP|VIDEO_WHATSAPP|Foto|Video|Foto Pelanggan|Video Pelanggan|Lampiran Media)\]\s*/i,
+      ""
+    )
+    .trim();
+  return cleaned;
+}
+
+function formatThreadPreview(raw?: string | null, fallbackChannelLabel?: string): string {
+  if (!raw) return fallbackChannelLabel ? `Pesan via ${fallbackChannelLabel}` : "Pesan baru";
+  if (/^\[(VIDEO_WHATSAPP|Video|Video Pelanggan)\]$/i.test(raw.trim())) {
+    return "🎬 Lampiran Video";
+  }
+  if (/^\[(FOTO_WHATSAPP|Foto|Foto Pelanggan|Lampiran Media)\]$/i.test(raw.trim())) {
+    return "📷 Lampiran Foto";
+  }
+  return raw
+    .replace(/^\[(VIDEO_WHATSAPP|Video|Video Pelanggan)\]\s*/i, "🎬 ")
+    .replace(/^\[(FOTO_WHATSAPP|Foto|Foto Pelanggan|Lampiran Media)\]\s*/i, "📷 ");
+}
+
 const QUICK_TEMPLATES = [
   {
     title: "Konfirmasi Diterima",
@@ -274,6 +324,9 @@ export default function CrmPage() {
   const [messages, setMessages] = useState<CrmMessageItem[]>([]);
   const [linkedAduan, setLinkedAduan] = useState<LinkedAduanInfo | null>(null);
   const [replyText, setReplyText] = useState("");
+  const [pendingAttachment, setPendingAttachment] = useState<PendingAttachment | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const [sending, setSending] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [deliveryToast, setDeliveryToast] = useState<string | null>(null);
@@ -285,8 +338,14 @@ export default function CrmPage() {
   const [showTemplates, setShowTemplates] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [detailAduanId, setDetailAduanId] = useState<string | null>(null);
+  const [lightboxMedia, setLightboxMedia] = useState<{
+    url: string;
+    type: "image" | "video";
+  } | null>(null);
+  const [failedImageIds, setFailedImageIds] = useState<Record<string, boolean>>({});
 
   const feedEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const selectedQueue = useMemo(
     () => queues.find((q) => q.id === selectedQueueId) || null,
@@ -297,6 +356,13 @@ export default function CrmPage() {
     () => queues.reduce((sum, q) => sum + (q.unreadCount || 0), 0),
     [queues]
   );
+
+  const showToast = useCallback((text: string) => {
+    setDeliveryToast(text);
+    setTimeout(() => {
+      setDeliveryToast((prev) => (prev === text ? null : prev));
+    }, 4500);
+  }, []);
 
   const fetchQueues = useCallback(
     async (silent = false) => {
@@ -357,6 +423,8 @@ export default function CrmPage() {
   useEffect(() => {
     if (selectedQueueId) {
       fetchMessages(selectedQueueId);
+      const msgTimer = setInterval(() => fetchMessages(selectedQueueId), 10_000);
+      return () => clearInterval(msgTimer);
     } else {
       setMessages([]);
       setLinkedAduan(null);
@@ -367,9 +435,53 @@ export default function CrmPage() {
     feedEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length, selectedQueueId]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && lightboxMedia) setLightboxMedia(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightboxMedia]);
+
+  const handleUploadMediaFile = async (file: File) => {
+    if (!file || uploadingMedia) return;
+    setUploadingMedia(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/crm/upload", {
+        method: "POST",
+        body: fd,
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        showToast(json.error || "Gagal mengunggah lampiran media.");
+        return;
+      }
+      setPendingAttachment({
+        url: json.mediaUrl,
+        mediaType: json.mediaType === "video" ? "video" : "image",
+        filename: json.filename || file.name,
+        size: json.size || file.size,
+      });
+    } catch {
+      showToast("Gagal mengunggah file media. Periksa ukuran atau koneksi Anda.");
+    } finally {
+      setUploadingMedia(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
   const handleSendReply = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!selectedQueue || !replyText.trim() || sending) return;
+    if (
+      !selectedQueue ||
+      sending ||
+      uploadingMedia ||
+      (!replyText.trim() && !pendingAttachment)
+    ) {
+      return;
+    }
 
     setSending(true);
     try {
@@ -379,21 +491,26 @@ export default function CrmPage() {
         body: JSON.stringify({
           queueId: selectedQueue.id,
           message: replyText.trim(),
+          mediaUrl: pendingAttachment?.url || undefined,
+          mediaType: pendingAttachment?.mediaType || undefined,
           status: "IN_PROGRESS",
         }),
       });
       const json = await res.json();
       if (res.ok && json.ok) {
         setReplyText("");
+        setPendingAttachment(null);
         setShowTemplates(false);
         if (json.deliveryStatus?.note) {
-          setDeliveryToast(json.deliveryStatus.note);
-          setTimeout(() => setDeliveryToast(null), 4000);
+          showToast(json.deliveryStatus.note);
         }
         await Promise.all([fetchMessages(selectedQueue.id), fetchQueues(true)]);
+      } else {
+        showToast(json.error || "Gagal mengirim pesan.");
       }
     } catch (e) {
       console.error(e);
+      showToast("Terjadi gangguan saat mengirim pesan.");
     } finally {
       setSending(false);
     }
@@ -443,132 +560,67 @@ export default function CrmPage() {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-canvas text-fg">
-      {/* ================= 1. UNIFIED 52PX OBSIDIAN RAIL (Matches DashboardSidebar!) ================= */}
-      <nav className="hidden sm:flex w-[52px] shrink-0 flex-col items-center justify-between py-3 bg-rail border-r border-white/[0.08] select-none">
-        <div className="flex flex-col items-center gap-3">
-          <Link
-            href="/dashboard"
-            title="SIAGA TIARA — Dashboard"
-            className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center shadow-[0_0_16px_rgba(56,189,248,0.3)] hover:opacity-95 transition"
-          >
-            <Droplets className="w-[17px] h-[17px]" />
-          </Link>
-
-          <div className="w-5 h-px bg-white/[0.08]" />
-
-          <div className="flex flex-col items-center gap-1.5">
-            <Link
-              href="/dashboard"
-              title="Ringkasan Dashboard"
-              className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors"
-            >
-              <LayoutDashboard className="w-[17px] h-[17px]" />
-            </Link>
-            <Link
-              href="/dashboard?section=ticketing"
-              title="Daftar Aduan"
-              className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors"
-            >
-              <Ticket className="w-[17px] h-[17px]" />
-            </Link>
-            <div
-              title="Chat Pelanggan (Aktif)"
-              className="relative w-9 h-9 rounded-lg bg-white/[0.12] text-white flex items-center justify-center"
-            >
-              <span className="absolute -left-[6px] top-2 bottom-2 w-[3px] rounded-r-full bg-sky-400" />
-              <MessageSquare className="w-[17px] h-[17px]" />
-            </div>
-            <Link
-              href="/dashboard?section=ranking"
-              title="Ranking Cabang"
-              className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors"
-            >
-              <Trophy className="w-[17px] h-[17px]" />
-            </Link>
-            <Link
-              href="/dashboard?section=reports"
-              title="Laporan & Ekspor"
-              className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors"
-            >
-              <BarChart3 className="w-[17px] h-[17px]" />
-            </Link>
-            <Link
-              href="/tv"
-              title="Mode Layar TV"
-              className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors"
-            >
-              <Monitor className="w-[17px] h-[17px]" />
-            </Link>
-          </div>
-        </div>
-
-        <div className="flex flex-col items-center gap-1.5">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            title={theme === "dark" ? "Mode Terang" : "Mode Gelap"}
-            className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors"
-          >
-            {theme === "dark" ? <Sun className="w-[17px] h-[17px]" /> : <Moon className="w-[17px] h-[17px]" />}
-          </button>
-          <Link
-            href="/dashboard"
-            title="Kembali ke Dashboard"
-            className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors"
-          >
-            <ArrowLeft className="w-[17px] h-[17px]" />
-          </Link>
-        </div>
-      </nav>
-
-      {/* ================= 2. CONVERSATION LIST COLUMN (Clean Kretya/Obsidian List) ================= */}
+      {/* ================= 1. CONVERSATION LIST SIDEBAR (Single Clean Sidebar, Zero Double Rail) ================= */}
       <aside
         className={`${
           selectedQueue ? "hidden md:flex" : "flex"
-        } w-full md:w-[320px] lg:w-[344px] shrink-0 flex-col bg-surface border-r border-line`}
+        } w-full md:w-[336px] lg:w-[360px] shrink-0 flex-col bg-surface border-r border-line`}
       >
-        {/* Compact 54px Header */}
-        <div className="h-[54px] px-4 border-b border-line flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
+        {/* Aligned 64px Top Header with Brand & Back to Dashboard */}
+        <div className="h-16 px-4 border-b border-line flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <Link
               href="/dashboard"
-              className="sm:hidden btn-outline h-8 w-8 p-0 shrink-0"
-              aria-label="Kembali"
+              title="Kembali ke Dashboard"
+              className="btn-outline h-9 px-2.5 gap-1.5 shrink-0 text-xs"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Dashboard</span>
             </Link>
-            <h1 className="text-[14px] font-semibold tracking-tight text-fg truncate">
-              Pesan Pelanggan
-            </h1>
-            {totalUnread > 0 && (
-              <span className="px-1.5 py-0.5 rounded-md bg-rose-500/15 text-rose-500 text-[10px] font-semibold tabular">
-                {totalUnread}
-              </span>
-            )}
+
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shrink-0">
+                <Droplets className="w-3.5 h-3.5" />
+              </div>
+              <h1 className="text-[14px] font-semibold tracking-tight text-fg truncate">
+                Chat Pelanggan
+              </h1>
+              {totalUnread > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-500 text-[10.5px] font-semibold tabular">
+                  {totalUnread}
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => fetchQueues(false)}
               title="Muat ulang percakapan"
               className="btn-ghost h-8 w-8 p-0"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-primary" : ""}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-primary" : ""}`}
+              />
             </button>
             <button
               type="button"
               onClick={toggleTheme}
-              title="Ubah Tema"
-              className="sm:hidden btn-ghost h-8 w-8 p-0"
+              title={theme === "dark" ? "Mode Terang" : "Mode Gelap"}
+              className="btn-ghost h-8 w-8 p-0"
             >
-              {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              {theme === "dark" ? (
+                <Sun className="w-3.5 h-3.5" />
+              ) : (
+                <Moon className="w-3.5 h-3.5" />
+              )}
             </button>
           </div>
         </div>
 
-        {/* Search + Single-Row Channel Strip + Segmented Status (Zero Native <select>!) */}
-        <div className="p-3 space-y-2.5 border-b border-line shrink-0">
+        {/* Search + Channel Strip + Status Tabs */}
+        <div className="p-3.5 space-y-2.5 border-b border-line shrink-0">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-fg-3 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -576,7 +628,7 @@ export default function CrmPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari pelanggan, nomor, tiket..."
-              className="field h-8 pl-8 pr-7 text-xs"
+              className="field h-9 pl-8 pr-7 text-xs"
             />
             {search && (
               <button
@@ -589,11 +641,10 @@ export default function CrmPage() {
             )}
           </div>
 
-          {/* Single-Row 5-Column Channel Selector (Fits 1 clean row, never wraps!) */}
           <div className="grid grid-cols-5 gap-1">
             {(
               [
-                { key: "ALL", label: "All", count: channelCounts.ALL },
+                { key: "ALL", label: "Semua", count: channelCounts.ALL },
                 { key: "WHATSAPP", label: "WA", count: channelCounts.WHATSAPP },
                 { key: "INSTAGRAM", label: "IG", count: channelCounts.INSTAGRAM },
                 { key: "FACEBOOK", label: "FB", count: channelCounts.FACEBOOK },
@@ -624,7 +675,6 @@ export default function CrmPage() {
             })}
           </div>
 
-          {/* Segmented Status Filter Pills */}
           <div className="grid grid-cols-4 gap-0.5 bg-surface-2/80 border border-line rounded-lg p-0.5">
             {STATUS_TABS.map((st) => {
               const active = statusFilter === st.key;
@@ -651,7 +701,7 @@ export default function CrmPage() {
           </div>
         </div>
 
-        {/* Clean Airy Thread List */}
+        {/* Thread List */}
         <div className="flex-1 overflow-y-auto divide-y divide-[color:var(--c-line)]">
           {filteredQueues.length === 0 ? (
             <div className="py-16 px-6 text-center space-y-2">
@@ -668,8 +718,8 @@ export default function CrmPage() {
               const isSelected = selectedQueueId === item.id;
               const chMeta = CHANNEL_META[item.channel];
               const lastMsg = item.messages?.[0] || null;
-              const previewText =
-                lastMsg?.message || item.lastCustomerMessage || `Pesan baru via ${chMeta.label}`;
+              const rawPreview = lastMsg?.message || item.lastCustomerMessage;
+              const previewText = formatThreadPreview(rawPreview, chMeta.label);
               const lastTime = lastMsg?.createdAt || item.updatedAt;
               const isRepliedByAdmin = lastMsg?.sender === "ADMIN" && item.unreadCount === 0;
 
@@ -686,7 +736,6 @@ export default function CrmPage() {
                     <span className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-r-full bg-primary" />
                   )}
 
-                  {/* Circular Avatar + Crisp Brand Badge */}
                   <div className="relative shrink-0">
                     <div
                       className={`w-10 h-10 rounded-full border flex items-center justify-center text-xs font-semibold ${getAvatarTone(
@@ -703,7 +752,6 @@ export default function CrmPage() {
                     </span>
                   </div>
 
-                  {/* Clean Two-Line Thread Content (Zero Cluttered Tag Soup) */}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[13px] font-semibold text-fg truncate">
@@ -728,9 +776,7 @@ export default function CrmPage() {
 
                     {item.aduanId && (
                       <div className="mt-1">
-                        <span className="font-mono text-[10px] text-fg-3">
-                          #{item.aduanId}
-                        </span>
+                        <span className="font-mono text-[10px] text-fg-3">#{item.aduanId}</span>
                       </div>
                     )}
                   </div>
@@ -741,7 +787,7 @@ export default function CrmPage() {
         </div>
       </aside>
 
-      {/* ================= 3. ACTIVE CHAT WORKSPACE ================= */}
+      {/* ================= 2. ACTIVE CHAT WORKSPACE ================= */}
       <main
         className={`${
           selectedQueue ? "flex" : "hidden md:flex"
@@ -749,9 +795,9 @@ export default function CrmPage() {
       >
         {selectedQueue && activeChannelMeta ? (
           <>
-            {/* Compact 54px Conversation Header with 1-Click Segmented Status (Zero <select>) */}
-            <header className="h-[54px] shrink-0 bg-surface border-b border-line px-4 sm:px-5 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
+            {/* Aligned 64px Conversation Header */}
+            <header className="h-16 shrink-0 bg-surface border-b border-line px-4 sm:px-5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
                   onClick={() => setSelectedQueueId(null)}
@@ -762,7 +808,7 @@ export default function CrmPage() {
 
                 <div className="relative shrink-0">
                   <div
-                    className={`w-8 h-8 rounded-full border flex items-center justify-center text-[11px] font-semibold ${getAvatarTone(
+                    className={`w-9 h-9 rounded-full border flex items-center justify-center text-xs font-semibold ${getAvatarTone(
                       selectedQueue.nama
                     )}`}
                   >
@@ -777,7 +823,7 @@ export default function CrmPage() {
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h2 className="text-[13.5px] font-semibold text-fg truncate">
+                    <h2 className="text-[14px] font-semibold text-fg truncate">
                       {selectedQueue.nama}
                     </h2>
                     <span
@@ -793,7 +839,6 @@ export default function CrmPage() {
                 </div>
               </div>
 
-              {/* 1-Click Status Pill Switcher + Quick Actions */}
               <div className="flex items-center gap-2 shrink-0">
                 <div className="hidden sm:flex items-center bg-surface-2/80 border border-line rounded-lg p-0.5">
                   {THREAD_STATUS_ACTIONS.map((st) => {
@@ -803,7 +848,7 @@ export default function CrmPage() {
                         key={st.value}
                         type="button"
                         onClick={() => handleUpdateStatus(st.value)}
-                        className={`h-6 px-2 rounded-md text-[11px] font-medium inline-flex items-center gap-1.5 transition-all ${
+                        className={`h-7 px-2.5 rounded-md text-[11px] font-medium inline-flex items-center gap-1.5 transition-all ${
                           active
                             ? "bg-surface text-fg border border-line shadow-card font-semibold"
                             : "text-fg-3 hover:text-fg-2 border border-transparent"
@@ -844,7 +889,7 @@ export default function CrmPage() {
               </div>
             </header>
 
-            {/* Message Feed Canvas with True Per-Day Date Dividers */}
+            {/* Message Feed Canvas with Full Photo & Video Rendering */}
             <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-4">
               {messages.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center py-12">
@@ -855,7 +900,7 @@ export default function CrmPage() {
                     Mulai percakapan via {activeChannelMeta.label}
                   </p>
                   <p className="text-[11px] text-fg-3 mt-1 max-w-xs">
-                    Belum ada riwayat pesan pada percakapan ini. Tulis balasan resmi di bawah.
+                    Kirim balasan teks, foto, atau video dokumentasi menggunakan kolom pesan di bawah.
                   </p>
                 </div>
               ) : (
@@ -870,6 +915,11 @@ export default function CrmPage() {
                     const showDateDivider =
                       !prevMsg ||
                       getCalendarDayKey(prevMsg.createdAt) !== getCalendarDayKey(msg.createdAt);
+
+                    const hasMedia = Boolean(msg.mediaUrl);
+                    const isVideo =
+                      isVideoMedia(msg.mediaUrl, msg.message) || Boolean(failedImageIds[msg.id]);
+                    const displayCaption = cleanBubbleCaption(msg.message, hasMedia);
 
                     return (
                       <React.Fragment key={msg.id}>
@@ -900,7 +950,7 @@ export default function CrmPage() {
                           )}
 
                           <div
-                            className={`max-w-[78%] sm:max-w-[66%] flex flex-col ${
+                            className={`max-w-[82%] sm:max-w-[68%] flex flex-col ${
                               isOutgoing ? "items-end" : "items-start"
                             }`}
                           >
@@ -912,30 +962,75 @@ export default function CrmPage() {
                               }`}
                             >
                               <div
-                                className={`text-[11px] font-semibold mb-0.5 ${
+                                className={`text-[11px] font-semibold mb-1 ${
                                   isOutgoing ? "opacity-75" : activeChannelMeta.senderText
                                 }`}
                               >
                                 {isOutgoing ? "Anda (Admin)" : selectedQueue.nama}
                               </div>
 
+                              {/* PHOTO OR VIDEO MEDIA ATTACHMENT */}
                               {msg.mediaUrl && (
-                                <a
-                                  href={msg.mediaUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="block my-1.5 overflow-hidden rounded-lg border border-line"
-                                >
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img
-                                    src={msg.mediaUrl}
-                                    alt="Lampiran pelanggan"
-                                    className="max-h-56 w-auto object-cover"
-                                  />
-                                </a>
+                                <div className="my-1.5 space-y-1.5">
+                                  {isVideo ? (
+                                    <div className="overflow-hidden rounded-xl bg-black border border-black/15 max-w-[340px]">
+                                      <video
+                                        src={msg.mediaUrl}
+                                        controls
+                                        playsInline
+                                        preload="metadata"
+                                        className="max-h-72 w-full object-contain bg-black"
+                                      />
+                                      <div className="px-2.5 py-1.5 bg-black/80 flex items-center justify-between text-[10.5px] text-zinc-300">
+                                        <span className="inline-flex items-center gap-1">
+                                          <Film className="w-3 h-3 text-sky-400" />
+                                          Video
+                                        </span>
+                                        <a
+                                          href={msg.mediaUrl}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="inline-flex items-center gap-1 hover:text-white transition-colors"
+                                        >
+                                          <span>Buka penuh</span>
+                                          <ExternalLink className="w-2.5 h-2.5" />
+                                        </a>
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="group relative overflow-hidden rounded-xl border border-black/10 dark:border-white/10 max-w-[340px]">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setLightboxMedia({ url: msg.mediaUrl!, type: "image" })
+                                        }
+                                        className="block w-full text-left cursor-zoom-in"
+                                      >
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                          src={msg.mediaUrl}
+                                          alt="Lampiran foto"
+                                          loading="lazy"
+                                          onError={() => {
+                                            // If customer sent a video URL without file extension, gracefully switch to <video>
+                                            setFailedImageIds((prev) => ({
+                                              ...prev,
+                                              [msg.id]: true,
+                                            }));
+                                          }}
+                                          className="max-h-64 w-auto max-w-full object-cover rounded-xl transition-transform duration-200 group-hover:scale-[1.01]"
+                                        />
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
                               )}
 
-                              <div className="whitespace-pre-wrap break-words">{msg.message}</div>
+                              {displayCaption && (
+                                <div className="whitespace-pre-wrap break-words">
+                                  {displayCaption}
+                                </div>
+                              )}
                             </div>
 
                             <div className="mt-1 px-1 flex items-center gap-1 text-[10px] text-fg-3 tabular">
@@ -958,7 +1053,7 @@ export default function CrmPage() {
               )}
             </div>
 
-            {/* Delivery Feedback Toast */}
+            {/* Delivery / Upload Toast */}
             <AnimatePresence>
               {deliveryToast && (
                 <motion.div
@@ -979,8 +1074,19 @@ export default function CrmPage() {
               )}
             </AnimatePresence>
 
-            {/* UNIFIED FLOATING COMPOSER BAR (Intercom / Linear Grade) */}
+            {/* COMPOSER WITH PHOTO & VIDEO UPLOAD + DRAG & DROP */}
             <div className="relative shrink-0 px-4 sm:px-5 pb-4 pt-1">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handleUploadMediaFile(f);
+                }}
+              />
+
               <AnimatePresence>
                 {showTemplates && (
                   <motion.div
@@ -1021,13 +1127,98 @@ export default function CrmPage() {
 
               <form
                 onSubmit={handleSendReply}
-                className="rounded-xl bg-surface border border-line shadow-card focus-within:border-line-strong transition-colors overflow-hidden"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragActive(true);
+                }}
+                onDragLeave={() => setDragActive(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragActive(false);
+                  const dropped = e.dataTransfer.files?.[0];
+                  if (dropped) handleUploadMediaFile(dropped);
+                }}
+                className={`rounded-xl bg-surface border shadow-card transition-colors overflow-hidden ${
+                  dragActive
+                    ? "border-primary ring-2 ring-primary/20"
+                    : "border-line focus-within:border-line-strong"
+                }`}
               >
+                {/* Staged Attachment Preview Strip */}
+                {(pendingAttachment || uploadingMedia) && (
+                  <div className="px-3.5 py-2.5 bg-surface-2/65 border-b border-line flex items-center justify-between gap-3">
+                    {uploadingMedia ? (
+                      <div className="flex items-center gap-2 text-xs text-fg-2">
+                        <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                        <span>Mengunggah media lampiran...</span>
+                      </div>
+                    ) : pendingAttachment ? (
+                      <>
+                        <div className="flex items-center gap-3 min-w-0">
+                          {pendingAttachment.mediaType === "video" ? (
+                            <video
+                              src={pendingAttachment.url}
+                              muted
+                              playsInline
+                              preload="metadata"
+                              className="w-16 h-12 rounded-lg object-cover bg-black border border-line shrink-0"
+                            />
+                          ) : (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={pendingAttachment.url}
+                              alt={pendingAttachment.filename}
+                              className="w-12 h-12 rounded-lg object-cover border border-line shrink-0"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="px-1.5 py-0.5 rounded bg-surface border border-line text-[10px] font-semibold text-fg-2 inline-flex items-center gap-1">
+                                {pendingAttachment.mediaType === "video" ? (
+                                  <>
+                                    <Film className="w-3 h-3 text-sky-500" />
+                                    Video
+                                  </>
+                                ) : (
+                                  <>
+                                    <ImageIcon className="w-3 h-3 text-emerald-500" />
+                                    Foto
+                                  </>
+                                )}
+                              </span>
+                              <span className="text-xs font-medium text-fg truncate">
+                                {pendingAttachment.filename}
+                              </span>
+                            </div>
+                            <div className="text-[10.5px] text-fg-3 mt-0.5 tabular">
+                              {formatFileSize(pendingAttachment.size)} • Siap dikirim ke{" "}
+                              {activeChannelMeta.label}
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setPendingAttachment(null)}
+                          title="Hapus lampiran"
+                          className="btn-ghost h-7 w-7 p-0 shrink-0"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                )}
+
                 <textarea
                   rows={2}
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
-                  placeholder={`Tulis balasan ke ${selectedQueue.nama} via ${activeChannelMeta.label}...`}
+                  placeholder={
+                    pendingAttachment
+                      ? "Tambahkan keterangan media (opsional) atau langsung tekan Kirim..."
+                      : `Tulis balasan atau seret foto/video untuk ${selectedQueue.nama}...`
+                  }
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
@@ -1036,8 +1227,20 @@ export default function CrmPage() {
                   }}
                   className="w-full max-h-32 resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-[13px] text-fg placeholder:text-fg-3 outline-none leading-relaxed"
                 />
+
                 <div className="px-2.5 py-2 border-t border-line/70 flex items-center justify-between gap-2 bg-surface-2/35">
                   <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={uploadingMedia || sending}
+                      onClick={() => fileInputRef.current?.click()}
+                      title="Unggah Foto atau Video (JPG, PNG, MP4, WebM)"
+                      className="h-7 px-2.5 rounded-md text-[11px] font-medium inline-flex items-center gap-1.5 border bg-surface border-line text-fg-2 hover:text-fg hover:bg-surface-2 transition-colors disabled:opacity-50"
+                    >
+                      <Paperclip className="w-3.5 h-3.5 text-sky-500" />
+                      <span>Foto / Video</span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => setShowTemplates((v) => !v)}
@@ -1050,14 +1253,17 @@ export default function CrmPage() {
                       <Sparkles className="w-3 h-3" />
                       <span>Template</span>
                     </button>
-                    <span className="hidden md:inline text-[10.5px] text-fg-3 pl-1">
+
+                    <span className="hidden xl:inline text-[10.5px] text-fg-3 pl-1">
                       Enter kirim • Shift+Enter baris baru
                     </span>
                   </div>
 
                   <button
                     type="submit"
-                    disabled={sending || !replyText.trim()}
+                    disabled={
+                      sending || uploadingMedia || (!replyText.trim() && !pendingAttachment)
+                    }
                     className="btn-solid h-7 px-3.5 text-[11.5px]"
                   >
                     <span>{sending ? "Mengirim..." : "Kirim"}</span>
@@ -1072,18 +1278,18 @@ export default function CrmPage() {
             <div className="w-12 h-12 rounded-xl bg-surface border border-line flex items-center justify-center text-fg-3 mb-3.5">
               <MessageSquare className="w-5 h-5" />
             </div>
-            <h2 className="text-sm font-semibold text-fg">Pusat Pesan Omnichannel PDAM</h2>
+            <h2 className="text-sm font-semibold text-fg">Chat Pelanggan Omnichannel</h2>
             <p className="text-xs text-fg-3 mt-1 max-w-xs leading-relaxed">
-              Pilih percakapan pelanggan di kolom kiri untuk membaca dan membalas pesan dari WhatsApp, Instagram, Messenger, atau Tiara Mobile.
+              Pilih percakapan di kolom kiri untuk membaca pesan, melihat foto/video pelanggan, dan mengirim balasan.
             </p>
           </div>
         )}
       </main>
 
-      {/* ================= 4. RIGHT CUSTOMER INFO PANEL (Pure Hairline Sections, Zero Stacked Grey Boxes) ================= */}
+      {/* ================= 3. RIGHT CUSTOMER INFO PANEL ================= */}
       {selectedQueue && activeChannelMeta && showInfoPanel && (
-        <aside className="hidden lg:flex w-[272px] shrink-0 flex-col bg-surface border-l border-line overflow-y-auto">
-          <div className="h-[54px] px-4 flex items-center justify-between border-b border-line shrink-0">
+        <aside className="hidden lg:flex w-[276px] shrink-0 flex-col bg-surface border-l border-line overflow-y-auto">
+          <div className="h-16 px-4 flex items-center justify-between border-b border-line shrink-0">
             <span className="text-[12.5px] font-semibold text-fg">Info Pelanggan</span>
             <button
               type="button"
@@ -1095,7 +1301,6 @@ export default function CrmPage() {
           </div>
 
           <div className="divide-y divide-[color:var(--c-line)]">
-            {/* Profile Hero */}
             <div className="p-5 text-center">
               <div className="relative inline-block">
                 <div
@@ -1135,7 +1340,6 @@ export default function CrmPage() {
               </div>
             </div>
 
-            {/* Channel Metadata */}
             <div className="p-4 space-y-2.5 text-xs">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-3">
                 <Info className="w-3.5 h-3.5" />
@@ -1170,7 +1374,6 @@ export default function CrmPage() {
               </div>
             </div>
 
-            {/* Linked Ticket Section */}
             <div className="p-4 space-y-3 text-xs">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-3">
                 <FileText className="w-3.5 h-3.5" />
@@ -1212,6 +1415,50 @@ export default function CrmPage() {
           </div>
         </aside>
       )}
+
+      {/* Fullscreen Media Lightbox Modal */}
+      <AnimatePresence>
+        {lightboxMedia && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setLightboxMedia(null)}
+            className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-w-4xl max-h-[90vh] flex flex-col items-center gap-3"
+            >
+              <div className="w-full flex items-center justify-end gap-2">
+                <a
+                  href={lightboxMedia.url}
+                  download
+                  target="_blank"
+                  rel="noreferrer"
+                  className="h-8 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Unduh / Buka Asli</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLightboxMedia(null)}
+                  className="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={lightboxMedia.url}
+                alt="Pratinjau penuh"
+                className="max-h-[80vh] max-w-full rounded-xl object-contain shadow-2xl"
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Linked Ticket Slide-Over Drawer */}
       <TicketDrawer

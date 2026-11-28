@@ -340,6 +340,49 @@ export async function sendKiriminImage(
   return { ok: false, reason: "Semua varian Kirimin media gagal" };
 }
 
+export async function sendKiriminMedia(
+  phone: string,
+  mediaUrl: string,
+  caption: string,
+  mediaType: "image" | "video" = "image"
+): Promise<KiriminSendResult> {
+  if (mediaType === "image") {
+    return sendKiriminImage(phone, mediaUrl, caption);
+  }
+  const norm = normalizePhone(phone);
+  if (!norm || !mediaUrl) return { ok: false, skipped: true, reason: "Phone/mediaUrl kosong" };
+
+  const cfg = getKiriminConfig();
+  if (!cfg.configured) {
+    await logWaOutbound(norm, "MEDIA_VIDEO", `${caption} [${mediaUrl}]`, "SKIPPED_NO_CONFIG");
+    return { ok: false, skipped: true, reason: "WHATSAPP_API_TOKEN belum dikonfigurasi" };
+  }
+
+  const variants: Array<Record<string, unknown>> = [
+    {
+      phone_number: norm,
+      channel: "whatsapp",
+      message_type: "media",
+      media_url: mediaUrl,
+      media_type: "video",
+      caption,
+    },
+    { phone_number: norm, channel: "whatsapp", message_type: "video", media_url: mediaUrl, caption },
+    { phone_number: norm, channel: "whatsapp", message_type: "media", media_url: mediaUrl, caption },
+  ];
+
+  for (const payload of variants) {
+    const res = await postKirimin(payload);
+    if (res.ok) {
+      await logWaOutbound(norm, "MEDIA_VIDEO", `${caption} [${mediaUrl}]`, "SENT");
+      return res;
+    }
+  }
+
+  await logWaOutbound(norm, "MEDIA_VIDEO", `${caption} [${mediaUrl}]`, "FAILED");
+  return { ok: false, reason: "Pengiriman video WhatsApp gagal" };
+}
+
 /**
  * Single-bubble completion notification: Image Header + Caption + Reply Buttons
  * Fallback chain: Image+Buttons -> Image-only -> Text+Buttons

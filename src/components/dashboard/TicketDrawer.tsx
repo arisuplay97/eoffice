@@ -29,6 +29,7 @@ import {
   UNIT_LIST,
 } from "@/lib/constants";
 import { ConfirmDialog, PhotoDropzone } from "@/components/ui/Controls";
+import { broadcastAduanSelesai } from "@/hooks/useAduanSelesai";
 
 interface TicketDrawerProps {
   aduanId: string | null;
@@ -164,6 +165,7 @@ export function TicketDrawer({
   const handleSaveAction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!aduanId) return;
+    const wasSelesai = detail?.status === "SELESAI";
     setSavingAction(true);
     setFeedback(null);
 
@@ -202,11 +204,37 @@ export function TicketDrawer({
         throw new Error(json.error || "Gagal memperbarui tiket aduan.");
       }
 
+      const assignedNames = (detail?.availablePetugas || [])
+        .filter((p: { id: string }) => selectedPetugasIds.includes(p.id))
+        .map((p: { nama: string }) => p.nama)
+        .join(", ");
+
       setCatatan("");
       setSelectedFile(null);
       setFeedback({ ok: true, text: "Pembaruan tiket berhasil disimpan." });
       await loadDetail(aduanId);
       onChanged?.();
+
+      if (status === "SELESAI" && !wasSelesai) {
+        broadcastAduanSelesai({
+          id: aduanId,
+          namaPelanggan: detail?.namaPelanggan || "-",
+          noPelanggan: detail?.noPelanggan || undefined,
+          noHp: noHp || detail?.noHp || undefined,
+          jenisGangguan: detail?.jenisGangguan || "LAINNYA",
+          prioritas,
+          cabangNama: detail?.cabang?.nama || "Cabang",
+          wilayah: detail?.wilayah || "-",
+          waktuMasuk: detail?.waktuMasuk,
+          waktuSelesai: new Date().toISOString(),
+          sumberAduan: detail?.sumberAduan || "LANGSUNG",
+          keterangan: catatan || detail?.keterangan || "",
+          petugasNama: assignedNames || undefined,
+        });
+        onClose();
+        return;
+      }
+
       setTab("ringkasan");
     } catch (err: unknown) {
       setFeedback({

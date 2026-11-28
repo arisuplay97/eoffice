@@ -106,8 +106,8 @@ export function RightInfoPanel({
 
     return (
       <div className="flex flex-col h-full bg-surface border-l border-line overflow-y-auto">
-        {/* Compact 54px Top Strip */}
-        <div className="h-[54px] px-4 border-b border-line flex items-center justify-between shrink-0">
+        {/* Aligned 64px Top Strip */}
+        <div className="h-16 px-4 border-b border-line flex items-center justify-between shrink-0">
           <span className="text-[12.5px] font-semibold text-fg">Profil &amp; Kehadiran</span>
           {isDrawer ? (
             <button

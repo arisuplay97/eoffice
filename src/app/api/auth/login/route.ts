@@ -10,13 +10,19 @@ const LOGIN_LOCK_SECONDS = 15 * 60; // 15 minutes
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as { username?: string; password?: string; pin?: string };
+    const body = (await req.json()) as {
+      username?: string;
+      password?: string;
+      pin?: string;
+      rememberMe?: boolean;
+    };
     const username = String(body.username || "").trim();
     const enteredSecret = String(body.pin || body.password || "").trim();
+    const rememberMe = Boolean(body.rememberMe);
 
     if (!username || !enteredSecret) {
       return NextResponse.json(
-        { ok: false, error: "Akun dan kata sandi / PIN wajib diisi." },
+        { ok: false, error: "Pilih akun dan masukkan kata sandi." },
         { status: 400 }
       );
     }
@@ -77,7 +83,7 @@ export async function POST(req: NextRequest) {
     if (!isValid) {
       await incrementRateLimit(failKey, LOGIN_LOCK_SECONDS);
       return NextResponse.json(
-        { ok: false, error: "Kata sandi atau PIN tidak sesuai." },
+        { ok: false, error: "Kredensial akun tidak sesuai." },
         { status: 401 }
       );
     }
@@ -115,8 +121,10 @@ export async function POST(req: NextRequest) {
         user.role === Role.SUPER_ADMIN,
     };
 
-    const token = await signSession(sessionUser);
-    await setSessionCookie(token);
+    // 30 days when "Ingat saya" is checked, 12 hours otherwise
+    const maxAgeSeconds = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 12;
+    const token = await signSession(sessionUser, maxAgeSeconds);
+    await setSessionCookie(token, maxAgeSeconds);
 
     return NextResponse.json({
       ok: true,

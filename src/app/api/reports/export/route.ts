@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import os from "node:os";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
@@ -9,6 +10,72 @@ import QRCode from "qrcode";
 import { StatusAduan } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
+
+function isLocalhostHost(hostOrUrl: string): boolean {
+  return /(^|\/\/)(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?(\/|$)/i.test(
+    hostOrUrl.trim()
+  );
+}
+
+function getLanIpv4(): string | null {
+  try {
+    const nets = os.networkInterfaces();
+    const candidates: string[] = [];
+    for (const iface of Object.values(nets)) {
+      if (!iface) continue;
+      for (const addr of iface) {
+        if (addr.family === "IPv4" && !addr.internal && !addr.address.startsWith("169.254.")) {
+          candidates.push(addr.address);
+        }
+      }
+    }
+    // Prefer standard Wi-Fi / LAN private ranges (192.168.x.x, 10.x.x.x) over virtual adapters
+    const preferred = candidates.find(
+      (ip) => ip.startsWith("192.168.") || ip.startsWith("10.")
+    );
+    return preferred || candidates[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+function resolveVerificationBaseUrl(req: NextRequest): string {
+  const envUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_PUBLIC_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  if (envUrl && !isLocalhostHost(envUrl)) {
+    return envUrl;
+  }
+
+  const forwardedHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const hostHeader = forwardedHost || req.headers.get("host")?.trim() || "";
+  const protoHeader =
+    req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
+    (req.url.startsWith("https:") ? "https" : "http");
+
+  if (hostHeader && !isLocalhostHost(hostHeader)) {
+    return `${protoHeader}://${hostHeader}`;
+  }
+
+  const vercelProd = (
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+    process.env.VERCEL_URL ||
+    ""
+  ).trim();
+  if (vercelProd && !isLocalhostHost(vercelProd)) {
+    return vercelProd.startsWith("http") ? vercelProd : `https://${vercelProd}`;
+  }
+
+  // Running on localhost — resolve real LAN IPv4 so phone scanners never see "localhost"
+  const portMatch = hostHeader.match(/:(\d+)$/) || req.url.match(/:(\d+)\//);
+  const portPart = portMatch?.[1] ? `:${portMatch[1]}` : ":3000";
+  const lanIp = getLanIpv4();
+  if (lanIp) {
+    return `http://${lanIp}${portPart}`;
+  }
+
+  return envUrl || `http://${hostHeader || "127.0.0.1:3000"}`;
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -168,8 +235,9 @@ export async function GET(req: NextRequest) {
       resolvedCabangName ||
       (user.canSeeAll ? "Semua Cabang" : user.cabangNama?.replace(/^Cabang\s*/i, "") || "Semua Cabang");
 
-    const verificationUrl = `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/verify?code=${reportCode}`;
-    const qrDataUrl = await QRCode.toDataURL(verificationUrl, { margin: 1, width: 140 });
+    const baseUrl = resolveVerificationBaseUrl(req);
+    const verificationUrl = `${baseUrl}/verify?code=${reportCode}`;
+    const qrDataUrl = await QRCode.toDataURL(verificationUrl, { margin: 1, width: 160 });
 
     // Persist immutable snapshot for QR verification (matching LOG_EXPORT_PDF)
     await prisma.exportReportLog

@@ -212,6 +212,8 @@ export async function sendMetaMessage(params: {
   channel: "FACEBOOK" | "INSTAGRAM";
   recipientId: string;
   text: string;
+  mediaUrl?: string;
+  mediaType?: "image" | "video";
 }): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
   const cfg = await getMetaConfig();
   const token =
@@ -225,6 +227,34 @@ export async function sendMetaMessage(params: {
     params.channel === "FACEBOOK" ? cfg.facebookPageId || "me" : cfg.instagramAccountId || "me";
 
   try {
+    if (params.mediaUrl && /^https?:\/\//i.test(params.mediaUrl)) {
+      const attachRes = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(endpointNode)}/messages`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          messaging_type: "RESPONSE",
+          recipient: { id: cleanRecipient },
+          message: {
+            attachment: {
+              type: params.mediaType === "video" ? "video" : "image",
+              payload: { url: params.mediaUrl, is_reusable: false },
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(12_000),
+      });
+      const attachJson = (await attachRes.json()) as Record<string, any>;
+      if (!attachRes.ok || attachJson.error) {
+        return { ok: false, error: attachJson?.error?.message || `HTTP ${attachRes.status}` };
+      }
+      if (!params.text.trim()) {
+        return { ok: true };
+      }
+    }
+
     const res = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(endpointNode)}/messages`, {
       method: "POST",
       headers: {
@@ -312,8 +342,15 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
 
       const text = String(msg.text || "").trim();
       const attachments = Array.isArray(msg.attachments) ? msg.attachments : [];
+      const firstAttachment = attachments.find(
+        (a: any) => a?.payload?.url || a?.url || a?.file_url
+      );
       const firstMediaUrl =
-        attachments.find((a: any) => a?.payload?.url)?.payload?.url || null;
+        firstAttachment?.payload?.url || firstAttachment?.url || firstAttachment?.file_url || null;
+      const isInboundVideo =
+        String(firstAttachment?.type || "").toLowerCase().includes("video") ||
+        /\.(mp4|webm|mov|m4v)(\?|$)/i.test(String(firstMediaUrl || ""));
+      const fallbackMediaLabel = isInboundVideo ? "[Video Pelanggan]" : "[Foto Pelanggan]";
 
       if (!text && !firstMediaUrl) continue;
 
@@ -369,7 +406,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           status: "OPEN",
           aduanId: createdTicketId || undefined,
           context: channel === "FACEBOOK" ? "Facebook Messenger" : "Instagram DM",
-          lastCustomerMessage: text || "[Lampiran Media]",
+          lastCustomerMessage: text || fallbackMediaLabel,
           lastCustomerAt: now,
           windowExpiresAt,
           unreadCount: { increment: 1 },
@@ -381,7 +418,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           status: "OPEN",
           aduanId: createdTicketId || null,
           context: channel === "FACEBOOK" ? "Facebook Messenger" : "Instagram DM",
-          lastCustomerMessage: text || "[Lampiran Media]",
+          lastCustomerMessage: text || fallbackMediaLabel,
           lastCustomerAt: now,
           windowExpiresAt,
           unreadCount: 1,
@@ -392,7 +429,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
         data: {
           queueId: queue.id,
           sender: "CUSTOMER",
-          message: text || "[Lampiran Media]",
+          message: text || fallbackMediaLabel,
           mediaUrl: firstMediaUrl,
         },
       });

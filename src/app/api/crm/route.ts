@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canAccessCrmInbox, getSession } from "@/lib/auth";
-import { isWithinWhatsApp24hWindow, sendKiriminText } from "@/lib/kirimin";
+import { isWithinWhatsApp24hWindow, sendKiriminMedia, sendKiriminText } from "@/lib/kirimin";
 import { sendMetaMessage } from "@/lib/meta-omnichannel";
 import { notifyMobileChatReply } from "@/lib/fcm";
 
@@ -25,6 +25,22 @@ function normalizeCrmChannel(raw?: string | null, phone?: string | null): Normal
     return "MOBILE";
   }
   return "WHATSAPP";
+}
+
+function resolveAbsoluteMediaUrl(req: NextRequest, mediaUrl: string): string {
+  if (/^https?:\/\//i.test(mediaUrl)) return mediaUrl;
+  const envBase = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
+  if (envBase && !/localhost|127\.0\.0\.1/i.test(envBase)) {
+    return `${envBase}${mediaUrl.startsWith("/") ? "" : "/"}${mediaUrl}`;
+  }
+  const host =
+    req.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+    req.headers.get("host")?.trim() ||
+    "localhost:3000";
+  const proto =
+    req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
+    (req.url.startsWith("https:") ? "https" : "http");
+  return `${proto}://${host}${mediaUrl.startsWith("/") ? "" : "/"}${mediaUrl}`;
 }
 
 export async function GET(req: NextRequest) {
@@ -155,10 +171,12 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as {
       queueId?: string;
       message?: string;
+      mediaUrl?: string | null;
+      mediaType?: "image" | "video";
       status?: string;
       aduanId?: string;
     };
-    const { queueId, message, status, aduanId } = body;
+    const { queueId, message, mediaUrl, mediaType, status, aduanId } = body;
 
     if (!queueId) {
       return NextResponse.json(
@@ -176,8 +194,18 @@ export async function POST(req: NextRequest) {
     const now = new Date();
     let deliveryStatus: { channel: string; delivered: boolean; note?: string } | null = null;
 
-    if (message && String(message).trim()) {
-      const cleanText = String(message).trim();
+    const cleanText = String(message || "").trim();
+    const cleanMediaUrl = mediaUrl ? String(mediaUrl).trim() : "";
+
+    if (cleanText || cleanMediaUrl) {
+      const resolvedKind: "image" | "video" =
+        mediaType ||
+        (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(cleanMediaUrl) ? "video" : "image");
+      const storedMessage =
+        cleanText || (resolvedKind === "video" ? "[Video]" : "[Foto]");
+      const publicMediaUrl = cleanMediaUrl
+        ? resolveAbsoluteMediaUrl(req, cleanMediaUrl)
+        : undefined;
 
       // Dispatch outbound reply to corresponding channel
       if (normalizedChannel === "FACEBOOK" || normalizedChannel === "INSTAGRAM") {
@@ -185,6 +213,8 @@ export async function POST(req: NextRequest) {
           channel: normalizedChannel,
           recipientId: queue.phone,
           text: cleanText,
+          mediaUrl: publicMediaUrl,
+          mediaType: resolvedKind,
         });
         deliveryStatus = {
           channel: normalizedChannel,
@@ -192,7 +222,11 @@ export async function POST(req: NextRequest) {
           note: res.error,
         };
       } else if (normalizedChannel === "MOBILE") {
-        const pushRes = await notifyMobileChatReply(queue.phone, user.nama, cleanText);
+        const pushRes = await notifyMobileChatReply(
+          queue.phone,
+          user.nama,
+          storedMessage
+        );
         deliveryStatus = {
           channel: "MOBILE",
           delivered: true,
@@ -203,10 +237,17 @@ export async function POST(req: NextRequest) {
       } else {
         const win = await isWithinWhatsApp24hWindow(queue.phone);
         if (win.open) {
-          const res = await sendKiriminText(queue.phone, cleanText, {
-            messageType: "AGENT_CHAT_REPLY",
-            fallbackCustomerLookup: true,
-          });
+          const res = publicMediaUrl
+            ? await sendKiriminMedia(
+                queue.phone,
+                publicMediaUrl,
+                cleanText || "",
+                resolvedKind
+              )
+            : await sendKiriminText(queue.phone, cleanText, {
+                messageType: "AGENT_CHAT_REPLY",
+                fallbackCustomerLookup: true,
+              });
           deliveryStatus = {
             channel: "WHATSAPP",
             delivered: res.ok,
@@ -225,7 +266,8 @@ export async function POST(req: NextRequest) {
         data: {
           queueId,
           sender: "ADMIN",
-          message: cleanText,
+          message: storedMessage,
+          mediaUrl: cleanMediaUrl || null,
           createdAt: now,
         },
       });
@@ -233,7 +275,7 @@ export async function POST(req: NextRequest) {
       await prisma.chatAdminQueue.update({
         where: { id: queueId },
         data: {
-          lastAdminMessage: cleanText,
+          lastAdminMessage: storedMessage,
           lastAdminAt: now,
           status: status || "IN_PROGRESS",
           assignedTo: user.nama,
