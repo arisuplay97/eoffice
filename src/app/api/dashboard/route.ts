@@ -30,8 +30,12 @@ function toDayKey(d: Date): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-function toSumberCategory(sumber: SumberAduan): "LANGSUNG" | "WHATSAPP" | "APLIKASI" {
+function toSumberCategory(
+  sumber: SumberAduan
+): "LANGSUNG" | "WHATSAPP" | "APLIKASI" | "FACEBOOK" | "INSTAGRAM" {
   if (sumber === SumberAduan.APLIKASI) return "APLIKASI";
+  if (sumber === SumberAduan.FACEBOOK) return "FACEBOOK";
+  if (sumber === SumberAduan.INSTAGRAM) return "INSTAGRAM";
   if (sumber === SumberAduan.LANGSUNG || sumber === SumberAduan.DASHBOARD) return "LANGSUNG";
   return "WHATSAPP";
 }
@@ -419,6 +423,8 @@ export async function GET(req: NextRequest) {
 
       const cat = toSumberCategory(a.sumberAduan);
       if (cat === "APLIKASI") channelCounts.mobileApp++;
+      else if (cat === "FACEBOOK") channelCounts.facebook++;
+      else if (cat === "INSTAGRAM") channelCounts.instagram++;
       else if (cat === "LANGSUNG") channelCounts.langsung++;
       else channelCounts.whatsapp++;
 
@@ -428,14 +434,6 @@ export async function GET(req: NextRequest) {
     const openChats = chatQueues.filter((q) => q.status === "OPEN" || q.status === "IN_PROGRESS");
     const waitingChats = chatQueues.filter((q) => q.status === "OPEN" && !q.lastAdminAt);
     const resolvedChats = chatQueues.filter((q) => q.status === "RESOLVED" || q.status === "DONE");
-
-    if (isAdmin) {
-      for (const q of chatQueues) {
-        const ch = (q.channel || "").toUpperCase();
-        if (ch === "FACEBOOK") channelCounts.facebook++;
-        else if (ch === "INSTAGRAM") channelCounts.instagram++;
-      }
-    }
 
     const avgResponseHours = responseSamples > 0 ? totalResponseHours / responseSamples : 0;
     const avgResponseText = responseSamples > 0 ? formatDurasi(avgResponseHours) : "-";
@@ -810,17 +808,13 @@ export async function GET(req: NextRequest) {
 
     const pulseSignature = `${allAduan.length}~${activeAll.length}~${aduanBaruCount}~${allAduan[0]?.id || "none"}`;
 
-    // Channel distribution aligned with 3 core aduan sources (+ FB/IG if Admin has Meta threads)
+    // Channel distribution aligned with all 5 official aduan sources
     const channelsList = [
       { key: "whatsapp", label: "Call Center / WhatsApp", count: channelCounts.whatsapp, color: "#22C55E" },
-      { key: "mobileApp", label: "Tiara Mobile", count: channelCounts.mobileApp, color: "#3B82F6" },
+      { key: "mobileApp", label: "Tiara Mobile", count: channelCounts.mobileApp, color: "#38BDF8" },
+      { key: "facebook", label: "Facebook", count: channelCounts.facebook, color: "#1877F2" },
+      { key: "instagram", label: "Instagram", count: channelCounts.instagram, color: "#E1306C" },
       { key: "langsung", label: "Langsung", count: channelCounts.langsung, color: "#F59E0B" },
-      ...(isAdmin && (channelCounts.facebook > 0 || channelCounts.instagram > 0)
-        ? [
-            { key: "facebook", label: "Facebook Messenger", count: channelCounts.facebook, color: "#6366F1" },
-            { key: "instagram", label: "Instagram DM", count: channelCounts.instagram, color: "#EC4899" },
-          ]
-        : []),
     ];
 
     const totalChannelInteractions = channelsList.reduce((sum, c) => sum + c.count, 0);

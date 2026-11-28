@@ -6,13 +6,16 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
+  BarChart3,
   Check,
   CheckCheck,
   Copy,
+  Droplets,
   FileText,
   Info,
   LayoutDashboard,
   MessageSquare,
+  Monitor,
   Moon,
   PanelRightClose,
   PanelRightOpen,
@@ -78,7 +81,6 @@ interface LinkedAduanInfo {
   cabang: { nama: string; kode: string };
 }
 
-/* Authentic, crisp channel glyph icons (zero generic slop) */
 function ChannelGlyph({
   channel,
   className = "w-3.5 h-3.5",
@@ -118,45 +120,50 @@ const CHANNEL_META: Record<
     badgeBg: string;
     softPill: string;
     senderText: string;
+    iconColor: string;
   }
 > = {
   WHATSAPP: {
     label: "WhatsApp",
     shortLabel: "WA",
-    badgeBg: "bg-[#22C55E] text-white",
-    softPill: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400",
-    senderText: "text-emerald-600 dark:text-emerald-400",
+    badgeBg: "bg-emerald-500 text-white",
+    softPill: "bg-emerald-500/12 text-emerald-500 border-emerald-500/20",
+    senderText: "text-emerald-500",
+    iconColor: "text-emerald-500",
   },
   INSTAGRAM: {
     label: "Instagram DM",
     shortLabel: "IG",
-    badgeBg: "bg-[#E1306C] text-white",
-    softPill: "bg-pink-50 text-pink-700 dark:bg-pink-500/15 dark:text-pink-400",
-    senderText: "text-pink-600 dark:text-pink-400",
+    badgeBg: "bg-pink-500 text-white",
+    softPill: "bg-pink-500/12 text-pink-500 border-pink-500/20",
+    senderText: "text-pink-500",
+    iconColor: "text-pink-500",
   },
   FACEBOOK: {
-    label: "Facebook Messenger",
+    label: "Messenger",
     shortLabel: "FB",
-    badgeBg: "bg-[#0084FF] text-white",
-    softPill: "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-400",
-    senderText: "text-blue-600 dark:text-blue-400",
+    badgeBg: "bg-blue-500 text-white",
+    softPill: "bg-blue-500/12 text-blue-500 border-blue-500/20",
+    senderText: "text-blue-500",
+    iconColor: "text-blue-500",
   },
   MOBILE: {
     label: "Tiara Mobile",
     shortLabel: "App",
-    badgeBg: "bg-[#0EA5E9] text-white",
-    softPill: "bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-400",
-    senderText: "text-sky-600 dark:text-sky-400",
+    badgeBg: "bg-sky-500 text-white",
+    softPill: "bg-sky-500/12 text-sky-500 border-sky-500/20",
+    senderText: "text-sky-500",
+    iconColor: "text-sky-500",
   },
 };
 
 const AVATAR_PALETTES = [
-  "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300",
-  "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300",
-  "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300",
-  "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300",
-  "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300",
-  "bg-cyan-100 text-cyan-700 dark:bg-cyan-500/20 dark:text-cyan-300",
+  "bg-sky-500/15 text-sky-500 border-sky-500/20",
+  "bg-emerald-500/15 text-emerald-500 border-emerald-500/20",
+  "bg-amber-500/15 text-amber-500 border-amber-500/20",
+  "bg-violet-500/15 text-violet-400 border-violet-500/20",
+  "bg-rose-500/15 text-rose-400 border-rose-500/20",
+  "bg-cyan-500/15 text-cyan-400 border-cyan-500/20",
 ];
 
 function getAvatarTone(seed: string) {
@@ -193,6 +200,12 @@ function formatBubbleTime(iso: string) {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
   return d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+}
+
+function getCalendarDayKey(iso: string) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "unknown";
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
 function formatDateDivider(iso: string) {
@@ -232,6 +245,19 @@ const QUICK_TEMPLATES = [
   },
 ];
 
+const STATUS_TABS: Array<{ key: StatusFilterKey; label: string }> = [
+  { key: "ALL", label: "Semua" },
+  { key: "OPEN", label: "Baru" },
+  { key: "IN_PROGRESS", label: "Proses" },
+  { key: "RESOLVED", label: "Selesai" },
+];
+
+const THREAD_STATUS_ACTIONS = [
+  { value: "OPEN", label: "Terbuka", dot: "bg-sky-400" },
+  { value: "IN_PROGRESS", label: "Diproses", dot: "bg-amber-400" },
+  { value: "RESOLVED", label: "Selesai", dot: "bg-emerald-400" },
+];
+
 export default function CrmPage() {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
@@ -265,6 +291,11 @@ export default function CrmPage() {
   const selectedQueue = useMemo(
     () => queues.find((q) => q.id === selectedQueueId) || null,
     [queues, selectedQueueId]
+  );
+
+  const totalUnread = useMemo(
+    () => queues.reduce((sum, q) => sum + (q.unreadCount || 0), 0),
+    [queues]
   );
 
   const fetchQueues = useCallback(
@@ -308,7 +339,6 @@ export default function CrmPage() {
       if (res.ok && json.ok) {
         setMessages((json.messages || []) as CrmMessageItem[]);
         setLinkedAduan((json.linkedAduan || null) as LinkedAduanInfo | null);
-        // Optimistically clear unread badge for selected queue
         setQueues((prev) =>
           prev.map((q) => (q.id === queueId ? { ...q, unreadCount: 0 } : q))
         );
@@ -370,7 +400,7 @@ export default function CrmPage() {
   };
 
   const handleUpdateStatus = async (newStatus: string) => {
-    if (!selectedQueue) return;
+    if (!selectedQueue || selectedQueue.status === newStatus) return;
     try {
       await fetch("/api/crm", {
         method: "POST",
@@ -409,95 +439,112 @@ export default function CrmPage() {
     });
   }, [queues, channelFilter, statusFilter, search]);
 
-  // Split unread/open priority threads vs others cleanly
   const activeChannelMeta = selectedQueue ? CHANNEL_META[selectedQueue.channel] : null;
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#F4F6F9] text-slate-900 dark:bg-[#0C0E12] dark:text-slate-100">
-      {/* ================= 1. SLIM ICON RAIL (Inspired by Reference Photo 2) ================= */}
-      <nav className="hidden sm:flex w-16 shrink-0 flex-col items-center justify-between py-4 bg-white dark:bg-[#13151A] border-r border-slate-200/70 dark:border-white/[0.06]">
-        <div className="flex flex-col items-center gap-5">
-          {/* Brand Emblem */}
+    <div className="flex h-screen w-screen overflow-hidden bg-canvas text-fg">
+      {/* ================= 1. UNIFIED 52PX OBSIDIAN RAIL (Matches DashboardSidebar!) ================= */}
+      <nav className="hidden sm:flex w-[52px] shrink-0 flex-col items-center justify-between py-3 bg-rail border-r border-white/[0.08] select-none">
+        <div className="flex flex-col items-center gap-3">
           <Link
             href="/dashboard"
-            title="Kembali ke Dashboard"
-            className="w-10 h-10 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center shadow-sm hover:opacity-90 transition"
+            title="SIAGA TIARA — Dashboard"
+            className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center shadow-[0_0_16px_rgba(56,189,248,0.3)] hover:opacity-95 transition"
           >
-            <MessageSquare className="w-5 h-5" />
+            <Droplets className="w-[17px] h-[17px]" />
           </Link>
 
-          {/* Rail Icons */}
-          <div className="flex flex-col items-center gap-2">
+          <div className="w-5 h-px bg-white/[0.08]" />
+
+          <div className="flex flex-col items-center gap-1.5">
             <Link
               href="/dashboard"
-              title="Dashboard Utama"
-              className="w-10 h-10 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-100 dark:hover:text-white dark:hover:bg-white/[0.06] flex items-center justify-center transition"
+              title="Ringkasan Dashboard"
+              className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors"
             >
-              <LayoutDashboard className="w-5 h-5" />
+              <LayoutDashboard className="w-[17px] h-[17px]" />
             </Link>
             <Link
               href="/dashboard?section=ticketing"
               title="Daftar Aduan"
-              className="w-10 h-10 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-100 dark:hover:text-white dark:hover:bg-white/[0.06] flex items-center justify-center transition"
+              className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors"
             >
-              <Ticket className="w-5 h-5" />
+              <Ticket className="w-[17px] h-[17px]" />
             </Link>
             <div
               title="Chat Pelanggan (Aktif)"
-              className="w-10 h-10 rounded-xl bg-slate-900 text-white dark:bg-[#2176FF] dark:text-white flex items-center justify-center shadow-sm"
+              className="relative w-9 h-9 rounded-lg bg-white/[0.12] text-white flex items-center justify-center"
             >
-              <MessageSquare className="w-5 h-5" />
+              <span className="absolute -left-[6px] top-2 bottom-2 w-[3px] rounded-r-full bg-sky-400" />
+              <MessageSquare className="w-[17px] h-[17px]" />
             </div>
             <Link
               href="/dashboard?section=ranking"
               title="Ranking Cabang"
-              className="w-10 h-10 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-100 dark:hover:text-white dark:hover:bg-white/[0.06] flex items-center justify-center transition"
+              className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors"
             >
-              <Trophy className="w-5 h-5" />
+              <Trophy className="w-[17px] h-[17px]" />
+            </Link>
+            <Link
+              href="/dashboard?section=reports"
+              title="Laporan & Ekspor"
+              className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors"
+            >
+              <BarChart3 className="w-[17px] h-[17px]" />
+            </Link>
+            <Link
+              href="/tv"
+              title="Mode Layar TV"
+              className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors"
+            >
+              <Monitor className="w-[17px] h-[17px]" />
             </Link>
           </div>
         </div>
 
-        {/* Bottom Rail Controls */}
-        <div className="flex flex-col items-center gap-2">
+        <div className="flex flex-col items-center gap-1.5">
           <button
             type="button"
             onClick={toggleTheme}
-            title={theme === "light" ? "Mode Gelap" : "Mode Terang"}
-            className="w-10 h-10 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-100 dark:hover:text-white dark:hover:bg-white/[0.06] flex items-center justify-center transition"
+            title={theme === "dark" ? "Mode Terang" : "Mode Gelap"}
+            className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors"
           >
-            {theme === "light" ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
+            {theme === "dark" ? <Sun className="w-[17px] h-[17px]" /> : <Moon className="w-[17px] h-[17px]" />}
           </button>
           <Link
             href="/dashboard"
             title="Kembali ke Dashboard"
-            className="w-10 h-10 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-100 dark:hover:text-white dark:hover:bg-white/[0.06] flex items-center justify-center transition"
+            className="w-9 h-9 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] flex items-center justify-center transition-colors"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="w-[17px] h-[17px]" />
           </Link>
         </div>
       </nav>
 
-      {/* ================= 2. CONVERSATION LIST COLUMN (Clean White / Deep Charcoal) ================= */}
+      {/* ================= 2. CONVERSATION LIST COLUMN (Clean Kretya/Obsidian List) ================= */}
       <aside
         className={`${
           selectedQueue ? "hidden md:flex" : "flex"
-        } w-full md:w-[330px] lg:w-[350px] shrink-0 flex-col bg-white dark:bg-[#13151A] border-r border-slate-200/70 dark:border-white/[0.06]`}
+        } w-full md:w-[320px] lg:w-[344px] shrink-0 flex-col bg-surface border-r border-line`}
       >
-        {/* Header ("Messages") */}
-        <div className="px-5 pt-5 pb-3 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2.5">
+        {/* Compact 54px Header */}
+        <div className="h-[54px] px-4 border-b border-line flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
             <Link
               href="/dashboard"
-              className="sm:hidden w-8 h-8 rounded-lg bg-slate-100 dark:bg-white/[0.06] flex items-center justify-center text-slate-600 dark:text-slate-300"
+              className="sm:hidden btn-outline h-8 w-8 p-0 shrink-0"
+              aria-label="Kembali"
             >
               <ArrowLeft className="w-4 h-4" />
             </Link>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-                Pesan Pelanggan
-              </h1>
-            </div>
+            <h1 className="text-[14px] font-semibold tracking-tight text-fg truncate">
+              Pesan Pelanggan
+            </h1>
+            {totalUnread > 0 && (
+              <span className="px-1.5 py-0.5 rounded-md bg-rose-500/15 text-rose-500 text-[10px] font-semibold tabular">
+                {totalUnread}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1">
@@ -505,54 +552,52 @@ export default function CrmPage() {
               type="button"
               onClick={() => fetchQueues(false)}
               title="Muat ulang percakapan"
-              className="w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.06] flex items-center justify-center transition"
+              className="btn-ghost h-8 w-8 p-0"
             >
-              <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin text-[#2176FF]" : ""}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-primary" : ""}`} />
             </button>
             <button
               type="button"
               onClick={toggleTheme}
               title="Ubah Tema"
-              className="sm:hidden w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[0.06] flex items-center justify-center transition"
+              className="sm:hidden btn-ghost h-8 w-8 p-0"
             >
-              {theme === "light" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+              {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             </button>
           </div>
         </div>
 
-        {/* Clean Soft Search Input (Zero Harsh Borders) */}
-        <div className="px-5 pb-3 shrink-0">
+        {/* Search + Single-Row Channel Strip + Segmented Status (Zero Native <select>!) */}
+        <div className="p-3 space-y-2.5 border-b border-line shrink-0">
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-fg-3 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama, nomor, atau isi pesan..."
-              className="w-full h-10 pl-10 pr-8 rounded-xl bg-[#F4F6F9] dark:bg-[#1B1E26] text-[13px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#2176FF]/30 transition"
+              placeholder="Cari pelanggan, nomor, tiket..."
+              className="field h-8 pl-8 pr-7 text-xs"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-fg-3 hover:text-fg"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
-        </div>
 
-        {/* Omnichannel Filter Pills: All, WhatsApp, Instagram, Facebook, Tiara Mobile (Zero Clipping) */}
-        <div className="px-4 pb-3 shrink-0 space-y-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
+          {/* Single-Row 5-Column Channel Selector (Fits 1 clean row, never wraps!) */}
+          <div className="grid grid-cols-5 gap-1">
             {(
               [
-                { key: "ALL", label: "Semua", count: channelCounts.ALL },
+                { key: "ALL", label: "All", count: channelCounts.ALL },
                 { key: "WHATSAPP", label: "WA", count: channelCounts.WHATSAPP },
                 { key: "INSTAGRAM", label: "IG", count: channelCounts.INSTAGRAM },
                 { key: "FACEBOOK", label: "FB", count: channelCounts.FACEBOOK },
-                { key: "MOBILE", label: "Mobile", count: channelCounts.MOBILE },
+                { key: "MOBILE", label: "App", count: channelCounts.MOBILE },
               ] as const
             ).map((ch) => {
               const active = channelFilter === ch.key;
@@ -561,82 +606,68 @@ export default function CrmPage() {
                   key={ch.key}
                   type="button"
                   onClick={() => setChannelFilter(ch.key)}
-                  className={`h-8 px-2.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-all ${
+                  title={`${ch.label} (${ch.count})`}
+                  className={`h-7 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 border transition-all ${
                     active
-                      ? "bg-slate-900 text-white dark:bg-[#2176FF] dark:text-white shadow-sm"
-                      : "bg-[#F4F6F9] text-slate-600 hover:bg-slate-200/70 dark:bg-[#1B1E26] dark:text-slate-400 dark:hover:text-slate-200"
+                      ? "bg-solid text-solid-fg border-transparent shadow-btn font-semibold"
+                      : "bg-surface-2/60 text-fg-2 border-line hover:bg-surface-2 hover:text-fg"
                   }`}
                 >
                   {ch.key !== "ALL" && (
-                    <span
-                      className={
-                        active
-                          ? "text-white"
-                          : ch.key === "WHATSAPP"
-                          ? "text-[#16A34A]"
-                          : ch.key === "INSTAGRAM"
-                          ? "text-[#E1306C]"
-                          : ch.key === "FACEBOOK"
-                          ? "text-[#0084FF]"
-                          : "text-[#0EA5E9]"
-                      }
-                    >
-                      <ChannelGlyph channel={ch.key} className="w-3.5 h-3.5" />
+                    <span className={active ? "text-solid-fg" : CHANNEL_META[ch.key].iconColor}>
+                      <ChannelGlyph channel={ch.key} className="w-3 h-3" />
                     </span>
                   )}
                   <span>{ch.label}</span>
-                  <span
-                    className={`text-[10px] tabular-nums ${
-                      active ? "text-white/80" : "text-slate-400 dark:text-slate-500"
-                    }`}
-                  >
-                    {ch.count}
-                  </span>
                 </button>
               );
             })}
           </div>
 
-          {/* Subtle Status Filter Row */}
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider text-[10px]">
-              Semua Percakapan ({filteredQueues.length})
-            </span>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as StatusFilterKey)}
-              className="bg-transparent text-xs font-medium text-slate-500 dark:text-slate-400 outline-none cursor-pointer"
-            >
-              <option value="ALL" className="bg-white dark:bg-[#1B1E26]">Semua Status</option>
-              <option value="OPEN" className="bg-white dark:bg-[#1B1E26]">Belum Dibalas</option>
-              <option value="IN_PROGRESS" className="bg-white dark:bg-[#1B1E26]">Diproses</option>
-              <option value="RESOLVED" className="bg-white dark:bg-[#1B1E26]">Selesai</option>
-            </select>
+          {/* Segmented Status Filter Pills */}
+          <div className="grid grid-cols-4 gap-0.5 bg-surface-2/80 border border-line rounded-lg p-0.5">
+            {STATUS_TABS.map((st) => {
+              const active = statusFilter === st.key;
+              return (
+                <button
+                  key={st.key}
+                  type="button"
+                  onClick={() => setStatusFilter(st.key)}
+                  className={`relative h-6 rounded-md text-[10.5px] font-medium transition-colors ${
+                    active ? "text-fg font-semibold" : "text-fg-3 hover:text-fg-2"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="crm-status-filter"
+                      transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                      className="absolute inset-0 rounded-md bg-surface border border-line shadow-card"
+                    />
+                  )}
+                  <span className="relative z-10">{st.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* Thread List (Clean Airy Spacing, Zero Slop Borders) */}
-        <div className="flex-1 overflow-y-auto px-3 pb-4 space-y-0.5">
+        {/* Clean Airy Thread List */}
+        <div className="flex-1 overflow-y-auto divide-y divide-[color:var(--c-line)]">
           {filteredQueues.length === 0 ? (
             <div className="py-16 px-6 text-center space-y-2">
-              <div className="w-12 h-12 rounded-2xl bg-[#F4F6F9] dark:bg-[#1B1E26] flex items-center justify-center mx-auto text-slate-400">
-                <MessageSquare className="w-5 h-5" />
+              <div className="w-10 h-10 rounded-xl bg-surface-2 border border-line flex items-center justify-center mx-auto text-fg-3">
+                <MessageSquare className="w-4 h-4" />
               </div>
-              <div className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                Belum ada pesan
-              </div>
-              <p className="text-xs text-slate-400 dark:text-slate-500">
-                Pesan dari WhatsApp, Instagram, Facebook, dan Tiara Mobile akan muncul otomatis di sini.
+              <div className="text-xs font-semibold text-fg">Belum ada percakapan</div>
+              <p className="text-[11px] text-fg-3 leading-relaxed">
+                Pesan WhatsApp, Instagram, Messenger, dan Tiara Mobile muncul otomatis di sini.
               </p>
             </div>
           ) : (
             filteredQueues.map((item) => {
               const isSelected = selectedQueueId === item.id;
               const chMeta = CHANNEL_META[item.channel];
-              const lastMsg =
-                item.messages && item.messages.length > 0
-                  ? item.messages[0]
-                  : null;
+              const lastMsg = item.messages?.[0] || null;
               const previewText =
                 lastMsg?.message || item.lastCustomerMessage || `Pesan baru via ${chMeta.label}`;
               const lastTime = lastMsg?.createdAt || item.updatedAt;
@@ -647,16 +678,18 @@ export default function CrmPage() {
                   key={item.id}
                   type="button"
                   onClick={() => setSelectedQueueId(item.id)}
-                  className={`w-full text-left px-3 py-3 rounded-xl transition-colors flex items-center gap-3 ${
-                    isSelected
-                      ? "bg-[#EFF4FF] dark:bg-[#2176FF]/15"
-                      : "hover:bg-[#F7F8FA] dark:hover:bg-white/[0.04]"
+                  className={`relative w-full text-left px-3.5 py-3 transition-colors flex items-center gap-3 ${
+                    isSelected ? "bg-surface-2/90" : "hover:bg-surface-2/45"
                   }`}
                 >
-                  {/* Circular Avatar + Crisp Authentic Channel Icon Badge (NO blinking dot!) */}
+                  {isSelected && (
+                    <span className="absolute left-0 top-2 bottom-2 w-[2.5px] rounded-r-full bg-primary" />
+                  )}
+
+                  {/* Circular Avatar + Crisp Brand Badge */}
                   <div className="relative shrink-0">
                     <div
-                      className={`w-11 h-11 rounded-full flex items-center justify-center text-xs font-bold ${getAvatarTone(
+                      className={`w-10 h-10 rounded-full border flex items-center justify-center text-xs font-semibold ${getAvatarTone(
                         item.nama
                       )}`}
                     >
@@ -664,50 +697,42 @@ export default function CrmPage() {
                     </div>
                     <span
                       title={chMeta.label}
-                      className={`absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full flex items-center justify-center ring-2 ring-white dark:ring-[#13151A] ${chMeta.badgeBg}`}
+                      className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center ring-2 ring-surface ${chMeta.badgeBg}`}
                     >
                       <ChannelGlyph channel={item.channel} className="w-2.5 h-2.5" />
                     </span>
                   </div>
 
-                  {/* Text Content */}
+                  {/* Clean Two-Line Thread Content (Zero Cluttered Tag Soup) */}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13.5px] font-semibold text-slate-900 dark:text-white truncate">
+                      <span className="text-[13px] font-semibold text-fg truncate">
                         {item.nama}
                       </span>
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0 tabular-nums">
+                      <span className="text-[10.5px] text-fg-3 shrink-0 tabular">
                         {formatShortTime(lastTime)}
                       </span>
                     </div>
 
                     <div className="mt-0.5 flex items-center justify-between gap-2">
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                        {previewText}
-                      </p>
+                      <p className="text-[11.5px] text-fg-2 truncate">{previewText}</p>
 
                       {item.unreadCount > 0 ? (
-                        <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#EF4444] text-white text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums">
+                        <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shrink-0 tabular">
                           {item.unreadCount > 99 ? "99+" : item.unreadCount}
                         </span>
                       ) : isRepliedByAdmin ? (
-                        <CheckCheck className="w-4 h-4 text-[#2176FF] shrink-0" />
+                        <CheckCheck className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                       ) : null}
                     </div>
 
-                    {/* Subtle Channel + Ticket Tag */}
-                    <div className="mt-1.5 flex items-center gap-1.5">
-                      <span
-                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium ${chMeta.softPill}`}
-                      >
-                        {chMeta.label}
-                      </span>
-                      {item.aduanId && (
-                        <span className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 font-mono text-[10px] font-medium">
+                    {item.aduanId && (
+                      <div className="mt-1">
+                        <span className="font-mono text-[10px] text-fg-3">
                           #{item.aduanId}
                         </span>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </button>
               );
@@ -716,81 +741,91 @@ export default function CrmPage() {
         </div>
       </aside>
 
-      {/* ================= 3. ACTIVE CHAT CANVAS (Inspired by Reference Photo 2) ================= */}
+      {/* ================= 3. ACTIVE CHAT WORKSPACE ================= */}
       <main
         className={`${
           selectedQueue ? "flex" : "hidden md:flex"
-        } flex-1 min-w-0 flex-col bg-[#F4F6F9] dark:bg-[#0C0E12]`}
+        } flex-1 min-w-0 flex-col bg-canvas`}
       >
         {selectedQueue && activeChannelMeta ? (
           <>
-            {/* Top Conversation Header */}
-            <header className="h-[68px] shrink-0 bg-white dark:bg-[#13151A] border-b border-slate-200/70 dark:border-white/[0.06] px-4 sm:px-6 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
+            {/* Compact 54px Conversation Header with 1-Click Segmented Status (Zero <select>) */}
+            <header className="h-[54px] shrink-0 bg-surface border-b border-line px-4 sm:px-5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"
                   onClick={() => setSelectedQueueId(null)}
-                  className="md:hidden w-8 h-8 rounded-lg bg-slate-100 dark:bg-white/[0.06] flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0"
+                  className="md:hidden btn-outline h-8 w-8 p-0 shrink-0"
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
 
                 <div className="relative shrink-0">
                   <div
-                    className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold ${getAvatarTone(
+                    className={`w-8 h-8 rounded-full border flex items-center justify-center text-[11px] font-semibold ${getAvatarTone(
                       selectedQueue.nama
                     )}`}
                   >
                     {getInitials(selectedQueue.nama)}
                   </div>
                   <span
-                    className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center ring-2 ring-white dark:ring-[#13151A] ${activeChannelMeta.badgeBg}`}
+                    className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center ring-2 ring-surface ${activeChannelMeta.badgeBg}`}
                   >
-                    <ChannelGlyph channel={selectedQueue.channel} className="w-2.5 h-2.5" />
+                    <ChannelGlyph channel={selectedQueue.channel} className="w-2 h-2" />
                   </span>
                 </div>
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h2 className="text-[15px] font-bold text-slate-900 dark:text-white truncate">
+                    <h2 className="text-[13.5px] font-semibold text-fg truncate">
                       {selectedQueue.nama}
                     </h2>
                     <span
-                      className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${activeChannelMeta.softPill}`}
+                      className={`hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-medium ${activeChannelMeta.softPill}`}
                     >
-                      <ChannelGlyph channel={selectedQueue.channel} className="w-3 h-3" />
                       {activeChannelMeta.label}
                     </span>
                   </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  <div className="text-[11px] text-fg-3 truncate tabular">
                     {cleanDisplayHandle(selectedQueue.phone)}
                     {selectedQueue.aduanId && ` • Tiket #${selectedQueue.aduanId}`}
                   </div>
                 </div>
               </div>
 
-              {/* Clean Header Controls */}
+              {/* 1-Click Status Pill Switcher + Quick Actions */}
               <div className="flex items-center gap-2 shrink-0">
-                <select
-                  value={selectedQueue.status}
-                  onChange={(e) => handleUpdateStatus(e.target.value)}
-                  className="field h-9 w-auto text-xs font-semibold"
-                >
-                  <option value="OPEN" className="bg-white dark:bg-[#1B1E26]">Baru / Terbuka</option>
-                  <option value="IN_PROGRESS" className="bg-white dark:bg-[#1B1E26]">Sedang Ditangani</option>
-                  <option value="RESOLVED" className="bg-white dark:bg-[#1B1E26]">Selesai</option>
-                </select>
+                <div className="hidden sm:flex items-center bg-surface-2/80 border border-line rounded-lg p-0.5">
+                  {THREAD_STATUS_ACTIONS.map((st) => {
+                    const active = selectedQueue.status === st.value;
+                    return (
+                      <button
+                        key={st.value}
+                        type="button"
+                        onClick={() => handleUpdateStatus(st.value)}
+                        className={`h-6 px-2 rounded-md text-[11px] font-medium inline-flex items-center gap-1.5 transition-all ${
+                          active
+                            ? "bg-surface text-fg border border-line shadow-card font-semibold"
+                            : "text-fg-3 hover:text-fg-2 border border-transparent"
+                        }`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
+                        <span>{st.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
 
                 <button
                   type="button"
                   onClick={() => handleCopy(cleanDisplayHandle(selectedQueue.phone))}
                   title="Salin Kontak"
-                  className="w-9 h-9 rounded-xl bg-[#F4F6F9] hover:bg-slate-200/70 dark:bg-[#1B1E26] dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 flex items-center justify-center transition"
+                  className="btn-outline h-8 w-8 p-0"
                 >
                   {copiedId ? (
-                    <Check className="w-4 h-4 text-emerald-500" />
+                    <Check className="w-3.5 h-3.5 text-emerald-500" />
                   ) : (
-                    <Copy className="w-4 h-4" />
+                    <Copy className="w-3.5 h-3.5 text-fg-2" />
                   )}
                 </button>
 
@@ -798,120 +833,124 @@ export default function CrmPage() {
                   type="button"
                   onClick={() => setShowInfoPanel((v) => !v)}
                   title={showInfoPanel ? "Sembunyikan Info Pelanggan" : "Tampilkan Info Pelanggan"}
-                  className="hidden xl:flex w-9 h-9 rounded-xl bg-[#F4F6F9] hover:bg-slate-200/70 dark:bg-[#1B1E26] dark:hover:bg-white/10 text-slate-600 dark:text-slate-300 items-center justify-center transition"
+                  className="hidden lg:inline-flex btn-outline h-8 w-8 p-0"
                 >
                   {showInfoPanel ? (
-                    <PanelRightClose className="w-4 h-4" />
+                    <PanelRightClose className="w-3.5 h-3.5 text-fg-2" />
                   ) : (
-                    <PanelRightOpen className="w-4 h-4" />
+                    <PanelRightOpen className="w-3.5 h-3.5 text-fg-2" />
                   )}
                 </button>
               </div>
             </header>
 
-            {/* Message Feed Canvas */}
-            <div className="flex-1 overflow-y-auto px-4 sm:px-7 py-6 space-y-5">
+            {/* Message Feed Canvas with True Per-Day Date Dividers */}
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-4">
               {messages.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center py-12">
-                  <div className="w-12 h-12 rounded-2xl bg-white dark:bg-[#1B1E26] shadow-sm flex items-center justify-center text-slate-400 mb-3">
-                    <ChannelGlyph channel={selectedQueue.channel} className="w-6 h-6" />
+                  <div className="w-11 h-11 rounded-xl bg-surface border border-line flex items-center justify-center text-fg-3 mb-3">
+                    <ChannelGlyph channel={selectedQueue.channel} className="w-5 h-5" />
                   </div>
-                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  <p className="text-xs font-semibold text-fg">
                     Mulai percakapan via {activeChannelMeta.label}
                   </p>
-                  <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 max-w-xs">
-                    Belum ada riwayat pesan pada percakapan ini. Tulis balasan resmi di kolom bawah.
+                  <p className="text-[11px] text-fg-3 mt-1 max-w-xs">
+                    Belum ada riwayat pesan pada percakapan ini. Tulis balasan resmi di bawah.
                   </p>
                 </div>
               ) : (
                 <>
-                  {/* Date Separator Pill (Exact Reference Photo 2 Aesthetic) */}
-                  <div className="flex justify-center">
-                    <span className="px-4 py-1.5 rounded-lg bg-white dark:bg-[#1B1E26] shadow-[0_1px_3px_rgba(15,23,42,0.06)] dark:shadow-none text-xs font-medium text-slate-500 dark:text-slate-400">
-                      {formatDateDivider(messages[messages.length - 1].createdAt)}
-                    </span>
-                  </div>
-
-                  {messages.map((msg) => {
+                  {messages.map((msg, idx) => {
                     const isOutgoing =
                       msg.isOutgoing ??
-                      (msg.sender === "ADMIN" || msg.sender === "OUTBOUND" || msg.sender === "SYSTEM");
+                      (msg.sender === "ADMIN" ||
+                        msg.sender === "OUTBOUND" ||
+                        msg.sender === "SYSTEM");
+                    const prevMsg = idx > 0 ? messages[idx - 1] : null;
+                    const showDateDivider =
+                      !prevMsg ||
+                      getCalendarDayKey(prevMsg.createdAt) !== getCalendarDayKey(msg.createdAt);
 
                     return (
-                      <motion.div
-                        key={msg.id}
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.18 }}
-                        className={`flex items-end gap-3 ${
-                          isOutgoing ? "justify-end" : "justify-start"
-                        }`}
-                      >
-                        {/* Incoming Customer Avatar */}
-                        {!isOutgoing && (
-                          <div
-                            className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 mb-5 ${getAvatarTone(
-                              selectedQueue.nama
-                            )}`}
-                          >
-                            {getInitials(selectedQueue.nama)}
+                      <React.Fragment key={msg.id}>
+                        {showDateDivider && (
+                          <div className="flex justify-center py-1">
+                            <span className="px-3 py-1 rounded-full bg-surface border border-line text-[10.5px] font-medium text-fg-3">
+                              {formatDateDivider(msg.createdAt)}
+                            </span>
                           </div>
                         )}
 
-                        <div
-                          className={`max-w-[78%] sm:max-w-[65%] flex flex-col ${
-                            isOutgoing ? "items-end" : "items-start"
+                        <motion.div
+                          initial={{ opacity: 0, y: 5 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.16 }}
+                          className={`flex items-end gap-2.5 ${
+                            isOutgoing ? "justify-end" : "justify-start"
                           }`}
                         >
-                          {/* Bubble Card */}
+                          {!isOutgoing && (
+                            <div
+                              className={`w-7 h-7 rounded-full border flex items-center justify-center text-[10px] font-semibold shrink-0 mb-4 ${getAvatarTone(
+                                selectedQueue.nama
+                              )}`}
+                            >
+                              {getInitials(selectedQueue.nama)}
+                            </div>
+                          )}
+
                           <div
-                            className={`px-4 py-3 text-[13.5px] leading-relaxed ${
-                              isOutgoing
-                                ? "rounded-2xl rounded-br-sm bg-[#2176FF] text-white shadow-[0_2px_10px_rgba(33,118,255,0.22)]"
-                                : "rounded-2xl rounded-bl-sm bg-white dark:bg-[#1B1E26] text-slate-800 dark:text-slate-100 shadow-[0_1px_3px_rgba(15,23,42,0.06)] dark:shadow-none"
+                            className={`max-w-[78%] sm:max-w-[66%] flex flex-col ${
+                              isOutgoing ? "items-end" : "items-start"
                             }`}
                           >
                             <div
-                              className={`text-xs font-semibold mb-1 ${
-                                isOutgoing ? "text-blue-100" : activeChannelMeta.senderText
+                              className={`px-3.5 py-2.5 text-[13px] leading-relaxed ${
+                                isOutgoing
+                                  ? "rounded-2xl rounded-br-sm bg-solid text-solid-fg shadow-btn"
+                                  : "rounded-2xl rounded-bl-sm bg-surface border border-line text-fg shadow-card"
                               }`}
                             >
-                              {isOutgoing ? "Anda (Admin)" : selectedQueue.nama}
+                              <div
+                                className={`text-[11px] font-semibold mb-0.5 ${
+                                  isOutgoing ? "opacity-75" : activeChannelMeta.senderText
+                                }`}
+                              >
+                                {isOutgoing ? "Anda (Admin)" : selectedQueue.nama}
+                              </div>
+
+                              {msg.mediaUrl && (
+                                <a
+                                  href={msg.mediaUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="block my-1.5 overflow-hidden rounded-lg border border-line"
+                                >
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={msg.mediaUrl}
+                                    alt="Lampiran pelanggan"
+                                    className="max-h-56 w-auto object-cover"
+                                  />
+                                </a>
+                              )}
+
+                              <div className="whitespace-pre-wrap break-words">{msg.message}</div>
                             </div>
 
-                            {msg.mediaUrl && (
-                              <a
-                                href={msg.mediaUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="block mb-2 overflow-hidden rounded-xl"
-                              >
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={msg.mediaUrl}
-                                  alt="Lampiran pelanggan"
-                                  className="max-h-56 w-auto rounded-xl object-cover"
-                                />
-                              </a>
-                            )}
-
-                            <div className="whitespace-pre-wrap break-words">{msg.message}</div>
+                            <div className="mt-1 px-1 flex items-center gap-1 text-[10px] text-fg-3 tabular">
+                              <span>{formatBubbleTime(msg.createdAt)}</span>
+                              {isOutgoing && <CheckCheck className="w-3 h-3 text-sky-400" />}
+                            </div>
                           </div>
 
-                          {/* Clean Timestamp tucked outside below bubble (Photo 2 style) */}
-                          <div className="mt-1.5 px-1 flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
-                            <span>{formatBubbleTime(msg.createdAt)}</span>
-                            {isOutgoing && <CheckCheck className="w-3.5 h-3.5 text-[#2176FF]" />}
-                          </div>
-                        </div>
-
-                        {/* Outgoing Admin Avatar */}
-                        {isOutgoing && (
-                          <div className="w-8 h-8 rounded-full bg-slate-900 dark:bg-[#2176FF] text-white text-[10px] font-bold flex items-center justify-center shrink-0 mb-5">
-                            AD
-                          </div>
-                        )}
-                      </motion.div>
+                          {isOutgoing && (
+                            <div className="w-7 h-7 rounded-full bg-surface-2 border border-line text-fg-2 text-[10px] font-semibold flex items-center justify-center shrink-0 mb-4">
+                              AD
+                            </div>
+                          )}
+                        </motion.div>
+                      </React.Fragment>
                     );
                   })}
                   <div ref={feedEndRef} />
@@ -923,16 +962,16 @@ export default function CrmPage() {
             <AnimatePresence>
               {deliveryToast && (
                 <motion.div
-                  initial={{ opacity: 0, y: 8 }}
+                  initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 8 }}
-                  className="mx-6 mb-2 px-3.5 py-2 rounded-xl bg-slate-900 text-white dark:bg-[#1B1E26] dark:text-slate-200 text-xs flex items-center justify-between gap-2 shadow-md"
+                  exit={{ opacity: 0, y: 6 }}
+                  className="mx-5 mb-2 px-3 py-2 rounded-lg bg-surface border border-line-strong text-xs text-fg flex items-center justify-between gap-2 shadow-card"
                 >
                   <span>{deliveryToast}</span>
                   <button
                     type="button"
                     onClick={() => setDeliveryToast(null)}
-                    className="text-slate-400 hover:text-white"
+                    className="text-fg-3 hover:text-fg"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -940,25 +979,24 @@ export default function CrmPage() {
               )}
             </AnimatePresence>
 
-            {/* Clean Modern Composer */}
-            <div className="relative shrink-0 bg-white dark:bg-[#13151A] border-t border-slate-200/70 dark:border-white/[0.06] px-4 sm:px-6 py-3.5">
-              {/* Quick Template Popover */}
+            {/* UNIFIED FLOATING COMPOSER BAR (Intercom / Linear Grade) */}
+            <div className="relative shrink-0 px-4 sm:px-5 pb-4 pt-1">
               <AnimatePresence>
                 {showTemplates && (
                   <motion.div
-                    initial={{ opacity: 0, y: 8 }}
+                    initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 6 }}
-                    className="absolute bottom-full left-4 sm:left-6 mb-2 w-80 max-w-[90vw] rounded-2xl bg-white dark:bg-[#1B1E26] shadow-xl ring-1 ring-slate-200/80 dark:ring-white/10 p-2 space-y-1 z-20"
+                    exit={{ opacity: 0, y: 4 }}
+                    className="absolute bottom-full left-4 sm:left-5 mb-2 w-80 max-w-[90vw] rounded-xl bg-surface border border-line-strong shadow-pop p-1.5 space-y-0.5 z-20"
                   >
-                    <div className="px-2.5 py-1.5 flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    <div className="px-2.5 py-1.5 flex items-center justify-between border-b border-line mb-1">
+                      <span className="text-[11px] font-semibold text-fg-2">
                         Balasan Cepat Resmi
                       </span>
                       <button
                         type="button"
                         onClick={() => setShowTemplates(false)}
-                        className="text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                        className="text-fg-3 hover:text-fg"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -971,157 +1009,151 @@ export default function CrmPage() {
                           setReplyText((prev) => (prev ? `${prev} ${tpl.text}` : tpl.text));
                           setShowTemplates(false);
                         }}
-                        className="w-full text-left px-2.5 py-2 rounded-xl hover:bg-[#F4F6F9] dark:hover:bg-white/[0.06] transition"
+                        className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-surface-2 transition-colors"
                       >
-                        <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                          {tpl.title}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
-                          {tpl.text}
-                        </div>
+                        <div className="text-xs font-semibold text-fg">{tpl.title}</div>
+                        <div className="text-[11px] text-fg-3 line-clamp-1 mt-0.5">{tpl.text}</div>
                       </button>
                     ))}
                   </motion.div>
                 )}
               </AnimatePresence>
 
-              <form onSubmit={handleSendReply} className="flex items-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setShowTemplates((v) => !v)}
-                  title="Gunakan Template Balasan"
-                  className={`h-11 w-11 rounded-xl flex items-center justify-center shrink-0 transition ${
-                    showTemplates
-                      ? "bg-[#2176FF] text-white"
-                      : "bg-[#F4F6F9] hover:bg-slate-200/70 dark:bg-[#1B1E26] dark:hover:bg-white/10 text-slate-600 dark:text-slate-300"
-                  }`}
-                >
-                  <Sparkles className="w-4 h-4" />
-                </button>
+              <form
+                onSubmit={handleSendReply}
+                className="rounded-xl bg-surface border border-line shadow-card focus-within:border-line-strong transition-colors overflow-hidden"
+              >
+                <textarea
+                  rows={2}
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder={`Tulis balasan ke ${selectedQueue.nama} via ${activeChannelMeta.label}...`}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSendReply();
+                    }
+                  }}
+                  className="w-full max-h-32 resize-none bg-transparent px-3.5 pt-3 pb-1.5 text-[13px] text-fg placeholder:text-fg-3 outline-none leading-relaxed"
+                />
+                <div className="px-2.5 py-2 border-t border-line/70 flex items-center justify-between gap-2 bg-surface-2/35">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowTemplates((v) => !v)}
+                      className={`h-7 px-2.5 rounded-md text-[11px] font-medium inline-flex items-center gap-1.5 border transition-colors ${
+                        showTemplates
+                          ? "bg-solid text-solid-fg border-transparent"
+                          : "bg-surface border-line text-fg-2 hover:text-fg hover:bg-surface-2"
+                      }`}
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>Template</span>
+                    </button>
+                    <span className="hidden md:inline text-[10.5px] text-fg-3 pl-1">
+                      Enter kirim • Shift+Enter baris baru
+                    </span>
+                  </div>
 
-                <div className="flex-1 bg-[#F4F6F9] dark:bg-[#1B1E26] rounded-2xl px-4 py-2.5 focus-within:ring-2 focus-within:ring-[#2176FF]/30 transition">
-                  <textarea
-                    rows={1}
-                    value={replyText}
-                    onChange={(e) => setReplyText(e.target.value)}
-                    placeholder={`Tulis balasan ke ${selectedQueue.nama} via ${activeChannelMeta.label}...`}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        handleSendReply();
-                      }
-                    }}
-                    className="w-full max-h-28 resize-none bg-transparent text-[13.5px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none leading-relaxed"
-                  />
+                  <button
+                    type="submit"
+                    disabled={sending || !replyText.trim()}
+                    className="btn-solid h-7 px-3.5 text-[11.5px]"
+                  >
+                    <span>{sending ? "Mengirim..." : "Kirim"}</span>
+                    <Send className="w-3 h-3" />
+                  </button>
                 </div>
-
-                <button
-                  type="submit"
-                  disabled={sending || !replyText.trim()}
-                  className="h-11 px-5 rounded-xl bg-[#2176FF] hover:bg-[#1A68E8] disabled:opacity-45 text-white text-[13px] font-semibold flex items-center gap-2 shrink-0 shadow-[0_2px_8px_rgba(33,118,255,0.28)] transition"
-                >
-                  <span className="hidden sm:inline">{sending ? "Mengirim..." : "Kirim"}</span>
-                  <Send className="w-4 h-4" />
-                </button>
               </form>
             </div>
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-white dark:bg-[#1B1E26] shadow-sm flex items-center justify-center text-slate-400 mb-4">
-              <MessageSquare className="w-7 h-7" />
+            <div className="w-12 h-12 rounded-xl bg-surface border border-line flex items-center justify-center text-fg-3 mb-3.5">
+              <MessageSquare className="w-5 h-5" />
             </div>
-            <h2 className="text-base font-bold text-slate-800 dark:text-white">
-              Pusat Pesan Omnichannel PDAM
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 max-w-sm leading-relaxed">
-              Pilih salah satu percakapan pelanggan di kolom kiri untuk membaca riwayat pesan dari WhatsApp, Instagram, Facebook, maupun Tiara Mobile.
+            <h2 className="text-sm font-semibold text-fg">Pusat Pesan Omnichannel PDAM</h2>
+            <p className="text-xs text-fg-3 mt-1 max-w-xs leading-relaxed">
+              Pilih percakapan pelanggan di kolom kiri untuk membaca dan membalas pesan dari WhatsApp, Instagram, Messenger, atau Tiara Mobile.
             </p>
           </div>
         )}
       </main>
 
-      {/* ================= 4. RIGHT INFO PANEL (Collapsible, Photo 2 "Group Info" Style) ================= */}
+      {/* ================= 4. RIGHT CUSTOMER INFO PANEL (Pure Hairline Sections, Zero Stacked Grey Boxes) ================= */}
       {selectedQueue && activeChannelMeta && showInfoPanel && (
-        <aside className="hidden xl:flex w-[300px] shrink-0 flex-col bg-white dark:bg-[#13151A] border-l border-slate-200/70 dark:border-white/[0.06] overflow-y-auto">
-          <div className="h-[68px] px-5 flex items-center justify-between border-b border-slate-200/70 dark:border-white/[0.06] shrink-0">
-            <span className="text-[15px] font-bold text-slate-900 dark:text-white">
-              Info Pelanggan
-            </span>
+        <aside className="hidden lg:flex w-[272px] shrink-0 flex-col bg-surface border-l border-line overflow-y-auto">
+          <div className="h-[54px] px-4 flex items-center justify-between border-b border-line shrink-0">
+            <span className="text-[12.5px] font-semibold text-fg">Info Pelanggan</span>
             <button
               type="button"
               onClick={() => setShowInfoPanel(false)}
-              className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 dark:hover:text-white dark:hover:bg-white/[0.06] flex items-center justify-center transition"
+              className="btn-ghost h-7 w-7 p-0"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <div className="p-5 space-y-5">
+          <div className="divide-y divide-[color:var(--c-line)]">
             {/* Profile Hero */}
-            <div className="text-center">
+            <div className="p-5 text-center">
               <div className="relative inline-block">
                 <div
-                  className={`w-16 h-16 rounded-full flex items-center justify-center text-lg font-bold mx-auto ${getAvatarTone(
+                  className={`w-14 h-14 rounded-full border flex items-center justify-center text-base font-semibold mx-auto ${getAvatarTone(
                     selectedQueue.nama
                   )}`}
                 >
                   {getInitials(selectedQueue.nama)}
                 </div>
                 <span
-                  className={`absolute bottom-0 right-0 w-6 h-6 rounded-full flex items-center justify-center ring-2 ring-white dark:ring-[#13151A] ${activeChannelMeta.badgeBg}`}
+                  className={`absolute bottom-0 right-0 w-5 h-5 rounded-full flex items-center justify-center ring-2 ring-surface ${activeChannelMeta.badgeBg}`}
                 >
-                  <ChannelGlyph channel={selectedQueue.channel} className="w-3.5 h-3.5" />
+                  <ChannelGlyph channel={selectedQueue.channel} className="w-3 h-3" />
                 </span>
               </div>
-              <h3 className="mt-3 text-[15px] font-bold text-slate-900 dark:text-white">
-                {selectedQueue.nama}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <h3 className="mt-2.5 text-[14px] font-semibold text-fg">{selectedQueue.nama}</h3>
+              <p className="text-[11.5px] text-fg-3 mt-0.5 font-mono">
                 {cleanDisplayHandle(selectedQueue.phone)}
               </p>
 
-              {/* Quick Actions */}
-              <div className="mt-4 grid grid-cols-2 gap-2">
+              <div className="mt-3.5 grid grid-cols-2 gap-1.5">
                 <button
                   type="button"
                   onClick={() => handleCopy(cleanDisplayHandle(selectedQueue.phone))}
-                  className="h-9 rounded-xl bg-[#F4F6F9] hover:bg-slate-200/70 dark:bg-[#1B1E26] dark:hover:bg-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 transition"
+                  className="btn-outline h-8 text-[11px]"
                 >
-                  <Copy className="w-3.5 h-3.5" />
-                  Salin Kontak
+                  <Copy className="w-3 h-3 text-fg-2" />
+                  Salin
                 </button>
                 <a
                   href={`tel:${cleanDisplayHandle(selectedQueue.phone)}`}
-                  className="h-9 rounded-xl bg-[#F4F6F9] hover:bg-slate-200/70 dark:bg-[#1B1E26] dark:hover:bg-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 transition"
+                  className="btn-outline h-8 text-[11px]"
                 >
-                  <Phone className="w-3.5 h-3.5" />
+                  <Phone className="w-3 h-3 text-fg-2" />
                   Telepon
                 </a>
               </div>
             </div>
 
-            {/* Channel & Session Details (Clean Tonal Surface, Zero Slop Borders) */}
-            <div className="rounded-2xl bg-[#F7F8FA] dark:bg-[#1B1E26] p-4 space-y-3.5">
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200">
-                <Info className="w-4 h-4 text-slate-400" />
+            {/* Channel Metadata */}
+            <div className="p-4 space-y-2.5 text-xs">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-3">
+                <Info className="w-3.5 h-3.5" />
                 <span>Detail Saluran</span>
               </div>
-
-              <div className="space-y-3 text-xs">
+              <div className="space-y-2 pt-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500 dark:text-slate-400">Sumber Pesan</span>
+                  <span className="text-fg-3">Sumber</span>
                   <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${activeChannelMeta.softPill}`}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10.5px] font-medium ${activeChannelMeta.softPill}`}
                   >
-                    <ChannelGlyph channel={selectedQueue.channel} className="w-3 h-3" />
+                    <ChannelGlyph channel={selectedQueue.channel} className="w-2.5 h-2.5" />
                     {activeChannelMeta.label}
                   </span>
                 </div>
-
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500 dark:text-slate-400">Status</span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                  <span className="text-fg-3">Status</span>
+                  <span className="font-medium text-fg">
                     {selectedQueue.status === "RESOLVED"
                       ? "Selesai"
                       : selectedQueue.status === "IN_PROGRESS"
@@ -1129,53 +1161,50 @@ export default function CrmPage() {
                       : "Terbuka"}
                   </span>
                 </div>
-
                 {selectedQueue.assignedTo && (
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-slate-500 dark:text-slate-400">Ditangani oleh</span>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-                      {selectedQueue.assignedTo}
-                    </span>
+                    <span className="text-fg-3">Operator</span>
+                    <span className="font-medium text-fg truncate">{selectedQueue.assignedTo}</span>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Linked Aduan Ticket Card */}
-            <div className="rounded-2xl bg-[#F7F8FA] dark:bg-[#1B1E26] p-4 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-800 dark:text-slate-200">
-                <FileText className="w-4 h-4 text-slate-400" />
-                <span>Tiket Aduan Terkait</span>
+            {/* Linked Ticket Section */}
+            <div className="p-4 space-y-3 text-xs">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-fg-3">
+                <FileText className="w-3.5 h-3.5" />
+                <span>Tiket Terkait</span>
               </div>
 
               {selectedQueue.aduanId ? (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-sm font-bold text-[#2176FF]">
+                    <span className="font-mono text-[13px] font-semibold text-primary">
                       #{selectedQueue.aduanId}
                     </span>
                     {linkedAduan && (
-                      <span className="px-2 py-0.5 rounded-md bg-white dark:bg-[#13151A] text-[10px] font-semibold text-slate-700 dark:text-slate-300">
+                      <span className="px-2 py-0.5 rounded-md bg-surface-2 border border-line text-[10px] font-medium text-fg-2">
                         {linkedAduan.status}
                       </span>
                     )}
                   </div>
                   {linkedAduan && (
-                    <div className="text-xs text-slate-500 dark:text-slate-400 space-y-1">
+                    <div className="text-[11.5px] text-fg-2 space-y-1">
                       <div>Cabang: {linkedAduan.cabang.nama}</div>
-                      <div>No. Pelanggan: {linkedAduan.noPelanggan}</div>
+                      <div className="font-mono">SR: {linkedAduan.noPelanggan}</div>
                     </div>
                   )}
                   <button
                     type="button"
                     onClick={() => setDetailAduanId(selectedQueue.aduanId)}
-                    className="w-full h-9 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100 text-white text-xs font-semibold transition"
+                    className="btn-solid w-full h-8 text-[11.5px]"
                   >
                     Buka Detail Tiket
                   </button>
                 </div>
               ) : (
-                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                <p className="text-[11.5px] text-fg-3 leading-relaxed">
                   Belum ada tiket aduan yang tertaut ke percakapan ini.
                 </p>
               )}

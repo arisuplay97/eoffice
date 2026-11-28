@@ -3,15 +3,11 @@
 import React, { useEffect, useRef, useCallback, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  AlertTriangle,
   ArrowRight,
   Building2,
   ChevronLeft,
   ChevronRight,
   Clock,
-  Phone,
-  Radio,
-  User,
   Volume2,
   VolumeX,
   X,
@@ -59,15 +55,15 @@ function createAlertChime() {
         osc.type = "sine";
         osc.frequency.setValueAtTime(freq, start);
         gain.gain.setValueAtTime(0.001, start);
-        gain.gain.exponentialRampToValueAtTime(0.14, start + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
+        gain.gain.exponentialRampToValueAtTime(0.1, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
         osc.connect(gain);
         gain.connect(ctx!.destination);
         osc.start(start);
-        osc.stop(start + 0.26);
+        osc.stop(start + 0.24);
       });
     } catch {
-      // ignore audio autoplay restrictions
+      // ignore autoplay restriction
     }
   }
 
@@ -81,7 +77,7 @@ function createAlertChime() {
           (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         if (!ctx) ctx = new AudioCtx();
         playChime();
-        intervalId = setInterval(playChime, 8_000);
+        intervalId = setInterval(playChime, 12_000);
       } catch {
         // ignore
       }
@@ -106,22 +102,22 @@ function createAlertChime() {
 const PRIORITY_STYLE: Record<string, { bar: string; pill: string; dot: string }> = {
   DARURAT: {
     bar: "bg-rose-500",
-    pill: "bg-rose-500/12 text-rose-600 dark:text-rose-400",
+    pill: "bg-rose-500/12 text-rose-500 border-rose-500/20",
     dot: "bg-rose-500",
   },
   TINGGI: {
     bar: "bg-amber-500",
-    pill: "bg-amber-500/12 text-amber-600 dark:text-amber-400",
+    pill: "bg-amber-500/12 text-amber-500 border-amber-500/20",
     dot: "bg-amber-500",
   },
   SEDANG: {
-    bar: "bg-primary",
-    pill: "bg-primary/12 text-primary",
-    dot: "bg-primary",
+    bar: "bg-sky-500",
+    pill: "bg-sky-500/12 text-sky-500 border-sky-500/20",
+    dot: "bg-sky-500",
   },
   RENDAH: {
     bar: "bg-emerald-500",
-    pill: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
+    pill: "bg-emerald-500/12 text-emerald-500 border-emerald-500/20",
     dot: "bg-emerald-500",
   },
 };
@@ -192,199 +188,141 @@ export default function AnnouncementPopup({
     });
   }, [isVisible]);
 
-  useEffect(() => {
-    if (!isVisible) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") handleCloseAll();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [isVisible, handleCloseAll]);
-
-  const prio = aduan ? PRIORITY_STYLE[aduan.prioritas] || PRIORITY_STYLE.SEDANG : PRIORITY_STYLE.SEDANG;
+  const prio = aduan
+    ? PRIORITY_STYLE[aduan.prioritas] || PRIORITY_STYLE.SEDANG
+    : PRIORITY_STYLE.SEDANG;
 
   return (
     <AnimatePresence>
       {isVisible && aduan && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            onClick={handleCloseAll}
-            className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px]"
-          />
+        <motion.aside
+          initial={{ opacity: 0, y: 20, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 14, scale: 0.96 }}
+          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-[90] w-[372px] max-w-[calc(100vw-2rem)] rounded-xl bg-surface border border-line-strong shadow-pop overflow-hidden"
+        >
+          <div className={`h-[2.5px] w-full ${prio.bar}`} />
 
-          <motion.div
-            initial={{ opacity: 0, y: 16, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.97 }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="incoming-ticket-title"
-            className="relative z-10 w-full max-w-lg rounded-2xl bg-surface shadow-pop overflow-hidden max-h-[90vh] flex flex-col"
-          >
-            <div className={`h-1 w-full ${prio.bar}`} />
-
-            {/* Top Header */}
-            <div className="px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className={`inline-flex rounded-full h-2.5 w-2.5 shrink-0 ${prio.dot}`} />
-                <h3 id="incoming-ticket-title" className="text-sm font-semibold text-fg truncate">
-                  Notifikasi Aduan Masuk
-                </h3>
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-surface-2 text-fg-2 tabular">
-                  {currentIndex + 1} / {items.length}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={toggleMute}
-                  title={isMuted ? "Aktifkan suara" : "Bisukan suara"}
-                  className="h-8 w-8 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center transition-colors"
-                >
-                  {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCloseAll}
-                  title="Tutup semua"
-                  className="h-8 w-8 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center transition-colors"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+          {/* Header */}
+          <div className="px-3.5 py-2.5 border-b border-line flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${prio.dot}`} />
+              <span className="text-xs font-semibold text-fg truncate">Aduan Baru Masuk</span>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-2 border border-line text-fg-2 tabular">
+                {currentIndex + 1}/{items.length}
+              </span>
             </div>
 
-            {/* Body */}
-            <div className="p-5 space-y-4 overflow-y-auto">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-lg font-bold tracking-tight text-fg">
-                      {aduan.id}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${prio.pill}`}
-                    >
-                      <AlertTriangle className="w-3 h-3" />
-                      {PRIORITAS_LABELS[aduan.prioritas as keyof typeof PRIORITAS_LABELS] ||
-                        aduan.prioritas}
-                    </span>
-                  </div>
-                  <div className="mt-1 text-xs font-medium text-fg-2">
-                    {JENIS_GANGGUAN_LABELS[
-                      aduan.jenisGangguan as keyof typeof JENIS_GANGGUAN_LABELS
-                    ] || aduan.jenisGangguan}
-                  </div>
-                </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={toggleMute}
+                title={isMuted ? "Aktifkan suara" : "Bisukan suara"}
+                className="btn-ghost h-6 w-6 p-0"
+              >
+                {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={handleCloseAll}
+                title="Tutup semua"
+                className="btn-ghost h-6 w-6 p-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
 
-                <div className="flex items-center gap-1.5 text-xs text-fg-3 bg-surface-2 rounded-lg px-2.5 py-1">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>{formatTimeAgo(aduan.waktuMasuk)}</span>
+          {/* Body */}
+          <div className="p-3.5 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[13px] font-semibold text-fg">{aduan.id}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-md border text-[10px] font-medium ${prio.pill}`}
+                  >
+                    {PRIORITAS_LABELS[aduan.prioritas as keyof typeof PRIORITAS_LABELS] ||
+                      aduan.prioritas}
+                  </span>
+                </div>
+                <div className="text-xs font-medium text-fg-2 mt-0.5 truncate">
+                  {aduan.namaPelanggan} •{" "}
+                  {JENIS_GANGGUAN_LABELS[
+                    aduan.jenisGangguan as keyof typeof JENIS_GANGGUAN_LABELS
+                  ] || aduan.jenisGangguan}
                 </div>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                <div className="inset-panel p-3 flex items-center gap-2.5">
-                  <User className="w-4 h-4 text-fg-3 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[10px] text-fg-3">Pelanggan</div>
-                    <div className="font-semibold text-fg truncate">{aduan.namaPelanggan}</div>
-                  </div>
-                </div>
-
-                <div className="inset-panel p-3 flex items-center gap-2.5">
-                  <Building2 className="w-4 h-4 text-fg-3 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[10px] text-fg-3">Cabang / Wilayah</div>
-                    <div className="font-semibold text-fg truncate">{aduan.cabangNama}</div>
-                  </div>
-                </div>
-
-                <div className="inset-panel p-3 flex items-center gap-2.5">
-                  <Phone className="w-4 h-4 text-fg-3 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[10px] text-fg-3">No. HP / Pelanggan</div>
-                    <div className="font-mono font-medium text-fg truncate">
-                      {aduan.noHp || "-"}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="inset-panel p-3 flex items-center gap-2.5">
-                  <Radio className="w-4 h-4 text-fg-3 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[10px] text-fg-3">Sumber Aduan</div>
-                    <div className="font-semibold text-fg truncate">
-                      {SUMBER_ADUAN_LABELS[aduan.sumberAduan] || aduan.sumberAduan}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="inset-panel p-3.5">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-fg-3 mb-1">
-                  Ringkasan Keluhan
-                </div>
-                <p className="text-xs text-fg leading-relaxed line-clamp-3">
-                  {aduan.keterangan || "Tidak ada keterangan tambahan."}
-                </p>
-              </div>
+              <span className="text-[10.5px] text-fg-3 inline-flex items-center gap-1 shrink-0 tabular">
+                <Clock className="w-3 h-3" />
+                {formatTimeAgo(aduan.waktuMasuk)}
+              </span>
             </div>
 
-            {/* Footer */}
-            <div className="px-5 py-3.5 border-t border-line flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                {items.length > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentIndex((i) => (i - 1 + items.length) % items.length)}
-                      className="h-9 w-9 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center"
-                      title="Tiket sebelumnya"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCurrentIndex((i) => (i + 1) % items.length)}
-                      className="h-9 w-9 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center"
-                      title="Tiket berikutnya"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 ml-auto">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (items.length === 1) handleCloseAll();
-                    else onDismiss(aduan.id);
-                  }}
-                  className="h-9 px-4 rounded-xl bg-surface-2 hover:bg-surface-3 text-xs font-semibold text-fg-2 hover:text-fg transition-colors"
-                >
-                  Tutup
-                </button>
-                <button
-                  type="button"
-                  onClick={handleInspect}
-                  className="h-9 px-4 rounded-xl bg-primary hover:bg-primary/90 text-primary-fg text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                >
-                  <span>Lihat Detail</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
+            <div className="flex items-center gap-2 text-[11px] text-fg-3">
+              <Building2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{aduan.cabangNama}</span>
+              <span>•</span>
+              <span className="truncate">
+                {SUMBER_ADUAN_LABELS[aduan.sumberAduan] || aduan.sumberAduan}
+              </span>
             </div>
-          </motion.div>
-        </div>
+
+            <p className="text-[11.5px] text-fg-2 leading-relaxed line-clamp-2 bg-surface-2/60 border border-line rounded-lg px-2.5 py-2">
+              {aduan.keterangan || "Tidak ada keterangan tambahan."}
+            </p>
+          </div>
+
+          {/* Footer */}
+          <div className="px-3.5 py-2.5 border-t border-line bg-surface-2/40 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1">
+              {items.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentIndex((i) => (i - 1 + items.length) % items.length)}
+                    className="btn-outline h-7 w-7 p-0"
+                    title="Sebelumnya"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCurrentIndex((i) => (i + 1) % items.length)}
+                    className="btn-outline h-7 w-7 p-0"
+                    title="Berikutnya"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 ml-auto">
+              <button
+                type="button"
+                onClick={() => {
+                  if (items.length === 1) handleCloseAll();
+                  else onDismiss(aduan.id);
+                }}
+                className="btn-outline h-7 px-2.5 text-[11px]"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={handleInspect}
+                className="btn-solid h-7 px-3 text-[11px]"
+              >
+                <span>Buka Tiket</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+        </motion.aside>
       )}
     </AnimatePresence>
   );

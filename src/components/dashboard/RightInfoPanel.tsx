@@ -1,16 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  BadgeCheck,
   Building2,
   Download,
   Monitor,
   PanelRightClose,
   Plus,
   RefreshCw,
-  ShieldCheck,
   Sparkles,
   Users,
   X,
@@ -55,6 +55,34 @@ export function RightInfoPanel({
   onRefresh,
 }: RightInfoPanelProps) {
   const [sessionFilter, setSessionFilter] = useState<"online" | "all">("all");
+  const [clockWita, setClockWita] = useState("");
+
+  useEffect(() => {
+    const tick = () => {
+      try {
+        setClockWita(
+          new Date().toLocaleTimeString("id-ID", {
+            hour: "2-digit",
+            minute: "2-digit",
+            timeZone: "Asia/Makassar",
+            hour12: false,
+          })
+        );
+      } catch {
+        setClockWita(
+          new Date().toLocaleTimeString("id-ID", {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          })
+        );
+      }
+    };
+    tick();
+    const id = setInterval(tick, 30_000);
+    return () => clearInterval(id);
+  }, []);
+
   const isAdmin =
     Boolean(user?.isAdmin) ||
     user?.role === "ADMIN_PUSAT" ||
@@ -64,9 +92,9 @@ export function RightInfoPanel({
     if (loading || !data) {
       return (
         <div className="p-4 space-y-4 h-full bg-surface border-l border-line">
-          <div className="h-36 skeleton rounded-2xl" />
-          <div className="h-64 skeleton rounded-2xl" />
-          <div className="h-36 skeleton rounded-2xl" />
+          <div className="h-36 skeleton rounded-xl" />
+          <div className="h-20 skeleton rounded-xl" />
+          <div className="h-60 skeleton rounded-xl" />
         </div>
       );
     }
@@ -74,20 +102,19 @@ export function RightInfoPanel({
     const sessions = data.branchSessions || [];
     const visibleSessions =
       sessionFilter === "online" ? sessions.filter((s) => s.online) : sessions;
+    const resPct = Math.min(100, Math.max(0, data.quickInsights.resolutionPercent));
 
     return (
       <div className="flex flex-col h-full bg-surface border-l border-line overflow-y-auto">
-        {/* Top Bar with Minimize Button */}
-        <div className="h-16 px-4 border-b border-line flex items-center justify-between shrink-0">
-          <span className="text-[13px] font-semibold text-fg truncate">
-            Panel Informasi
-          </span>
+        {/* Compact 54px Top Strip */}
+        <div className="h-[54px] px-4 border-b border-line flex items-center justify-between shrink-0">
+          <span className="text-[12.5px] font-semibold text-fg">Profil &amp; Kehadiran</span>
           {isDrawer ? (
             <button
               type="button"
               onClick={onCloseDrawer}
-              title="Tutup panel"
-              className="h-8 w-8 rounded-lg bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center transition-colors"
+              aria-label="Tutup panel"
+              className="btn-ghost h-7 w-7 p-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -96,125 +123,148 @@ export function RightInfoPanel({
               type="button"
               onClick={onToggleMinimize}
               title="Ciutkan panel kanan"
-              className="h-8 px-2.5 rounded-lg text-fg-2 hover:text-fg hover:bg-surface-2 flex items-center gap-1.5 text-xs font-medium transition-colors"
+              className="btn-ghost h-7 px-2 text-[11px] text-fg-3 hover:text-fg"
             >
-              <PanelRightClose className="w-4 h-4" />
+              <PanelRightClose className="w-3.5 h-3.5" />
               <span>Ciutkan</span>
             </button>
           )}
         </div>
 
-        <div className="p-4 space-y-5 flex-1">
-          {/* Operator Card */}
-          <div className="inset-panel overflow-hidden">
-            <div className="h-11 bg-surface-3/70 dot-grid px-3 flex items-center justify-end">
-              <span className="text-[10px] font-semibold text-fg-2">WITA (UTC+8)</span>
-            </div>
-            <div className="px-3.5 pb-3.5 -mt-5">
-              <div className="flex items-end justify-between">
-                <div className="w-11 h-11 rounded-full bg-surface text-xs font-bold text-fg flex items-center justify-center shadow-card">
-                  {getInitials(user?.nama)}
-                </div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/12 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Aktif
-                </span>
+        <div className="p-3.5 space-y-3 flex-1 flex flex-col">
+          {/* 1. Operator Hero (Exact Tessera Aurora Banner + Avatar Overlap) */}
+          <div>
+            <div className="h-[58px] w-full rounded-xl aurora-banner relative overflow-hidden" />
+            <div className="px-1 -mt-5 relative z-10">
+              <div className="w-11 h-11 rounded-full bg-surface-2 border-[3px] border-surface text-xs font-bold text-fg flex items-center justify-center shadow-card">
+                {getInitials(user?.nama)}
               </div>
 
               <div className="mt-2.5">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[13px] font-bold text-fg truncate">
+                  <span className="text-[14px] font-semibold text-fg truncate">
                     {user?.nama || "Operator"}
                   </span>
-                  <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
+                  <BadgeCheck className="w-4 h-4 text-sky-500 shrink-0" />
                 </div>
-                <div className="text-[11px] text-fg-3 truncate">
-                  @{user?.username || "admin"} •{" "}
-                  {user?.cabangNama ||
-                    (user?.role
-                      ? ROLE_LABELS[user.role as keyof typeof ROLE_LABELS] || user.role
-                      : "Pusat")}
+                <div className="flex items-center gap-2 mt-0.5">
+                  <span className="text-[11px] text-fg-3 truncate">
+                    @{user?.username || "admin"}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/12 text-[10px] font-semibold text-emerald-500">
+                    Online
+                  </span>
                 </div>
               </div>
 
-              <div className="mt-3.5 grid grid-cols-3 gap-1.5">
+              {/* 3 Hairline Micro-Buttons (Tessera Message / Assign / Share style) */}
+              <div className="mt-3 grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
                   onClick={onOpenInputAduan}
-                  className="h-8 rounded-lg bg-surface hover:bg-surface-3 text-[11px] font-semibold text-fg flex items-center justify-center gap-1 shadow-card transition-colors"
+                  className="btn-outline h-7 text-[11px] px-1.5"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  Baru
+                  <Plus className="w-3 h-3 text-fg-2" />
+                  <span>Aduan</span>
                 </button>
                 <Link
                   href="/tv"
-                  className="h-8 rounded-lg bg-surface hover:bg-surface-3 text-[11px] font-semibold text-fg flex items-center justify-center gap-1 shadow-card transition-colors"
+                  className="btn-outline h-7 text-[11px] px-1.5"
                 >
-                  <Monitor className="w-3.5 h-3.5" />
-                  TV
+                  <Monitor className="w-3 h-3 text-fg-2" />
+                  <span>TV</span>
                 </Link>
                 <button
                   type="button"
                   onClick={onRefresh}
-                  className="h-8 rounded-lg bg-surface hover:bg-surface-3 text-[11px] font-semibold text-fg flex items-center justify-center gap-1 shadow-card transition-colors"
+                  className="btn-outline h-7 text-[11px] px-1.5"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Sync
+                  <RefreshCw className="w-3 h-3 text-fg-2" />
+                  <span>Sync</span>
                 </button>
               </div>
             </div>
           </div>
 
-          {/* REAL ONLINE LOGIN PRESENCE */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-fg-3 flex items-center gap-1.5">
+          {/* 2. Two Compact Stat Tiles + Gradient Progress Bar (Tessera Style) */}
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <div className="inset-panel px-3 py-2.5">
+                <div className="text-[10px] text-fg-3">Cabang Aktif</div>
+                <div className="text-[13px] font-semibold text-fg tabular mt-0.5">
+                  {isAdmin
+                    ? `${data.onlineBranchCount} / 12`
+                    : `${data.onlineTotalCount} online`}
+                </div>
+              </div>
+              <div className="inset-panel px-3 py-2.5">
+                <div className="text-[10px] text-fg-3">Waktu WITA</div>
+                <div className="text-[13px] font-semibold text-fg tabular mt-0.5">
+                  {clockWita ? `${clockWita} WITA` : "UTC+8"}
+                </div>
+              </div>
+            </div>
+
+            <div className="inset-panel px-3 py-2.5 space-y-2">
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-fg-2 font-medium">Rasio Tuntas Layanan</span>
+                <span className="font-semibold text-fg tabular">{resPct}%</span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-surface-3 overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${resPct}%` }}
+                  transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                  className="h-full rounded-full bg-gradient-to-r from-violet-500 via-blue-500 to-sky-400"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 3. REAL ONLINE LOGIN PRESENCE (Clean Hairline Rows) */}
+          <div className="space-y-2 flex-1 min-h-0 flex flex-col">
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-[12px] font-semibold text-fg flex items-center gap-1.5">
                 {isAdmin ? (
-                  <Building2 className="w-3.5 h-3.5 text-primary" />
+                  <Building2 className="w-3.5 h-3.5 text-fg-3" />
                 ) : (
-                  <Users className="w-3.5 h-3.5 text-primary" />
+                  <Users className="w-3.5 h-3.5 text-fg-3" />
                 )}
                 {isAdmin ? "Status Login Cabang" : "Operator Cabang"}
               </span>
-              <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 tabular">
-                {isAdmin
-                  ? `${data.onlineBranchCount} cabang online`
-                  : `${data.onlineTotalCount} online`}
-              </span>
+              {isAdmin && (
+                <div className="flex items-center bg-surface-2 rounded-md p-0.5 border border-line text-[10px] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setSessionFilter("online")}
+                    className={`px-2 py-0.5 rounded font-medium whitespace-nowrap transition-colors ${
+                      sessionFilter === "online"
+                        ? "bg-surface text-fg shadow-card"
+                        : "text-fg-3 hover:text-fg-2"
+                    }`}
+                  >
+                    Online ({data.onlineTotalCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSessionFilter("all")}
+                    className={`px-2 py-0.5 rounded font-medium whitespace-nowrap transition-colors ${
+                      sessionFilter === "all"
+                        ? "bg-surface text-fg shadow-card"
+                        : "text-fg-3 hover:text-fg-2"
+                    }`}
+                  >
+                    Semua
+                  </button>
+                </div>
+              )}
             </div>
 
-            {isAdmin && (
-              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-2">
-                <button
-                  type="button"
-                  onClick={() => setSessionFilter("online")}
-                  className={`h-7 rounded-lg text-[11px] font-medium transition-all ${
-                    sessionFilter === "online"
-                      ? "bg-surface text-fg shadow-card font-semibold"
-                      : "text-fg-3 hover:text-fg-2"
-                  }`}
-                >
-                  Online ({data.onlineTotalCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSessionFilter("all")}
-                  className={`h-7 rounded-lg text-[11px] font-medium transition-all ${
-                    sessionFilter === "all"
-                      ? "bg-surface text-fg shadow-card font-semibold"
-                      : "text-fg-3 hover:text-fg-2"
-                  }`}
-                >
-                  Semua ({sessions.length})
-                </button>
-              </div>
-            )}
-
-            <div className="inset-panel divide-y divide-[color:var(--c-line)] max-h-[340px] overflow-y-auto">
+            <div className="divide-y divide-[color:var(--c-line)] max-h-[210px] overflow-y-auto pr-0.5">
               {visibleSessions.length === 0 ? (
-                <div className="p-4 text-center text-xs text-fg-3">
+                <div className="py-6 text-center text-xs text-fg-3">
                   {sessionFilter === "online"
-                    ? "Belum ada cabang lain yang sedang login saat ini."
+                    ? "Belum ada cabang lain yang sedang online."
                     : "Belum ada akun operator aktif."}
                 </div>
               ) : (
@@ -230,34 +280,32 @@ export function RightInfoPanel({
                   return (
                     <div
                       key={acc.id}
-                      className="px-3 py-2.5 flex items-center justify-between gap-2 hover:bg-surface-3/50 transition-colors"
+                      className="py-2 flex items-center justify-between gap-2"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div className="relative shrink-0">
                           <div
-                            className={`w-8 h-8 rounded-full text-[10px] font-bold flex items-center justify-center ${
+                            className={`w-7 h-7 rounded-lg text-[10px] font-semibold flex items-center justify-center border ${
                               acc.online
-                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                                : "bg-surface text-fg-2"
+                                ? "bg-emerald-500/12 border-emerald-500/25 text-emerald-500"
+                                : "bg-surface-2 border-line text-fg-2"
                             }`}
                           >
                             {getInitials(acc.isBranchAccount ? acc.cabang : acc.name)}
                           </div>
                           <span
-                            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-surface-2 ${
+                            className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-surface ${
                               acc.online ? "bg-emerald-500" : "bg-fg-3/50"
                             }`}
                           />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-fg truncate">
+                          <div className="text-[12px] font-medium text-fg truncate leading-tight">
                             {acc.isBranchAccount ? `Cabang ${acc.cabang}` : acc.name}
                           </div>
                           <div
-                            className={`text-[10px] truncate ${
-                              acc.online
-                                ? "text-emerald-600 dark:text-emerald-400 font-medium"
-                                : "text-fg-3"
+                            className={`text-[10px] truncate mt-0.5 ${
+                              acc.online ? "text-emerald-500 font-medium" : "text-fg-3"
                             }`}
                           >
                             {statusSub}
@@ -265,12 +313,12 @@ export function RightInfoPanel({
                         </div>
                       </div>
                       {acc.isBranchAccount ? (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-surface text-fg-2 tabular shrink-0">
-                          {acc.activeTickets} aktif
+                        <span className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded bg-surface-2 border border-line text-fg-2 tabular shrink-0">
+                          {acc.activeTickets}
                         </span>
                       ) : (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/12 text-primary shrink-0">
-                          Pusat
+                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-sky-500/12 text-sky-500 shrink-0">
+                          {ROLE_LABELS.ADMIN_PUSAT.split(" ")[0]}
                         </span>
                       )}
                     </div>
@@ -280,41 +328,27 @@ export function RightInfoPanel({
             </div>
           </div>
 
-          {/* Ringkasan Cepat */}
-          <div className="inset-panel p-4 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
-              <Sparkles className="w-3.5 h-3.5 text-primary" />
-              <span>Ringkasan Cepat</span>
+          {/* 4. Bottom Ambient Recap Card (Exact Tessera "Your week, summarized" Signature) */}
+          <div className="rounded-xl border border-line aurora-card p-3.5 space-y-3 mt-auto shrink-0">
+            <div className="w-7 h-7 rounded-lg bg-surface/80 border border-line flex items-center justify-center text-fg">
+              <Sparkles className="w-3.5 h-3.5" />
             </div>
-
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="p-2.5 rounded-xl bg-surface shadow-card">
-                <div className="text-sm font-bold text-fg tabular">
-                  {data.quickInsights.totalCustomersServed}
-                </div>
-                <div className="text-[10px] text-fg-3 mt-0.5">Pelanggan</div>
+            <div>
+              <div className="text-[13px] font-semibold text-fg leading-snug">
+                Ringkasan Layanan
               </div>
-              <div className="p-2.5 rounded-xl bg-surface shadow-card">
-                <div className="text-sm font-bold text-fg tabular">
-                  {data.quickInsights.aduanToday}
-                </div>
-                <div className="text-[10px] text-fg-3 mt-0.5">Hari Ini</div>
-              </div>
-              <div className="p-2.5 rounded-xl bg-surface shadow-card">
-                <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular">
-                  {data.quickInsights.resolutionPercent}%
-                </div>
-                <div className="text-[10px] text-fg-3 mt-0.5">Tuntas</div>
-              </div>
+              <p className="text-[11px] text-fg-2 mt-1 leading-relaxed">
+                <strong className="text-fg tabular">{data.quickInsights.aduanToday}</strong> aduan masuk hari ini dari{" "}
+                <strong className="text-fg tabular">{data.quickInsights.totalCustomersServed}</strong> pelanggan terlayani.
+              </p>
             </div>
-
             <button
               type="button"
               onClick={onOpenReports}
-              className="w-full h-9 rounded-xl bg-fg hover:opacity-90 text-canvas text-xs font-semibold flex items-center justify-center gap-1.5 transition-opacity"
+              className="btn-solid w-full h-8 text-[11.5px]"
             >
               <Download className="w-3.5 h-3.5" />
-              Buka Laporan &amp; Ekspor
+              <span>Buat Laporan PDF / Excel</span>
             </button>
           </div>
         </div>
@@ -325,8 +359,8 @@ export function RightInfoPanel({
   return (
     <>
       <aside
-        className={`hidden xl:block shrink-0 h-screen sticky top-0 overflow-hidden transition-[width] duration-250 ease-out ${
-          minimized ? "w-0" : "w-[288px]"
+        className={`hidden xl:block shrink-0 h-screen sticky top-0 overflow-hidden transition-[width] duration-200 ease-out ${
+          minimized ? "w-0" : "w-[278px]"
         }`}
       >
         {!minimized && renderPanelContent(false)}
@@ -340,14 +374,14 @@ export function RightInfoPanel({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={onCloseDrawer}
-              className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px]"
+              className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
             />
             <motion.aside
-              initial={{ x: 300 }}
+              initial={{ x: 290 }}
               animate={{ x: 0 }}
-              exit={{ x: 300 }}
+              exit={{ x: 290 }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="relative z-10 w-[300px] max-w-[88vw] h-full"
+              className="relative z-10 w-[290px] max-w-[88vw] h-full"
             >
               {renderPanelContent(true)}
             </motion.aside>

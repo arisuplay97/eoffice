@@ -25,7 +25,7 @@ export interface DashboardTicketRow {
   statusLabel: string;
   sumberAduan: string;
   sumberLabel: string;
-  sumberCategory: "LANGSUNG" | "WHATSAPP" | "APLIKASI";
+  sumberCategory: "LANGSUNG" | "WHATSAPP" | "APLIKASI" | "FACEBOOK" | "INSTAGRAM";
   unit: string;
   keterangan: string | null;
   catatan: string | null;

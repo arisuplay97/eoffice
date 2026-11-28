@@ -1,15 +1,18 @@
 import type { Config } from "tailwindcss";
 
 /**
- * SIAGA TIARA Design System
- * Semantic tokens backed by CSS variables (see globals.css) so every component
- * renders correctly in both Light and Dark mode without per-class overrides.
+ * SIAGA TIARA — High-Craft Enterprise Design System
+ * Inspired by Tessera (Carbon Dark) & Stripe/Intercom (Crisp Light).
  *
- *  canvas      → app background
- *  surface     → cards / panels      (surface-2 = inset / inputs, surface-3 = hover / pressed)
- *  fg          → primary text        (fg-2 = secondary, fg-3 = muted / placeholder)
- *  line        → hairline separators (line-strong = emphasized separators)
- *  primary     → brand action color
+ *  canvas      → primary workspace backdrop (#111113 dark / #F7F7F8 light)
+ *  rail        → far-left slim icon rail    (#0B0B0D dark / #0F172A light)
+ *  surface     → elevated panels & cards    (#17171A dark / #FFFFFF light)
+ *  surface-2   → recessed controls & pills  (#1F1F23 dark / #F2F2F4 light)
+ *  surface-3   → hover / active states      (#27272C dark / #E7E7EC light)
+ *  fg          → high-contrast primary text
+ *  line        → razor-sharp 1px hairlines
+ *  primary     → refined PDAM ocean-cyan accent (#38BDF8 / #0284C7)
+ *  solid       → monochrome high-contrast primary CTA (white in dark / obsidian in light)
  */
 const config: Config = {
   darkMode: "class",
@@ -23,6 +26,7 @@ const config: Config = {
     extend: {
       colors: {
         canvas: "rgb(var(--c-canvas) / <alpha-value>)",
+        rail: "rgb(var(--c-rail) / <alpha-value>)",
         surface: {
           DEFAULT: "rgb(var(--c-surface) / <alpha-value>)",
           2: "rgb(var(--c-surface-2) / <alpha-value>)",
@@ -39,20 +43,24 @@ const config: Config = {
         },
         primary: {
           DEFAULT: "rgb(var(--c-primary) / <alpha-value>)",
-          fg: "rgb(255 255 255 / <alpha-value>)",
+          fg: "rgb(var(--c-primary-fg) / <alpha-value>)",
+        },
+        solid: {
+          DEFAULT: "rgb(var(--c-solid) / <alpha-value>)",
+          fg: "rgb(var(--c-solid-fg) / <alpha-value>)",
         },
         brand: {
-          50: "#eff6ff",
-          100: "#dbeafe",
-          200: "#bfdbfe",
-          300: "#93c5fd",
-          400: "#60a5fa",
-          500: "#3b82f6",
-          600: "#2563eb",
-          700: "#1d4ed8",
-          800: "#1e40af",
-          900: "#1e3a8a",
-          950: "#172554",
+          50: "#f0f9ff",
+          100: "#e0f2fe",
+          200: "#bae6fd",
+          300: "#7dd3fc",
+          400: "#38bdf8",
+          500: "#0ea5e9",
+          600: "#0284c7",
+          700: "#0369a1",
+          800: "#075985",
+          900: "#0c4a6e",
+          950: "#082f49",
         },
       },
       fontFamily: {
@@ -65,12 +73,13 @@ const config: Config = {
         pop: "var(--shadow-pop)",
         float: "var(--shadow-pop)",
         subtle: "var(--shadow-card)",
+        btn: "var(--shadow-btn)",
       },
       borderRadius: {
-        lg: "0.625rem",
-        xl: "0.875rem",
-        "2xl": "1.125rem",
-        "3xl": "1.5rem",
+        lg: "0.5rem",
+        xl: "0.75rem",
+        "2xl": "1rem",
+        "3xl": "1.25rem",
       },
       keyframes: {
         shimmer: {
@@ -84,7 +93,7 @@ const config: Config = {
       },
       animation: {
         shimmer: "shimmer 1.6s linear infinite",
-        "fade-up": "fade-up 0.28s cubic-bezier(0.16, 1, 0.3, 1) both",
+        "fade-up": "fade-up 0.24s cubic-bezier(0.16, 1, 0.3, 1) both",
       },
     },
   },

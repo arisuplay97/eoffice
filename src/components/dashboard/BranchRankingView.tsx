@@ -28,6 +28,7 @@ import {
   YAxis,
 } from "recharts";
 import { useTheme } from "@/components/ThemeProvider";
+import { AnimatedNumber } from "@/components/ui/Controls";
 import { formatRelative } from "@/lib/utils";
 import type { BranchRankingItem } from "./types";
 
@@ -226,19 +227,14 @@ export function BranchRankingView({
   }));
 
   return (
-    <div className="space-y-5">
-      {/* Header & Period Controls */}
+    <div className="space-y-4">
+      {/* Compact Period Switcher Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-fg">
-            Ranking Performa Cabang
-          </h2>
-          <p className="text-xs text-fg-2 mt-0.5">
-            Evaluasi kepatuhan SLA 24 jam, kecepatan respons, dan efektivitas penyelesaian seluruh unit cabang
-          </p>
+        <div className="text-xs text-fg-3">
+          Peringkat berdasarkan bobot kepatuhan SLA, kecepatan respons awal, dan rasio penyelesaian
         </div>
 
-        <div className="flex items-center bg-surface-2 rounded-xl p-1 overflow-x-auto max-w-full">
+        <div className="flex items-center bg-surface-2/80 border border-line rounded-lg p-0.5 overflow-x-auto max-w-full">
           {PERIOD_PILLS.map((opt) => {
             const active =
               period === opt.key || (opt.key === "last_30_days" && period === "this_month");
@@ -247,101 +243,122 @@ export function BranchRankingView({
                 key={opt.key}
                 type="button"
                 onClick={() => onPeriodChange(opt.key)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
-                  active
-                    ? "bg-surface text-fg shadow-card font-semibold"
-                    : "text-fg-3 hover:text-fg-2"
+                className={`relative px-2.5 py-1 rounded-md text-[11.5px] font-medium whitespace-nowrap transition-colors ${
+                  active ? "text-fg font-semibold" : "text-fg-3 hover:text-fg-2"
                 }`}
               >
-                {opt.label}
+                {active && (
+                  <motion.span
+                    layoutId="ranking-period-pill"
+                    transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                    className="absolute inset-0 rounded-md bg-surface border border-line shadow-card"
+                  />
+                )}
+                <span className="relative z-10">{opt.label}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* 4 Executive Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 4 Precision Bento Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <motion.div
-          initial={{ opacity: 0, y: 10 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-          className="card p-5 flex items-center justify-between gap-3"
+          transition={{ duration: 0.22 }}
+          className="card relative overflow-hidden p-4 flex flex-col justify-between"
         >
-          <div className="min-w-0">
-            <div className="text-xs font-medium text-fg-2">Cabang Terbaik</div>
-            <div className="text-base font-bold text-fg truncate mt-1">
+          <div
+            className="pointer-events-none absolute -top-10 -right-10 w-24 h-24 rounded-full opacity-[0.12] dark:opacity-[0.18] blur-2xl"
+            style={{ background: "#F59E0B" }}
+          />
+          <div className="relative flex items-center justify-between gap-2">
+            <span className="text-[11.5px] font-medium text-fg-2">Cabang Terbaik</span>
+            <Crown className="w-4 h-4 text-amber-400 shrink-0" />
+          </div>
+          <div className="relative mt-2.5">
+            <div className="text-[15px] font-semibold text-fg truncate">
               {summary.topBranch?.total ? summary.topBranch.nama : "Belum Ada Data"}
             </div>
-            <div className="text-xs text-amber-600 dark:text-amber-400 font-medium mt-0.5 tabular">
+            <div className="text-[11px] text-amber-400 font-medium mt-1 tabular">
               {summary.topBranch?.total
                 ? `Skor ${summary.topBranch.performanceScore}/100 • SLA ${summary.topBranch.onTimePercent}%`
                 : "Menunggu aduan masuk"}
             </div>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-            <Crown className="w-5 h-5" />
-          </div>
         </motion.div>
 
         <motion.div
-          initial={{ opacity: 0, y: 10 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: 0.05 }}
-          className="card p-5 flex items-center justify-between gap-3"
+          transition={{ duration: 0.22, delay: 0.04 }}
+          className="card relative overflow-hidden p-4 flex flex-col justify-between"
         >
-          <div className="min-w-0">
-            <div className="text-xs font-medium text-fg-2">Rata-rata Skor PDAM</div>
-            <div className="text-2xl font-bold text-fg tabular mt-0.5 leading-tight">
-              {summary.avgScore}
+          <div
+            className="pointer-events-none absolute -top-10 -right-10 w-24 h-24 rounded-full opacity-[0.12] dark:opacity-[0.18] blur-2xl"
+            style={{ background: "#38BDF8" }}
+          />
+          <div className="relative flex items-center justify-between gap-2">
+            <span className="text-[11.5px] font-medium text-fg-2">Rata-rata Skor PDAM</span>
+            <Gauge className="w-4 h-4 text-sky-400 shrink-0" />
+          </div>
+          <div className="relative mt-2.5">
+            <div className="text-[26px] font-semibold text-fg leading-none">
+              <AnimatedNumber value={summary.avgScore} />
               <span className="text-xs font-normal text-fg-3 ml-1">/ 100</span>
             </div>
-            <div className="text-xs text-fg-3 mt-0.5">
+            <div className="text-[11px] text-fg-3 mt-1.5">
               Dari {summary.activeCount} cabang aktif
             </div>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-primary/12 text-primary flex items-center justify-center shrink-0">
-            <Gauge className="w-5 h-5" />
-          </div>
         </motion.div>
 
         <motion.div
-          initial={{ opacity: 0, y: 10 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: 0.1 }}
-          className="card p-5 flex items-center justify-between gap-3"
+          transition={{ duration: 0.22, delay: 0.08 }}
+          className="card relative overflow-hidden p-4 flex flex-col justify-between"
         >
-          <div className="min-w-0">
-            <div className="text-xs font-medium text-fg-2">Rata-rata Waktu Respons</div>
-            <div className="text-2xl font-bold text-fg tabular mt-0.5 leading-tight">
+          <div
+            className="pointer-events-none absolute -top-10 -right-10 w-24 h-24 rounded-full opacity-[0.12] dark:opacity-[0.18] blur-2xl"
+            style={{ background: "#6366F1" }}
+          />
+          <div className="relative flex items-center justify-between gap-2">
+            <span className="text-[11.5px] font-medium text-fg-2">Rata-rata Respons</span>
+            <Timer className="w-4 h-4 text-indigo-400 shrink-0" />
+          </div>
+          <div className="relative mt-2.5">
+            <div className="text-[26px] font-semibold text-fg tabular leading-none">
               {summary.avgRespHrs > 0 ? `${summary.avgRespHrs} jam` : "-"}
             </div>
-            <div className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-0.5">
+            <div className="text-[11px] text-emerald-400 font-medium mt-1.5">
               Target SLA 24 jam
             </div>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-            <Timer className="w-5 h-5" />
-          </div>
         </motion.div>
 
         <motion.div
-          initial={{ opacity: 0, y: 10 }}
+          initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: 0.15 }}
-          className="card p-5 flex items-center justify-between gap-3"
+          transition={{ duration: 0.22, delay: 0.12 }}
+          className="card relative overflow-hidden p-4 flex flex-col justify-between"
         >
-          <div className="min-w-0">
-            <div className="text-xs font-medium text-fg-2">Kepatuhan SLA Global</div>
-            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular mt-0.5 leading-tight">
-              {summary.avgSla}%
+          <div
+            className="pointer-events-none absolute -top-10 -right-10 w-24 h-24 rounded-full opacity-[0.12] dark:opacity-[0.18] blur-2xl"
+            style={{ background: "#10B981" }}
+          />
+          <div className="relative flex items-center justify-between gap-2">
+            <span className="text-[11.5px] font-medium text-fg-2">Kepatuhan SLA Global</span>
+            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+          </div>
+          <div className="relative mt-2.5">
+            <div className="text-[26px] font-semibold text-emerald-500 leading-none">
+              <AnimatedNumber value={summary.avgSla} suffix="%" />
             </div>
-            <div className="text-xs text-fg-3 mt-0.5 tabular">
+            <div className="text-[11px] text-fg-3 mt-1.5 tabular">
               {summary.onlineCount} cabang sedang online
             </div>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-            <ShieldCheck className="w-5 h-5" />
           </div>
         </motion.div>
       </div>

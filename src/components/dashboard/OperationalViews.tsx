@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
 import {
   ArrowRightLeft,
   Check,
@@ -20,6 +21,7 @@ import type { DashboardPayload, DashboardSectionKey, DashboardTicketRow } from "
 import { BranchRankingView } from "./BranchRankingView";
 import { ReportsView } from "./ReportsView";
 import { SettingsView } from "./SettingsView";
+import { ToggleSwitch } from "@/components/ui/Controls";
 import { formatDateTime } from "@/lib/utils";
 import { SUMBER_ADUAN_OPTIONS } from "@/lib/constants";
 
@@ -40,20 +42,22 @@ interface OperationalViewsProps {
 }
 
 const STATUS_BADGE: Record<string, string> = {
-  BARU: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
-  DIRESPONS: "bg-cyan-500/12 text-cyan-600 dark:text-cyan-400",
-  PROSES: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-400",
-  DALAM_PENGERJAAN: "bg-amber-500/12 text-amber-600 dark:text-amber-400",
-  KENDALA: "bg-rose-500/12 text-rose-600 dark:text-rose-400",
-  DITUNDA: "bg-orange-500/12 text-orange-600 dark:text-orange-400",
-  SELESAI: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
-  BATAL: "bg-surface-2 text-fg-3",
+  BARU: "bg-sky-500/12 text-sky-500 border-sky-500/20",
+  DIRESPONS: "bg-cyan-500/12 text-cyan-500 border-cyan-500/20",
+  PROSES: "bg-indigo-500/12 text-indigo-400 border-indigo-500/20",
+  DALAM_PENGERJAAN: "bg-amber-500/12 text-amber-500 border-amber-500/20",
+  KENDALA: "bg-rose-500/12 text-rose-500 border-rose-500/20",
+  DITUNDA: "bg-orange-500/12 text-orange-500 border-orange-500/20",
+  SELESAI: "bg-emerald-500/12 text-emerald-500 border-emerald-500/20",
+  BATAL: "bg-surface-2 text-fg-3 border-line",
 };
 
 const SUMBER_BADGE: Record<string, string> = {
-  WHATSAPP: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
-  APLIKASI: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
-  LANGSUNG: "bg-amber-500/12 text-amber-600 dark:text-amber-400",
+  WHATSAPP: "bg-emerald-500/12 text-emerald-500 border-emerald-500/20",
+  APLIKASI: "bg-sky-500/12 text-sky-500 border-sky-500/20",
+  FACEBOOK: "bg-blue-500/12 text-blue-500 border-blue-500/20",
+  INSTAGRAM: "bg-pink-500/12 text-pink-500 border-pink-500/20",
+  LANGSUNG: "bg-amber-500/12 text-amber-500 border-amber-500/20",
 };
 
 export function OperationalViews({
@@ -76,7 +80,6 @@ export function OperationalViews({
   const [pingResult, setPingResult] = useState<string | null>(null);
   const [pinging, setPinging] = useState(false);
 
-  // Meta FB Messenger & Instagram DM configuration state (Admin only)
   const [metaLoading, setMetaLoading] = useState(false);
   const [metaSaving, setMetaSaving] = useState(false);
   const [metaTesting, setMetaTesting] = useState<"facebook" | "instagram" | null>(null);
@@ -245,7 +248,7 @@ export function OperationalViews({
     }
   }
 
-  // FULL-PAGE VIEWS: Ranking Cabang, Laporan & Ekspor, Pengaturan
+  // FULL-PAGE VIEWS
   if (section === "ranking") {
     return (
       <BranchRankingView
@@ -265,12 +268,12 @@ export function OperationalViews({
     return <SettingsView isAdmin={isAdmin} onUpdated={onRefreshDashboard} />;
   }
 
-  // INTEGRATIONS & AUTOMATION (STRICTLY ADMIN ONLY)
+  // INTEGRATIONS & AUTOMATION (ADMIN ONLY — Stripe Developer Dashboard Aesthetic)
   if (section === "integrations" || section === "automation") {
     if (!isAdmin) {
       return (
         <div className="card p-12 text-center space-y-2">
-          <Lock className="w-8 h-8 text-fg-3 mx-auto" />
+          <Lock className="w-7 h-7 text-fg-3 mx-auto" />
           <h3 className="text-sm font-semibold text-fg">Akses Khusus Administrator</h3>
           <p className="text-xs text-fg-2">
             Pengaturan integrasi API dan otomatisasi hanya tersedia untuk akun Administrator Pusat.
@@ -326,267 +329,277 @@ export function OperationalViews({
     ];
 
     return (
-      <div className="space-y-5">
+      <div className="space-y-4">
         {section === "integrations" && (
-          <div className="card p-5 sm:p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="card overflow-hidden">
+            <div className="px-5 py-4 border-b border-line flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-fg flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-primary" />
-                  Koneksi Meta — Facebook Messenger &amp; Instagram DM (Graph API v21.0)
+                <h2 className="text-[13.5px] font-semibold text-fg flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-sky-400" />
+                  Koneksi Meta — Messenger &amp; Instagram DM (Graph v21.0)
                 </h2>
-                <p className="text-xs text-fg-2 mt-0.5">
+                <p className="text-[11.5px] text-fg-3 mt-0.5">
                   Token dienkripsi AES-256-GCM di server dan tidak pernah dikirim balik ke browser.
                 </p>
               </div>
-              <div className="flex items-center gap-2 text-xs">
+              <div className="flex items-center gap-2 text-[11px]">
                 <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold ${
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border font-medium ${
                     metaStatus?.facebookConfigured
-                      ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                      : "bg-amber-500/12 text-amber-600 dark:text-amber-400"
+                      ? "bg-emerald-500/12 border-emerald-500/20 text-emerald-500"
+                      : "bg-surface-2 border-line text-fg-3"
                   }`}
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      metaStatus?.facebookConfigured ? "bg-emerald-500" : "bg-amber-500"
+                      metaStatus?.facebookConfigured ? "bg-emerald-500" : "bg-amber-400"
                     }`}
                   />
-                  Facebook: {metaStatus?.facebookConfigured ? "Terhubung" : "Siaga"}
+                  FB: {metaStatus?.facebookConfigured ? "Terhubung" : "Siaga"}
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-semibold ${
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border font-medium ${
                     metaStatus?.instagramConfigured
-                      ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                      : "bg-amber-500/12 text-amber-600 dark:text-amber-400"
+                      ? "bg-emerald-500/12 border-emerald-500/20 text-emerald-500"
+                      : "bg-surface-2 border-line text-fg-3"
                   }`}
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      metaStatus?.instagramConfigured ? "bg-emerald-500" : "bg-amber-500"
+                      metaStatus?.instagramConfigured ? "bg-emerald-500" : "bg-amber-400"
                     }`}
                   />
-                  Instagram: {metaStatus?.instagramConfigured ? "Terhubung" : "Siaga"}
+                  IG: {metaStatus?.instagramConfigured ? "Terhubung" : "Siaga"}
                 </span>
               </div>
             </div>
 
-            {metaMessage && (
-              <div
-                className={`p-3.5 rounded-xl text-xs font-medium ${
-                  metaMessage.ok
-                    ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
-                    : "bg-rose-500/12 text-rose-700 dark:text-rose-400"
-                }`}
-              >
-                {metaMessage.text}
-              </div>
-            )}
+            <div className="p-5 space-y-4">
+              {metaMessage && (
+                <div
+                  className={`p-3 rounded-lg border text-xs font-medium ${
+                    metaMessage.ok
+                      ? "bg-emerald-500/12 border-emerald-500/20 text-emerald-500"
+                      : "bg-rose-500/12 border-rose-500/20 text-rose-500"
+                  }`}
+                >
+                  {metaMessage.text}
+                </div>
+              )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 inset-panel p-4">
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-fg-3 mb-1.5">
-                  URL Callback (Meta App Dashboard)
-                </div>
-                <div className="flex items-center gap-2 bg-surface rounded-xl px-3 py-2 shadow-card">
-                  <code className="text-xs font-mono text-fg truncate flex-1">
-                    {baseUrl}/api/webhook/meta
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() => copyText("meta_cb", `${baseUrl}/api/webhook/meta`)}
-                    className="p-1 text-fg-3 hover:text-fg"
-                  >
-                    {copiedKey === "meta_cb" ? (
-                      <Check className="w-4 h-4 text-emerald-500" />
-                    ) : (
-                      <Copy className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-fg-3">
-                    Token Verifikasi (Hash SHA-256)
-                  </span>
-                  <button
-                    type="button"
-                    disabled={metaSaving}
-                    onClick={handleGenerateVerifyToken}
-                    className="text-xs font-semibold text-primary hover:underline"
-                  >
-                    Buat Acak
-                  </button>
-                </div>
-                {generatedVerifyToken ? (
-                  <div className="flex items-center gap-2 bg-emerald-500/12 rounded-xl px-3 py-2">
-                    <code className="text-xs font-mono text-emerald-700 dark:text-emerald-300 truncate flex-1">
-                      {generatedVerifyToken}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 inset-panel p-4">
+                <div>
+                  <div className="text-[10.5px] font-semibold uppercase tracking-wider text-fg-3 mb-1.5">
+                    URL Callback (Meta App Dashboard)
+                  </div>
+                  <div className="flex items-center gap-2 bg-surface rounded-lg border border-line px-3 h-9">
+                    <code className="text-xs font-mono text-fg truncate flex-1">
+                      {baseUrl}/api/webhook/meta
                     </code>
                     <button
                       type="button"
-                      onClick={() => copyText("meta_vt", generatedVerifyToken)}
-                      className="p-1 text-emerald-600 dark:text-emerald-400"
-                      title="Salin sekarang — hanya ditampilkan 1x"
+                      onClick={() => copyText("meta_cb", `${baseUrl}/api/webhook/meta`)}
+                      className="text-fg-3 hover:text-fg"
                     >
-                      {copiedKey === "meta_vt" ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                      {copiedKey === "meta_cb" ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
                     </button>
                   </div>
-                ) : (
-                  <input
-                    type="password"
-                    value={metaForm.verifyToken}
-                    disabled={metaLoading}
-                    onChange={(e) => setMetaForm({ ...metaForm, verifyToken: e.target.value })}
-                    placeholder={
-                      metaStatus?.hasVerifyToken
-                        ? "Tersetel (SHA-256) — isi untuk rotasi"
-                        : "Klik Buat Acak atau masukkan token baru"
-                    }
-                    className="field bg-surface text-xs font-mono"
-                  />
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="inset-panel p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-fg">Facebook Messenger</span>
-                  <button
-                    type="button"
-                    disabled={metaTesting !== null}
-                    onClick={() => handleTestMeta("facebook")}
-                    className="h-8 px-3 rounded-lg bg-surface hover:bg-surface-3 text-xs font-semibold text-fg flex items-center gap-1.5 shadow-card"
-                  >
-                    {metaTesting === "facebook" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Play className="w-3.5 h-3.5 text-emerald-500" />
-                    )}
-                    Uji FB
-                  </button>
                 </div>
                 <div>
-                  <label className="label">ID Halaman Facebook</label>
-                  <input
-                    type="text"
-                    value={metaForm.facebookPageId}
-                    onChange={(e) => setMetaForm({ ...metaForm, facebookPageId: e.target.value })}
-                    placeholder="Contoh: 109876543210123"
-                    className="field bg-surface font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="label">
-                    Token Akses Halaman{" "}
-                    {metaStatus?.facebookConfigured && "(tersimpan terenkripsi)"}
-                  </label>
-                  <input
-                    type="password"
-                    value={metaForm.facebookPageToken}
-                    onChange={(e) => setMetaForm({ ...metaForm, facebookPageToken: e.target.value })}
-                    placeholder="Tempel Token Akses baru (kosongkan jika tetap)"
-                    className="field bg-surface font-mono"
-                  />
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[10.5px] font-semibold uppercase tracking-wider text-fg-3">
+                      Token Verifikasi (Hash SHA-256)
+                    </span>
+                    <button
+                      type="button"
+                      disabled={metaSaving}
+                      onClick={handleGenerateVerifyToken}
+                      className="text-[11px] font-medium text-primary hover:underline"
+                    >
+                      Buat Acak
+                    </button>
+                  </div>
+                  {generatedVerifyToken ? (
+                    <div className="flex items-center gap-2 bg-emerald-500/12 border border-emerald-500/25 rounded-lg px-3 h-9">
+                      <code className="text-xs font-mono text-emerald-500 truncate flex-1">
+                        {generatedVerifyToken}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => copyText("meta_vt", generatedVerifyToken)}
+                        className="text-emerald-500"
+                        title="Salin sekarang — hanya ditampilkan 1x"
+                      >
+                        {copiedKey === "meta_vt" ? (
+                          <Check className="w-3.5 h-3.5" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  ) : (
+                    <input
+                      type="password"
+                      value={metaForm.verifyToken}
+                      disabled={metaLoading}
+                      onChange={(e) => setMetaForm({ ...metaForm, verifyToken: e.target.value })}
+                      placeholder={
+                        metaStatus?.hasVerifyToken
+                          ? "Tersetel (SHA-256) — isi untuk rotasi"
+                          : "Klik Buat Acak atau masukkan token baru"
+                      }
+                      className="field bg-surface text-xs font-mono"
+                    />
+                  )}
                 </div>
               </div>
 
-              <div className="inset-panel p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-fg">Instagram Bisnis DM</span>
-                  <button
-                    type="button"
-                    disabled={metaTesting !== null}
-                    onClick={() => handleTestMeta("instagram")}
-                    className="h-8 px-3 rounded-lg bg-surface hover:bg-surface-3 text-xs font-semibold text-fg flex items-center gap-1.5 shadow-card"
-                  >
-                    {metaTesting === "instagram" ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Play className="w-3.5 h-3.5 text-emerald-500" />
-                    )}
-                    Uji IG
-                  </button>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="inset-panel p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-fg">Facebook Messenger</span>
+                    <button
+                      type="button"
+                      disabled={metaTesting !== null}
+                      onClick={() => handleTestMeta("facebook")}
+                      className="btn-outline h-7 px-2.5 text-[11px]"
+                    >
+                      {metaTesting === "facebook" ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Play className="w-3 h-3 text-emerald-500" />
+                      )}
+                      Uji FB
+                    </button>
+                  </div>
+                  <div>
+                    <label className="label">ID Halaman Facebook</label>
+                    <input
+                      type="text"
+                      value={metaForm.facebookPageId}
+                      onChange={(e) => setMetaForm({ ...metaForm, facebookPageId: e.target.value })}
+                      placeholder="Contoh: 109876543210123"
+                      className="field bg-surface font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="label">
+                      Token Akses Halaman{" "}
+                      {metaStatus?.facebookConfigured && "(terenkripsi)"}
+                    </label>
+                    <input
+                      type="password"
+                      value={metaForm.facebookPageToken}
+                      onChange={(e) =>
+                        setMetaForm({ ...metaForm, facebookPageToken: e.target.value })
+                      }
+                      placeholder="Tempel token baru (kosongkan jika tetap)"
+                      className="field bg-surface font-mono"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label className="label">ID Akun Bisnis Instagram</label>
-                  <input
-                    type="text"
-                    value={metaForm.instagramAccountId}
-                    onChange={(e) => setMetaForm({ ...metaForm, instagramAccountId: e.target.value })}
-                    placeholder="Contoh: 17841400008460056"
-                    className="field bg-surface font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="label">
-                    Token Akses Instagram{" "}
-                    {metaStatus?.instagramConfigured && "(tersimpan terenkripsi)"}
-                  </label>
-                  <input
-                    type="password"
-                    value={metaForm.instagramAccessToken}
-                    onChange={(e) =>
-                      setMetaForm({ ...metaForm, instagramAccessToken: e.target.value })
-                    }
-                    placeholder="Tempel Token IG baru (atau gunakan Token Halaman)"
-                    className="field bg-surface font-mono"
-                  />
+
+                <div className="inset-panel p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-fg">Instagram Bisnis DM</span>
+                    <button
+                      type="button"
+                      disabled={metaTesting !== null}
+                      onClick={() => handleTestMeta("instagram")}
+                      className="btn-outline h-7 px-2.5 text-[11px]"
+                    >
+                      {metaTesting === "instagram" ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Play className="w-3 h-3 text-emerald-500" />
+                      )}
+                      Uji IG
+                    </button>
+                  </div>
+                  <div>
+                    <label className="label">ID Akun Bisnis Instagram</label>
+                    <input
+                      type="text"
+                      value={metaForm.instagramAccountId}
+                      onChange={(e) =>
+                        setMetaForm({ ...metaForm, instagramAccountId: e.target.value })
+                      }
+                      placeholder="Contoh: 17841400008460056"
+                      className="field bg-surface font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="label">
+                      Token Akses Instagram{" "}
+                      {metaStatus?.instagramConfigured && "(terenkripsi)"}
+                    </label>
+                    <input
+                      type="password"
+                      value={metaForm.instagramAccessToken}
+                      onChange={(e) =>
+                        setMetaForm({ ...metaForm, instagramAccessToken: e.target.value })
+                      }
+                      placeholder="Tempel Token IG baru (atau gunakan Token Halaman)"
+                      className="field bg-surface font-mono"
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="flex flex-wrap items-center gap-4">
-                <div className="w-64">
-                  <input
-                    type="password"
-                    value={metaForm.appSecret}
-                    onChange={(e) => setMetaForm({ ...metaForm, appSecret: e.target.value })}
-                    placeholder="Meta App Secret (opsional, untuk HMAC)"
-                    className="field text-xs font-mono"
-                  />
-                </div>
-                <label className="flex items-center gap-2 text-xs text-fg-2 cursor-pointer">
-                  <input
-                    type="checkbox"
+              <div className="pt-3 border-t border-line flex flex-wrap items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-4 flex-1">
+                  <div className="w-64">
+                    <input
+                      type="password"
+                      value={metaForm.appSecret}
+                      onChange={(e) => setMetaForm({ ...metaForm, appSecret: e.target.value })}
+                      placeholder="Meta App Secret (opsional, untuk HMAC)"
+                      className="field text-xs font-mono"
+                    />
+                  </div>
+                  <ToggleSwitch
                     checked={metaForm.autoReplyEnabled}
-                    onChange={(e) => setMetaForm({ ...metaForm, autoReplyEnabled: e.target.checked })}
-                    className="accent-blue-600 rounded"
+                    onChange={(val) => setMetaForm({ ...metaForm, autoReplyEnabled: val })}
+                    label="Auto-buat tiket &amp; balas ID tiket"
                   />
-                  Auto-buat tiket &amp; balas ID tiket otomatis
-                </label>
-              </div>
+                </div>
 
-              <button
-                type="button"
-                disabled={metaSaving}
-                onClick={handleSaveMeta}
-                className="h-10 px-5 rounded-xl bg-primary hover:bg-primary/90 text-primary-fg text-xs font-semibold flex items-center gap-2 disabled:opacity-50 transition-colors"
-              >
-                {metaSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                {metaSaving ? "Menyimpan..." : "Simpan Koneksi Meta"}
-              </button>
+                <button
+                  type="button"
+                  disabled={metaSaving}
+                  onClick={handleSaveMeta}
+                  className="btn-solid h-9 px-4"
+                >
+                  {metaSaving ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Save className="w-3.5 h-3.5" />
+                  )}
+                  {metaSaving ? "Menyimpan..." : "Simpan Koneksi Meta"}
+                </button>
+              </div>
             </div>
           </div>
         )}
 
-        <div className="card p-5 sm:p-6">
-          <div className="mb-4">
-            <h2 className="text-sm font-semibold text-fg flex items-center gap-2">
-              <Smartphone className="w-4 h-4 text-primary" />
+        <div className="card p-5 space-y-4">
+          <div>
+            <h2 className="text-[13.5px] font-semibold text-fg flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-sky-400" />
               {section === "automation"
-                ? "Aturan Otomatisasi & Mesin SLA (V12.13)"
-                : "Integrasi API — Tiara Mobile & Bot WhatsApp"}
+                ? "Endpoint Otomatisasi & Mesin SLA"
+                : "Endpoint Aktif — Tiara Mobile & Bot WhatsApp"}
             </h2>
-            <p className="text-xs text-fg-2 mt-0.5">
-              Seluruh endpoint terenkripsi aktif langsung pada backend Next.js + PostgreSQL.
+            <p className="text-[11.5px] text-fg-3 mt-0.5">
+              Seluruh endpoint berjalan langsung pada backend Next.js + PostgreSQL.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {endpoints.map((ep) => (
               <div
                 key={ep.key}
@@ -594,20 +607,20 @@ export function OperationalViews({
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-fg">{ep.title}</span>
-                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md bg-primary/12 text-primary">
+                    <span className="text-xs font-semibold text-fg">{ep.title}</span>
+                    <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-surface border border-line text-fg-2">
                       {ep.method}
                     </span>
                   </div>
-                  <p className="text-xs text-fg-2 mt-1 leading-relaxed">{ep.desc}</p>
-                  <div className="mt-3 flex items-center gap-2 bg-surface rounded-xl px-3 py-2 shadow-card">
+                  <p className="text-[11.5px] text-fg-3 mt-1 leading-relaxed">{ep.desc}</p>
+                  <div className="mt-2.5 flex items-center gap-2 bg-surface border border-line rounded-lg px-2.5 h-8">
                     <code className="text-[11px] font-mono text-fg truncate flex-1">
                       {ep.url}
                     </code>
                     <button
                       type="button"
                       onClick={() => copyText(ep.key, ep.url)}
-                      className="p-1 text-fg-3 hover:text-fg"
+                      className="text-fg-3 hover:text-fg"
                       title="Salin URL"
                     >
                       {copiedKey === ep.key ? (
@@ -623,9 +636,9 @@ export function OperationalViews({
                     type="button"
                     onClick={() => runApiTest(ep.testUrl)}
                     disabled={pinging}
-                    className="h-8 px-3 rounded-lg bg-surface hover:bg-surface-3 text-xs font-semibold text-fg flex items-center gap-1.5 shadow-card"
+                    className="btn-outline h-7 px-2.5 text-[11px]"
                   >
-                    <Play className="w-3.5 h-3.5 text-emerald-500" />
+                    <Play className="w-3 h-3 text-emerald-500" />
                     Uji Endpoint
                   </button>
                 </div>
@@ -634,40 +647,43 @@ export function OperationalViews({
           </div>
 
           {pingResult && (
-            <div className="mt-4 p-4 rounded-xl bg-surface-2">
+            <div className="p-3.5 rounded-xl bg-rail text-zinc-200 border border-white/10">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                  Hasil Uji Endpoint
+                <span className="text-[11px] font-semibold text-emerald-400 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Respons JSON Endpoint
                 </span>
                 <button
                   type="button"
                   onClick={() => setPingResult(null)}
-                  className="text-xs text-fg-3 hover:text-fg"
+                  className="text-[11px] text-zinc-400 hover:text-white"
                 >
                   Tutup
                 </button>
               </div>
-              <pre className="text-[11px] font-mono text-fg-2 overflow-x-auto max-h-56">
+              <pre className="text-[11px] font-mono text-zinc-300 overflow-x-auto max-h-52">
                 {pingResult}
               </pre>
             </div>
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {[
-            { title: "Prioritas Otomatis", detail: "Darurat / Tinggi / Sedang / Rendah ditetapkan otomatis dari jenis & kata kunci keluhan." },
+            { title: "Prioritas Otomatis", detail: "Darurat / Tinggi / Sedang / Rendah ditetapkan otomatis dari kata kunci keluhan." },
             { title: "SLA Universal 24 Jam", detail: "Waktu respons awal terkunci otomatis dari riwayat status pertama." },
             { title: "Notifikasi WA + Push", detail: "Kirim peringatan ke petugas cabang + notifikasi FCM v1 & WA pelanggan." },
-            { title: "Anti-Spam & Verifikasi Foto", detail: "Pembatasan laju permintaan WA/Mobile serta pembaruan status otomatis dari foto lapangan." },
+            { title: "Anti-Spam & Verifikasi", detail: "Pembatasan laju permintaan WA/Mobile serta pembaruan status dari foto lapangan." },
           ].map((rule) => (
             <div key={rule.title} className="card p-4">
-              <div className="text-xs font-bold text-fg flex items-center gap-2">
-                <SlidersHorizontal className="w-4 h-4 text-primary" />
-                {rule.title}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-fg flex items-center gap-1.5">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-sky-400" />
+                  {rule.title}
+                </span>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
               </div>
-              <p className="text-xs text-fg-2 mt-2 leading-relaxed">{rule.detail}</p>
+              <p className="text-[11.5px] text-fg-3 mt-2 leading-relaxed">{rule.detail}</p>
             </div>
           ))}
         </div>
@@ -675,7 +691,7 @@ export function OperationalViews({
     );
   }
 
-  // DAFTAR ADUAN (Unified Modern Ticketing View)
+  // DAFTAR ADUAN (Unified Precision Data Table)
   const allActiveCombined = [...data.tables.fokus, ...data.tables.terbaru];
   const rawRows =
     tableTab === "semua"
@@ -702,110 +718,114 @@ export function OperationalViews({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-fg">Daftar Aduan</h2>
-          <p className="text-xs text-fg-2 mt-0.5">
-            Klik baris tiket untuk membuka panel detail, tindak lanjut, foto lapangan, dan riwayat status
-          </p>
-        </div>
-
-        {/* 3-Source Pill Filter */}
-        <div className="flex items-center gap-1 bg-surface-2 rounded-xl p-1 overflow-x-auto max-w-full">
-          <button
-            type="button"
-            onClick={() => setSumberFilter("ALL")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
-              sumberFilter === "ALL"
-                ? "bg-surface text-fg shadow-card font-semibold"
-                : "text-fg-3 hover:text-fg-2"
-            }`}
-          >
-            Semua Sumber
-          </button>
-          {SUMBER_ADUAN_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setSumberFilter(opt.value)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
-                sumberFilter === opt.value
-                  ? "bg-surface text-fg shadow-card font-semibold"
-                  : "text-fg-3 hover:text-fg-2"
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
       <div className="card overflow-hidden">
-        <div className="p-4 border-b border-line flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1 bg-surface-2 rounded-xl p-1 overflow-x-auto max-w-full">
+        {/* Crisp Dual Filter Toolbar */}
+        <div className="p-3.5 border-b border-line flex flex-wrap items-center justify-between gap-2.5">
+          {/* Status Queue Tabs */}
+          <div className="flex items-center bg-surface-2/80 border border-line rounded-lg p-0.5 overflow-x-auto max-w-full">
             {[
               { key: "semua" as const, label: "Semua Aktif", count: allActiveCombined.length },
               { key: "fokus" as const, label: "Prioritas SLA", count: data.tables.fokus.length },
               { key: "terbaru" as const, label: "Antrean Reguler", count: data.tables.terbaru.length },
               { key: "selesai" as const, label: "Selesai", count: data.tables.selesai.length },
-            ].map((t) => (
+            ].map((t) => {
+              const active = tableTab === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setTableTab(t.key)}
+                  className={`relative px-2.5 py-1 rounded-md text-[11.5px] font-medium flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                    active ? "text-fg font-semibold" : "text-fg-3 hover:text-fg-2"
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="ticketing-queue-tab"
+                      transition={{ type: "spring", stiffness: 520, damping: 38 }}
+                      className="absolute inset-0 rounded-md bg-surface border border-line shadow-card"
+                    />
+                  )}
+                  <span className="relative z-10">{t.label}</span>
+                  <span className="relative z-10 text-[10px] px-1.5 py-0.5 rounded bg-surface-2 text-fg-2 tabular">
+                    {t.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 3-Source Pill Filter + Selesai Month Switcher */}
+          <div className="flex flex-wrap items-center gap-2">
+            {tableTab === "selesai" && (
+              <div className="flex items-center bg-surface-2/80 border border-line rounded-lg p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => onSelesaiPeriodChange("bulan_ini")}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-all ${
+                    selesaiPeriod === "bulan_ini"
+                      ? "bg-surface text-fg border border-line shadow-card font-semibold"
+                      : "text-fg-3"
+                  }`}
+                >
+                  Bulan Ini
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelesaiPeriodChange("bulan_lalu")}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-all ${
+                    selesaiPeriod === "bulan_lalu"
+                      ? "bg-surface text-fg border border-line shadow-card font-semibold"
+                      : "text-fg-3"
+                  }`}
+                >
+                  Bulan Lalu
+                </button>
+              </div>
+            )}
+
+            <div className="flex items-center bg-surface-2/80 border border-line rounded-lg p-0.5 overflow-x-auto max-w-full">
               <button
-                key={t.key}
                 type="button"
-                onClick={() => setTableTab(t.key)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap transition-all ${
-                  tableTab === t.key
-                    ? "bg-surface text-fg shadow-card font-semibold"
+                onClick={() => setSumberFilter("ALL")}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap transition-all ${
+                  sumberFilter === "ALL"
+                    ? "bg-surface text-fg border border-line shadow-card font-semibold"
                     : "text-fg-3 hover:text-fg-2"
                 }`}
               >
-                <span>{t.label}</span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-surface-2 text-fg-2 tabular">
-                  {t.count}
-                </span>
+                Semua
               </button>
-            ))}
-          </div>
-
-          {tableTab === "selesai" && (
-            <div className="flex items-center gap-1 bg-surface-2 rounded-xl p-1 text-xs">
-              <button
-                type="button"
-                onClick={() => onSelesaiPeriodChange("bulan_ini")}
-                className={`px-3 py-1 rounded-lg font-medium transition-all ${
-                  selesaiPeriod === "bulan_ini"
-                    ? "bg-surface text-fg shadow-card font-semibold"
-                    : "text-fg-3"
-                }`}
-              >
-                Bulan Ini
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelesaiPeriodChange("bulan_lalu")}
-                className={`px-3 py-1 rounded-lg font-medium transition-all ${
-                  selesaiPeriod === "bulan_lalu"
-                    ? "bg-surface text-fg shadow-card font-semibold"
-                    : "text-fg-3"
-                }`}
-              >
-                Bulan Lalu
-              </button>
+              {SUMBER_ADUAN_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setSumberFilter(opt.value)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap transition-all ${
+                    sumberFilter === opt.value
+                      ? "bg-surface text-fg border border-line shadow-card font-semibold"
+                      : "text-fg-3 hover:text-fg-2"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
-          )}
+          </div>
         </div>
 
+        {/* Crisp Data Table */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-surface-2 text-[10px] font-semibold uppercase tracking-wider text-fg-3">
+            <thead className="bg-surface-2/60 border-b border-line text-[10px] font-semibold uppercase tracking-wider text-fg-3">
               <tr>
-                <th className="py-3 px-3.5">Tiket</th>
-                <th className="py-3 px-2.5">Pelanggan</th>
-                <th className="py-3 px-2.5">Cabang &amp; Gangguan</th>
-                <th className="py-3 px-2.5">Sumber</th>
-                <th className="py-3 px-2.5">Status</th>
-                <th className="py-3 px-2.5">SLA</th>
-                <th className="py-3 px-3.5 text-right">Aksi</th>
+                <th className="py-2.5 px-3">Tiket</th>
+                <th className="py-2.5 px-2">Pelanggan</th>
+                <th className="py-2.5 px-2">Cabang &amp; Gangguan</th>
+                <th className="py-2.5 px-2">Sumber</th>
+                <th className="py-2.5 px-2">Status</th>
+                <th className="py-2.5 px-2">SLA</th>
+                <th className="py-2.5 px-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[color:var(--c-line)]">
@@ -820,60 +840,62 @@ export function OperationalViews({
                   <tr
                     key={row.id}
                     onClick={() => onOpenTicket(row, "ringkasan")}
-                    className="hover:bg-surface-2/60 transition-colors cursor-pointer"
+                    className="hover:bg-surface-2/45 transition-colors cursor-pointer"
                   >
-                    <td className="py-3 px-3.5 whitespace-nowrap">
-                      <div className="font-mono font-bold text-fg">{row.id}</div>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <div className="font-mono font-semibold text-fg">{row.id}</div>
                       <div className="text-[10px] text-fg-3 mt-0.5 tabular">
                         {formatDateTime(row.waktuMasuk)}
                       </div>
                     </td>
-                    <td className="py-3 px-2.5 max-w-[155px]">
-                      <div className="font-semibold text-fg truncate">{row.namaPelanggan}</div>
-                      <div className="text-[10px] text-fg-3 truncate">
+                    <td className="py-2.5 px-2 max-w-[125px]">
+                      <div className="font-medium text-fg truncate">{row.namaPelanggan}</div>
+                      <div className="text-[10px] text-fg-3 truncate font-mono">
                         {row.noPelanggan} • {row.noHp}
                       </div>
                     </td>
-                    <td className="py-3 px-2.5 max-w-[175px]">
+                    <td className="py-2.5 px-2 max-w-[140px]">
                       <div className="text-fg font-medium truncate">
                         {row.cabangNama.replace(/^Cabang\s+/i, "")} • {row.jenisLabel}
                       </div>
-                      <div className="text-[10px] text-fg-3 truncate">{row.keterangan || "-"}</div>
+                      <div className="text-[10.5px] text-fg-3 truncate">{row.keterangan || "-"}</div>
                     </td>
-                    <td className="py-3 px-2.5 whitespace-nowrap">
+                    <td className="py-2.5 px-2 whitespace-nowrap">
                       <span
-                        className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                        className={`inline-flex px-2 py-0.5 rounded-md border text-[10px] font-medium ${
                           SUMBER_BADGE[row.sumberCategory] || SUMBER_BADGE.LANGSUNG
                         }`}
                       >
                         {row.sumberLabel}
                       </span>
                     </td>
-                    <td className="py-3 px-2.5 whitespace-nowrap">
+                    <td className="py-2.5 px-2 whitespace-nowrap">
                       <span
-                        className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                        className={`inline-flex px-2 py-0.5 rounded-md border text-[10px] font-medium ${
                           STATUS_BADGE[row.status] || STATUS_BADGE.BATAL
                         }`}
                       >
                         {row.statusLabel}
                       </span>
                     </td>
-                    <td className="py-3 px-2.5 whitespace-nowrap">
+                    <td className="py-2.5 px-2 whitespace-nowrap">
                       <span
-                        className={`text-[11px] font-semibold ${
+                        className={`text-[11px] font-medium ${
                           row.sla.statusClass === "late"
-                            ? "text-rose-600 dark:text-rose-400"
+                            ? "text-rose-500"
                             : row.sla.statusClass === "warning"
-                            ? "text-amber-600 dark:text-amber-400"
-                            : "text-emerald-600 dark:text-emerald-400"
+                            ? "text-amber-500"
+                            : "text-emerald-500"
                         }`}
                       >
                         {row.sla.statusLabel}
                       </span>
-                      <div className="text-[10px] text-fg-3">{row.sla.selisihText}</div>
+                      <div className="text-[10px] text-fg-3 truncate max-w-[95px]">
+                        {row.sla.selisihText}
+                      </div>
                     </td>
                     <td
-                      className="py-3 px-3.5 whitespace-nowrap text-right"
+                      className="py-2.5 px-3 whitespace-nowrap text-right"
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="inline-flex items-center gap-1">
@@ -881,26 +903,25 @@ export function OperationalViews({
                           type="button"
                           onClick={() => onOpenTicket(row, "ringkasan")}
                           title="Lihat Detail"
-                          className="h-8 w-8 2xl:w-auto 2xl:px-2.5 rounded-lg bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center gap-1 text-xs font-medium transition-colors"
+                          className="btn-outline h-7 w-7 p-0"
                         >
-                          <Eye className="w-3.5 h-3.5" />
-                          <span className="hidden 2xl:inline">Detail</span>
+                          <Eye className="w-3.5 h-3.5 text-fg-2" />
                         </button>
                         <button
                           type="button"
                           onClick={() => onOpenTicket(row, "aksi")}
                           title="Proses / Tindak Lanjut"
-                          className="h-8 px-2.5 rounded-lg bg-primary/12 hover:bg-primary/20 text-primary flex items-center gap-1 text-[11px] font-semibold transition-colors"
+                          className="btn-solid h-7 px-2 text-[11px]"
                         >
-                          <Wrench className="w-3.5 h-3.5" />
-                          <span className="hidden xl:inline">Proses</span>
+                          <Wrench className="w-3 h-3" />
+                          <span className="hidden 2xl:inline">Proses</span>
                         </button>
                         {isAdmin && row.status !== "SELESAI" && row.status !== "BATAL" && (
                           <button
                             type="button"
                             onClick={() => onOpenTicket(row, "alihkan")}
                             title="Alihkan Cabang"
-                            className="h-8 w-8 rounded-lg bg-surface-2 hover:bg-amber-500/15 text-fg-3 hover:text-amber-600 dark:hover:text-amber-400 flex items-center justify-center transition-colors"
+                            className="btn-outline h-7 w-7 p-0 text-fg-3 hover:text-amber-500"
                           >
                             <ArrowRightLeft className="w-3.5 h-3.5" />
                           </button>

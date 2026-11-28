@@ -42,12 +42,11 @@ const SECTION_LABELS: Record<DashboardSectionKey, string> = {
   ranking: "Ranking Cabang",
   reports: "Laporan & Ekspor",
   integrations: "Integrasi API",
-  automation: "Otomatisasi",
+  automation: "Otomatisasi SLA",
   settings: "Pengaturan Sistem",
 };
 
 export function DashboardTopbar({
-  user,
   activeSection,
   searchQuery,
   onSearchChange,
@@ -91,94 +90,98 @@ export function DashboardTopbar({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [notifOpen]);
 
-  const initials = (user?.nama || "OP")
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase())
-    .join("");
-
   return (
-    <header className="sticky top-0 z-30 h-16 bg-surface/85 backdrop-blur-md border-b border-line px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-5 shrink-0">
-      {/* Left: Mobile drawer + Breadcrumb */}
-      <div className="flex items-center gap-2.5 shrink-0">
+    <header className="sticky top-0 z-20 h-[54px] bg-surface/90 backdrop-blur-md border-b border-line px-4 sm:px-5 flex items-center justify-between gap-3 shrink-0">
+      {/* Left: Mobile Trigger + Clean Breadcrumb */}
+      <div className="flex items-center gap-2 shrink-0">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Buka menu navigasi"
-          className="lg:hidden h-9 w-9 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center transition-colors"
+          className="lg:hidden btn-outline h-8 w-8 p-0"
         >
-          <Menu className="w-5 h-5" />
+          <Menu className="w-4 h-4" />
         </button>
 
-        <div className="flex items-center gap-2 text-sm whitespace-nowrap">
-          <span className="text-fg-3 hidden 2xl:inline font-medium">SIAGA TIARA</span>
-          <span className="text-fg-3/50 hidden 2xl:inline">/</span>
+        <div className="flex items-center gap-1.5 text-[13px] whitespace-nowrap">
+          <span className="text-fg-3 hidden sm:inline">SIAGA TIARA</span>
+          <span className="text-fg-3/50 hidden sm:inline">/</span>
           <span className="font-semibold text-fg">
             {SECTION_LABELS[activeSection] || "Dashboard"}
           </span>
         </div>
       </div>
 
-      {/* Center: Spacious Pill Search Input */}
-      <div className="flex-1 min-w-[200px] max-w-md hidden md:block">
+      {/* Center: Compact Command Search Input (Tessera style) */}
+      <div className="flex-1 min-w-[180px] max-w-[380px] hidden md:block">
         <div className="relative flex items-center">
-          <Search className="w-4 h-4 text-fg-3 absolute left-3.5 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-fg-3 absolute left-3 pointer-events-none" />
           <input
             ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Cari tiket, pelanggan, atau cabang..."
-            className="w-full h-10 pl-10 pr-14 rounded-xl bg-surface-2 text-[13px] text-fg placeholder:text-fg-3 outline-none ring-1 ring-inset ring-transparent focus:bg-surface focus:ring-2 focus:ring-primary/40 transition"
+            placeholder="Cari tiket, pelanggan, cabang..."
+            className="w-full h-8 pl-8 pr-12 rounded-lg bg-surface-2/80 border border-line text-[12.5px] text-fg placeholder:text-fg-3 outline-none transition-all hover:border-line-strong focus:bg-surface focus:border-primary/50 focus:ring-2 focus:ring-primary/15"
           />
           {searchQuery ? (
             <button
               type="button"
               onClick={() => onSearchChange("")}
               aria-label="Hapus pencarian"
-              className="absolute right-2.5 p-1 rounded-lg text-fg-3 hover:text-fg hover:bg-surface-3"
+              className="absolute right-2 p-0.5 rounded text-fg-3 hover:text-fg"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           ) : (
-            <kbd className="absolute right-2.5 px-2 py-0.5 rounded-md bg-surface text-[11px] font-mono text-fg-3 shadow-card pointer-events-none">
+            <kbd className="absolute right-2 px-1.5 py-0.5 rounded bg-surface border border-line text-[10px] font-mono text-fg-3 pointer-events-none">
               ⌘K
             </kbd>
           )}
         </div>
       </div>
 
-      {/* Right: Clean Tonal Action Controls */}
-      <div className="flex items-center gap-2 shrink-0">
+      {/* Right: Crisp Hairline Outline Controls + 1 Monochrome Solid CTA */}
+      <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
-          onClick={toggleTheme}
-          title={theme === "dark" ? "Beralih ke Mode Terang" : "Beralih ke Mode Gelap"}
-          className="h-9 w-9 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center transition-colors"
+          onClick={onOpenReports}
+          title="Laporan & Ekspor"
+          className="btn-outline h-8 px-2.5 hidden sm:inline-flex"
         >
-          {theme === "dark" ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
+          <Download className="w-3.5 h-3.5 text-fg-2" />
+          <span className="hidden xl:inline">Ekspor</span>
         </button>
 
         <button
           type="button"
           onClick={onRefresh}
           title="Muat ulang data"
-          className="h-9 w-9 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center transition-colors"
+          className="btn-outline h-8 w-8 p-0"
         >
-          <RefreshCw className={`w-[18px] h-[18px] ${refreshing ? "animate-spin text-primary" : ""}`} />
+          <RefreshCw className={`w-3.5 h-3.5 text-fg-2 ${refreshing ? "animate-spin text-primary" : ""}`} />
         </button>
 
-        {/* Notification Center */}
+        <button
+          type="button"
+          onClick={toggleTheme}
+          title={theme === "dark" ? "Mode Terang" : "Mode Gelap"}
+          className="lg:hidden btn-outline h-8 w-8 p-0"
+        >
+          {theme === "dark" ? <Sun className="w-3.5 h-3.5 text-fg-2" /> : <Moon className="w-3.5 h-3.5 text-fg-2" />}
+        </button>
+
+        {/* Notification Bell */}
         <div className="relative" ref={notifRef}>
           <button
             type="button"
             onClick={() => setNotifOpen((v) => !v)}
             title="Notifikasi Aduan Masuk"
-            className="relative h-9 w-9 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center transition-colors"
+            className="relative btn-outline h-8 w-8 p-0"
           >
-            <Bell className="w-[18px] h-[18px]" />
+            <Bell className="w-3.5 h-3.5 text-fg-2" />
             {notifications.length > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-[10px] font-bold text-white flex items-center justify-center tabular">
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-[9px] font-bold text-white flex items-center justify-center tabular">
                 {notifications.length > 9 ? "9+" : notifications.length}
               </span>
             )}
@@ -191,13 +194,11 @@ export function DashboardTopbar({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 4, scale: 0.98 }}
                 transition={{ duration: 0.14 }}
-                className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-2xl bg-surface shadow-pop overflow-hidden z-50"
+                className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-xl bg-surface border border-line-strong shadow-pop overflow-hidden z-50"
               >
-                <div className="px-4 py-3 border-b border-line flex items-center justify-between">
-                  <span className="text-[13px] font-semibold text-fg">
-                    Notifikasi Aduan Masuk
-                  </span>
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-surface-2 text-fg-2 tabular">
+                <div className="px-4 py-2.5 border-b border-line flex items-center justify-between">
+                  <span className="text-xs font-semibold text-fg">Aduan Baru Masuk</span>
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-surface-2 text-fg-2 tabular">
                     {notifications.length} baru
                   </span>
                 </div>
@@ -215,15 +216,15 @@ export function DashboardTopbar({
                           setNotifOpen(false);
                           onSelectNotification(n.id);
                         }}
-                        className="w-full text-left px-4 py-3 hover:bg-surface-2 transition-colors flex items-start gap-2.5"
+                        className="w-full text-left px-4 py-2.5 hover:bg-surface-2/80 transition-colors flex items-start gap-2.5"
                       >
                         <span
-                          className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
+                          className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
                             n.prioritas === "DARURAT"
                               ? "bg-rose-500"
                               : n.prioritas === "TINGGI"
                               ? "bg-amber-500"
-                              : "bg-primary"
+                              : "bg-sky-500"
                           }`}
                         />
                         <div className="min-w-0 flex-1">
@@ -243,38 +244,27 @@ export function DashboardTopbar({
           </AnimatePresence>
         </div>
 
-        {/* Reports Shortcut */}
-        <button
-          type="button"
-          onClick={onOpenReports}
-          title="Laporan & Ekspor"
-          className="h-9 px-2.5 2xl:px-3.5 rounded-xl bg-surface-2 hover:bg-surface-3 text-[13px] font-medium text-fg flex items-center gap-2 transition-colors"
-        >
-          <Download className="w-4 h-4 text-fg-2" />
-          <span className="hidden 2xl:inline">Laporan</span>
-        </button>
-
-        {/* Primary CTA */}
+        {/* High-Contrast Monochrome Primary CTA (White in Dark / Obsidian in Light) */}
         <button
           type="button"
           onClick={onOpenInputAduan}
-          className="h-9 px-3.5 sm:px-4 rounded-xl bg-primary hover:bg-primary/90 text-primary-fg text-[13px] font-semibold flex items-center gap-1.5 shadow-card transition-colors"
+          className="btn-solid h-8 px-3"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Aduan Baru</span>
         </button>
 
-        {/* Desktop Right Panel Minimize / Expand */}
+        {/* Right Panel Toggle */}
         <button
           type="button"
           onClick={onToggleRightPanelDesktop}
           title={rightPanelMinimized ? "Tampilkan Panel Kanan" : "Sembunyikan Panel Kanan"}
-          className="hidden xl:flex h-9 w-9 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg items-center justify-center transition-colors"
+          className="hidden xl:inline-flex btn-outline h-8 w-8 p-0"
         >
           {rightPanelMinimized ? (
-            <PanelRightOpen className="w-[18px] h-[18px]" />
+            <PanelRightOpen className="w-3.5 h-3.5 text-fg-2" />
           ) : (
-            <PanelRightClose className="w-[18px] h-[18px]" />
+            <PanelRightClose className="w-3.5 h-3.5 text-fg-2" />
           )}
         </button>
 
@@ -282,17 +272,10 @@ export function DashboardTopbar({
           type="button"
           onClick={onOpenRightPanelMobile}
           title="Buka Panel Informasi"
-          className="xl:hidden h-9 w-9 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center transition-colors"
+          className="xl:hidden btn-outline h-8 w-8 p-0"
         >
-          <PanelRightOpen className="w-[18px] h-[18px]" />
+          <PanelRightOpen className="w-3.5 h-3.5 text-fg-2" />
         </button>
-
-        <div
-          title={user?.nama || "Operator"}
-          className="hidden sm:flex h-9 w-9 rounded-full bg-surface-2 text-xs font-bold text-fg items-center justify-center shrink-0"
-        >
-          {initials}
-        </div>
       </div>
     </header>
   );

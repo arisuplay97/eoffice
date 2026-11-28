@@ -2,8 +2,18 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
-import { AlertCircle, Building2, RefreshCw } from "lucide-react";
+import {
+  AlertCircle,
+  BarChart3,
+  Bot,
+  Building2,
+  LayoutDashboard,
+  Plug,
+  RefreshCw,
+  Settings,
+  Ticket,
+  Trophy,
+} from "lucide-react";
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
 import { DashboardTopbar } from "@/components/dashboard/DashboardTopbar";
 import { KpiGrid } from "@/components/dashboard/KpiGrid";
@@ -23,6 +33,47 @@ import type {
 import AnnouncementPopup from "@/components/AnnouncementPopup";
 import { useAduanBaru } from "@/hooks/useAduanBaru";
 import { formatRelative } from "@/lib/utils";
+
+const SECTION_HEADER: Record<
+  DashboardSectionKey,
+  { title: string; subtitle: string; icon: typeof LayoutDashboard }
+> = {
+  dashboard: {
+    title: "Ringkasan Operasional",
+    subtitle: "Pemantauan aduan masuk, kepatuhan SLA 24 jam, dan performa 12 unit cabang",
+    icon: LayoutDashboard,
+  },
+  ticketing: {
+    title: "Daftar Aduan",
+    subtitle: "Kelola antrean tiket aktif, prioritas SLA, dokumentasi lapangan, dan tindak lanjut",
+    icon: Ticket,
+  },
+  ranking: {
+    title: "Ranking & Performa Cabang",
+    subtitle: "Evaluasi kecepatan respons, rasio penyelesaian, dan kepatuhan SLA seluruh cabang",
+    icon: Trophy,
+  },
+  reports: {
+    title: "Laporan & Ekspor Resmi",
+    subtitle: "Pratinjau otomatis rekap pengaduan dengan ekspor PDF ber-QR dan Excel",
+    icon: BarChart3,
+  },
+  integrations: {
+    title: "Integrasi API & Webhook",
+    subtitle: "Koneksi Meta Omnichannel, Bot WhatsApp, dan endpoint aplikasi Tiara Mobile",
+    icon: Plug,
+  },
+  automation: {
+    title: "Otomatisasi & Mesin SLA",
+    subtitle: "Aturan prioritas otomatis, penguncian SLA 24 jam, dan alur notifikasi",
+    icon: Bot,
+  },
+  settings: {
+    title: "Pengaturan Sistem",
+    subtitle: "Konfigurasi SLA operasional, direktori petugas WA, pengumuman, dan keamanan akun",
+    icon: Settings,
+  },
+};
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -49,7 +100,7 @@ export default function DashboardPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Modern Slide-Over Drawer State (replaces all legacy popup modals!)
+  // Slide-Over Drawers
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false);
   const [activeTicket, setActiveTicket] = useState<{
     id: string;
@@ -184,19 +235,13 @@ export default function DashboardPage() {
     }
   };
 
-  const overviewTabs: Array<{ key: DashboardSectionKey; label: string }> = [
-    { key: "dashboard", label: "Ringkasan" },
-    { key: "ticketing", label: "Daftar Aduan" },
-    { key: "ranking", label: "Ranking Cabang" },
-    { key: "reports", label: "Laporan" },
-    ...(isAdmin ? [{ key: "integrations" as const, label: "Integrasi API" }] : []),
-  ];
-
   const canRejectPhoto = isAdmin || data?.user?.role === "DIREKSI";
+  const currentHeader = SECTION_HEADER[activeSection] || SECTION_HEADER.dashboard;
+  const HeaderIcon = currentHeader.icon;
 
   return (
     <div className="min-h-screen w-full bg-canvas text-fg flex">
-      {/* 1. LEFT SIDEBAR */}
+      {/* 1. LEFT DUAL-RAIL SIDEBAR */}
       <DashboardSidebar
         user={data?.user}
         activeSection={activeSection}
@@ -234,22 +279,34 @@ export default function DashboardPage() {
           onSelectNotification={(id) => setActiveTicket({ id, tab: "ringkasan" })}
         />
 
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 space-y-6 max-w-[1440px] w-full mx-auto">
-          {/* Sub-Header Bar (shown on overview & main operational tabs) */}
-          <div className="border-b border-line pb-0">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5">
-              <div>
-                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-fg">
-                  {data?.user && !data.user.canSeeAll && data.user.cabangNama
-                    ? `Dashboard Layanan — ${data.user.cabangNama}`
-                    : "Dashboard Layanan Pengaduan PDAM"}
-                </h1>
+        <main className="flex-1 px-4 sm:px-6 py-5 space-y-5 max-w-[1440px] w-full mx-auto">
+          {/* Clean Quiet Workspace Sub-Header (Zero Duplicate Horizontal Tabs!) */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-surface border border-line flex items-center justify-center text-fg-2 shrink-0">
+                <HeaderIcon className="w-4 h-4" />
               </div>
+              <div className="min-w-0">
+                <h1 className="text-[16px] sm:text-[17px] font-semibold tracking-tight text-fg truncate">
+                  {activeSection === "dashboard" &&
+                  data?.user &&
+                  !data.user.canSeeAll &&
+                  data.user.cabangNama
+                    ? `Ringkasan — ${data.user.cabangNama}`
+                    : currentHeader.title}
+                </h1>
+                <p className="text-[11.5px] text-fg-3 truncate mt-0.5">
+                  {currentHeader.subtitle}
+                </p>
+              </div>
+            </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                {data?.user?.canSeeAll && data.branches?.length > 0 && (
-                  <div className="flex items-center gap-2 h-9 px-3 rounded-xl bg-surface shadow-card">
-                    <Building2 className="w-4 h-4 text-fg-3" />
+            <div className="flex flex-wrap items-center gap-2">
+              {data?.user?.canSeeAll &&
+                data.branches?.length > 0 &&
+                (activeSection === "dashboard" || activeSection === "ticketing") && (
+                  <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-surface border border-line">
+                    <Building2 className="w-3.5 h-3.5 text-fg-3 shrink-0" />
                     <select
                       value={filterCabang}
                       onChange={(e) => setFilterCabang(e.target.value)}
@@ -265,51 +322,22 @@ export default function DashboardPage() {
                   </div>
                 )}
 
-                {data?.generatedAt && (
-                  <span className="hidden sm:inline text-xs text-fg-3">
-                    Diperbarui {formatRelative(data.generatedAt)}
-                  </span>
-                )}
-
-                <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-surface shadow-card text-xs font-semibold text-fg">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  Sinkron
+              {data?.generatedAt && (
+                <span className="hidden md:inline text-[11px] text-fg-3 tabular">
+                  Diperbarui {formatRelative(data.generatedAt)}
                 </span>
-              </div>
-            </div>
+              )}
 
-            {/* Clean Modern Tabs */}
-            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar -mb-px">
-              {overviewTabs.map((t) => {
-                const isActive =
-                  activeSection === t.key ||
-                  (t.key === "integrations" && activeSection === "automation");
-                return (
-                  <button
-                    key={t.key}
-                    type="button"
-                    onClick={() => setActiveSection(t.key)}
-                    className={`relative px-4 py-2.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
-                      isActive ? "text-fg font-semibold" : "text-fg-3 hover:text-fg-2"
-                    }`}
-                  >
-                    {t.label}
-                    {isActive && (
-                      <motion.span
-                        layoutId="dashboard-main-tab"
-                        transition={{ type: "spring", stiffness: 500, damping: 38 }}
-                        className="absolute left-0 right-0 bottom-0 h-[2px] bg-primary rounded-full"
-                      />
-                    )}
-                  </button>
-                );
-              })}
+              <span className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-surface border border-line text-[11px] font-medium text-fg-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Live
+              </span>
             </div>
           </div>
 
           {/* Error State */}
           {error && (
-            <div className="p-4 rounded-2xl bg-rose-500/12 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-600 dark:text-rose-400 font-medium">
+            <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-500 font-medium">
               <div className="flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
@@ -317,7 +345,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => fetchDashboard(false)}
-                className="h-8 px-3 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 font-semibold flex items-center gap-1.5"
+                className="btn-outline h-7 px-3 text-rose-500 border-rose-500/30"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 Coba Lagi
@@ -325,9 +353,9 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* MAIN DASHBOARD OVERVIEW */}
+          {/* MAIN DASHBOARD BENTO OVERVIEW */}
           {activeSection === "dashboard" ? (
-            <div className="space-y-6">
+            <div className="space-y-4">
               <KpiGrid kpis={data?.kpis} loading={loading && !data} />
 
               <WorkloadSection
@@ -384,12 +412,12 @@ export default function DashboardPage() {
               onRefreshDashboard={() => fetchDashboard(true)}
             />
           ) : (
-            <div className="h-64 skeleton rounded-2xl" />
+            <div className="h-64 skeleton rounded-xl" />
           )}
         </main>
       </div>
 
-      {/* 3. RIGHT INFORMATION PANEL */}
+      {/* 3. RIGHT PROFILE & BRANCH PRESENCE PANEL */}
       <RightInfoPanel
         user={data?.user}
         data={data?.rightPanel}
@@ -409,7 +437,7 @@ export default function DashboardPage() {
         onRefresh={() => fetchDashboard(true)}
       />
 
-      {/* MODERN SLIDE-OVER DRAWERS */}
+      {/* SLIDE-OVER DRAWERS */}
       <CreateTicketDrawer
         isOpen={createDrawerOpen}
         onClose={() => setCreateDrawerOpen(false)}
@@ -428,7 +456,7 @@ export default function DashboardPage() {
         onChanged={() => fetchDashboard(true)}
       />
 
-      {/* SMART INCOMING ADUAN ALERT */}
+      {/* NON-BLOCKING FLOATING LIVE ALERT */}
       <AnnouncementPopup
         items={pendingAduan}
         onDismiss={dismiss}

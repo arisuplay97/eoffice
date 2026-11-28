@@ -9,13 +9,11 @@ import {
   CheckCircle2,
   Copy,
   Droplet,
-  Droplets,
   FileText,
   Gauge,
   Hash,
   Loader2,
   MapPin,
-  MessageSquare,
   Phone,
   PlusCircle,
   Receipt,
@@ -55,25 +53,40 @@ const INITIAL_FORM = {
   keterangan: "",
 };
 
-const SOURCE_META: Record<
-  string,
-  { icon: typeof Store; desc: string; activeTone: string }
-> = {
-  LANGSUNG: {
-    icon: Store,
-    desc: "Loket / kantor",
-    activeTone: "bg-amber-500/12 text-amber-700 dark:text-amber-400 ring-2 ring-amber-500/40",
-  },
-  WHATSAPP: {
-    icon: MessageSquare,
-    desc: "WA / Telepon",
-    activeTone: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 ring-2 ring-emerald-500/40",
-  },
-  APLIKASI: {
-    icon: Smartphone,
-    desc: "Aplikasi pelanggan",
-    activeTone: "bg-primary/12 text-primary ring-2 ring-primary/40",
-  },
+function SourceLogo({ value, className = "w-4 h-4" }: { value: string; className?: string }) {
+  if (value === "WHATSAPP") {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" className={`${className} text-emerald-500`} aria-hidden="true">
+        <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2m5.81 13.97c-.24.68-1.41 1.31-1.95 1.39-.5.07-1.13.1-1.82-.12-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.37-.14-.2-1.18-1.57-1.18-3 0-1.42.74-2.12 1.01-2.41.27-.29.58-.36.78-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.59.83 2.02.9 2.17.07.15.12.32.02.51-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.61.17.29.76 1.26 1.64 2.04 1.13 1 2.08 1.31 2.38 1.46.29.15.46.12.63-.07.17-.2.73-.85.93-1.14.19-.29.39-.24.66-.15.27.1 1.7.8 2 .95.29.15.49.22.56.34.07.12.07.7-.17 1.38Z" />
+      </svg>
+    );
+  }
+  if (value === "FACEBOOK") {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" className={`${className} text-[#1877F2]`} aria-hidden="true">
+        <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.99 3.66 9.13 8.44 9.88v-6.99H7.9V12h2.54V9.8c0-2.51 1.49-3.89 3.78-3.89 1.09 0 2.24.19 2.24.19v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99C18.34 21.13 22 16.99 22 12Z" />
+      </svg>
+    );
+  }
+  if (value === "INSTAGRAM") {
+    return (
+      <svg viewBox="0 0 24 24" fill="currentColor" className={`${className} text-[#E1306C]`} aria-hidden="true">
+        <path d="M7.8 2h8.4C19.4 2 22 4.6 22 7.8v8.4a5.8 5.8 0 0 1-5.8 5.8H7.8C4.6 22 2 19.4 2 16.2V7.8A5.8 5.8 0 0 1 7.8 2m-.2 2A3.6 3.6 0 0 0 4 7.6v8.8C4 18.39 5.61 20 7.6 20h8.8a3.6 3.6 0 0 0 3.6-3.6V7.6C20 5.61 18.39 4 16.4 4H7.6m9.65 1.5a1.25 1.25 0 0 1 1.25 1.25A1.25 1.25 0 0 1 17.25 8 1.25 1.25 0 0 1 16 6.75a1.25 1.25 0 0 1 1.25-1.25M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3Z" />
+      </svg>
+    );
+  }
+  if (value === "APLIKASI") {
+    return <Smartphone className={`${className} text-sky-400`} />;
+  }
+  return <Store className={`${className} text-amber-400`} />;
+}
+
+const SOURCE_DESC: Record<string, string> = {
+  LANGSUNG: "Loket / kantor",
+  WHATSAPP: "WA / Telepon",
+  APLIKASI: "Aplikasi pelanggan",
+  FACEBOOK: "Halaman / Inbox FB",
+  INSTAGRAM: "DM / Komentar IG",
 };
 
 const JENIS_ICONS: Record<string, typeof Droplet> = {
@@ -88,11 +101,11 @@ const JENIS_ICONS: Record<string, typeof Droplet> = {
 };
 
 const PRIORITAS_CHIPS = [
-  { value: "OTOMATIS", label: "Otomatis", dot: "bg-primary" },
+  { value: "OTOMATIS", label: "Otomatis", dot: "bg-sky-400" },
   { value: "DARURAT", label: "Darurat", dot: "bg-rose-500" },
-  { value: "TINGGI", label: "Tinggi", dot: "bg-amber-500" },
-  { value: "SEDANG", label: "Sedang", dot: "bg-sky-500" },
-  { value: "RENDAH", label: "Rendah", dot: "bg-emerald-500" },
+  { value: "TINGGI", label: "Tinggi", dot: "bg-amber-400" },
+  { value: "SEDANG", label: "Sedang", dot: "bg-blue-400" },
+  { value: "RENDAH", label: "Rendah", dot: "bg-emerald-400" },
 ];
 
 export function CreateTicketDrawer({
@@ -192,67 +205,62 @@ export function CreateTicketDrawer({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: 0.18 }}
             onClick={onClose}
-            className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
           />
 
           <motion.aside
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
             role="dialog"
             aria-modal="true"
-            className="relative z-10 w-full max-w-xl h-full bg-surface shadow-pop flex flex-col"
+            className="relative z-10 w-full max-w-xl h-full bg-surface border-l border-line-strong shadow-pop flex flex-col"
           >
-            {/* Header */}
-            <div className="px-6 py-5 flex items-center justify-between border-b border-line shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-primary/12 text-primary flex items-center justify-center shrink-0">
-                  <Droplets className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-base font-semibold text-fg leading-tight">
-                    Tiket Aduan Baru
-                  </h2>
-                  <p className="text-xs text-fg-3 mt-0.5">
-                    Pilih jenis gangguan dan lengkapi detail pelanggan
-                  </p>
-                </div>
+            {/* Clean Header (No Water Icon) */}
+            <div className="px-5 py-4 flex items-center justify-between border-b border-line shrink-0">
+              <div>
+                <h2 className="text-[14.5px] font-semibold text-fg leading-tight">
+                  Tiket Aduan Baru
+                </h2>
+                <p className="text-[11px] text-fg-3 mt-0.5">
+                  Pilih sumber laporan, kategori gangguan, dan detail pelanggan
+                </p>
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Tutup"
-                className="h-9 w-9 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center transition-colors"
+                className="btn-ghost h-8 w-8 p-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto px-6 py-6">
+            <div className="flex-1 overflow-y-auto px-5 py-5">
               {createdResult ? (
                 <motion.div
                   initial={{ opacity: 0, scale: 0.97 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  className="py-10 text-center space-y-6"
+                  className="py-10 text-center space-y-5"
                 >
-                  <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-                    <CheckCircle2 className="w-8 h-8" />
+                  <div className="w-14 h-14 rounded-2xl bg-emerald-500/12 border border-emerald-500/20 text-emerald-500 flex items-center justify-center mx-auto">
+                    <CheckCircle2 className="w-7 h-7" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-semibold text-fg">Aduan Berhasil Dicatat</h3>
-                    <p className="text-sm text-fg-2 mt-1">{createdResult.cabangNama}</p>
+                    <h3 className="text-base font-semibold text-fg">Aduan Berhasil Dicatat</h3>
+                    <p className="text-xs text-fg-2 mt-1">{createdResult.cabangNama}</p>
                   </div>
 
-                  <div className="inline-flex items-center gap-3.5 px-6 py-3.5 rounded-2xl bg-surface-2">
+                  <div className="inline-flex items-center gap-3.5 px-5 py-3 rounded-xl bg-surface-2 border border-line">
                     <div className="text-left">
                       <div className="text-[10px] font-semibold uppercase tracking-wider text-fg-3">
                         Nomor Tiket
                       </div>
-                      <div className="font-mono text-2xl font-bold tracking-wider text-fg">
+                      <div className="font-mono text-xl font-bold tracking-wider text-fg">
                         {createdResult.id}
                       </div>
                     </div>
@@ -263,18 +271,18 @@ export function CreateTicketDrawer({
                         setCopied(true);
                         setTimeout(() => setCopied(false), 1800);
                       }}
-                      className="h-10 w-10 rounded-xl bg-surface hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center shadow-card transition-colors"
+                      className="btn-outline h-8 w-8 p-0"
                       title="Salin Nomor Tiket"
                     >
                       {copied ? (
-                        <Check className="w-4 h-4 text-emerald-500" />
+                        <Check className="w-3.5 h-3.5 text-emerald-500" />
                       ) : (
-                        <Copy className="w-4 h-4" />
+                        <Copy className="w-3.5 h-3.5" />
                       )}
                     </button>
                   </div>
 
-                  <div className="max-w-sm mx-auto inset-panel p-3.5 text-xs text-fg-2 flex items-center justify-center gap-4">
+                  <div className="max-w-sm mx-auto inset-panel p-3 text-xs text-fg-2 flex items-center justify-center gap-4">
                     <span>
                       WA Petugas: <strong className="text-fg">{createdResult.petugasNotified}</strong>
                     </span>
@@ -284,7 +292,7 @@ export function CreateTicketDrawer({
                     </span>
                   </div>
 
-                  <div className="pt-2 flex justify-center gap-3">
+                  <div className="pt-2 flex justify-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -294,60 +302,57 @@ export function CreateTicketDrawer({
                           cabangId: !canSeeAll && userCabangId ? userCabangId : "PRY",
                         });
                       }}
-                      className="h-10 px-5 rounded-xl bg-surface-2 hover:bg-surface-3 text-sm font-semibold text-fg transition-colors"
+                      className="btn-outline h-9 px-4"
                     >
                       Buat Tiket Lain
                     </button>
                     <button
                       type="button"
                       onClick={onClose}
-                      className="h-10 px-6 rounded-xl bg-primary hover:bg-primary/90 text-primary-fg text-sm font-semibold transition-colors"
+                      className="btn-solid h-9 px-5"
                     >
                       Selesai
                     </button>
                   </div>
                 </motion.div>
               ) : (
-                <form id="create-ticket-form" onSubmit={handleSubmit} className="space-y-6">
+                <form id="create-ticket-form" onSubmit={handleSubmit} className="space-y-5">
                   {error && (
-                    <div className="p-3.5 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400 text-xs font-medium">
+                    <div className="p-3 rounded-lg bg-rose-500/12 border border-rose-500/20 text-rose-500 text-xs font-medium">
                       {error}
                     </div>
                   )}
 
-                  {/* 1. Sumber Aduan — 3 Tactile Selector Cards */}
+                  {/* 1. Sumber Laporan — 5 Tactile Selector Cards with Brand Logos */}
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-fg">1. Sumber Laporan</span>
-                      <span className="text-[11px] text-fg-3">Pilih salah satu</span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2.5">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-fg-3 block">
+                      1. Sumber Laporan
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                       {SUMBER_ADUAN_OPTIONS.map((opt) => {
-                        const meta = SOURCE_META[opt.value] || SOURCE_META.LANGSUNG;
-                        const Icon = meta.icon;
                         const active = form.sumberAduan === opt.value;
                         return (
                           <button
                             key={opt.value}
                             type="button"
                             onClick={() => setForm({ ...form, sumberAduan: opt.value })}
-                            className={`relative p-3 rounded-2xl text-left transition-all flex flex-col gap-2 ${
+                            className={`p-2.5 rounded-xl text-left border transition-all flex flex-col gap-1.5 ${
                               active
-                                ? meta.activeTone
-                                : "bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg"
+                                ? "bg-surface-2 border-line-strong ring-1 ring-fg/25 text-fg"
+                                : "bg-surface border-line text-fg-2 hover:bg-surface-2/60 hover:text-fg"
                             }`}
                           >
                             <div className="flex items-center justify-between">
-                              <Icon className="w-4 h-4" />
-                              {active && (
-                                <span className="w-4 h-4 rounded-full bg-current/15 flex items-center justify-center">
-                                  <Check className="w-2.5 h-2.5" />
-                                </span>
-                              )}
+                              <SourceLogo value={opt.value} className="w-4 h-4" />
+                              {active && <Check className="w-3.5 h-3.5 text-fg" />}
                             </div>
                             <div>
-                              <div className="text-xs font-semibold leading-tight">{opt.label}</div>
-                              <div className="text-[10px] opacity-75 mt-0.5">{meta.desc}</div>
+                              <div className="text-[11.5px] font-semibold leading-tight">
+                                {opt.label}
+                              </div>
+                              <div className="text-[10px] text-fg-3 mt-0.5">
+                                {SOURCE_DESC[opt.value] || "Saluran resmi"}
+                              </div>
                             </div>
                           </button>
                         );
@@ -355,10 +360,12 @@ export function CreateTicketDrawer({
                     </div>
                   </div>
 
-                  {/* 2. Jenis Gangguan — Tactile Visual Chip Grid (2 cols, zero truncation) */}
+                  {/* 2. Kategori Gangguan — 2-Column Tactile Grid */}
                   <div className="space-y-2">
-                    <span className="text-xs font-semibold text-fg block">2. Kategori Gangguan</span>
-                    <div className="grid grid-cols-2 gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-fg-3 block">
+                      2. Kategori Gangguan
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
                       {Object.entries(JENIS_GANGGUAN_LABELS).map(([key, label]) => {
                         const Icon = JENIS_ICONS[key] || FileText;
                         const active = form.jenisGangguan === key;
@@ -367,13 +374,13 @@ export function CreateTicketDrawer({
                             key={key}
                             type="button"
                             onClick={() => setForm({ ...form, jenisGangguan: key })}
-                            className={`px-3.5 py-2.5 rounded-xl text-left transition-all flex items-center gap-2.5 ${
+                            className={`px-3 py-2 rounded-lg border text-left transition-all flex items-center gap-2 ${
                               active
-                                ? "bg-primary text-primary-fg shadow-card font-semibold"
-                                : "bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg font-medium"
+                                ? "bg-solid text-solid-fg border-transparent shadow-btn font-semibold"
+                                : "bg-surface border-line text-fg-2 hover:bg-surface-2 hover:text-fg font-medium"
                             }`}
                           >
-                            <Icon className="w-4 h-4 shrink-0" />
+                            <Icon className="w-3.5 h-3.5 shrink-0" />
                             <span className="text-xs leading-tight">{label}</span>
                           </button>
                         );
@@ -381,22 +388,24 @@ export function CreateTicketDrawer({
                     </div>
                   </div>
 
-                  {/* 3. Detail Pelanggan & Cabang */}
-                  <div className="inset-panel p-4 sm:p-5 space-y-4">
-                    <div className="text-xs font-semibold text-fg">3. Informasi Pelanggan &amp; Lokasi</div>
+                  {/* 3. Informasi Pelanggan & Lokasi */}
+                  <div className="pt-1 border-t border-line space-y-3.5">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-fg-3">
+                      3. Informasi Pelanggan &amp; Lokasi
+                    </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="label">Nama Pelanggan *</label>
                         <div className="relative">
-                          <User className="w-4 h-4 text-fg-3 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <User className="w-3.5 h-3.5 text-fg-3 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
                             type="text"
                             required
                             value={form.namaPelanggan}
                             onChange={(e) => setForm({ ...form, namaPelanggan: e.target.value })}
                             placeholder="Nama lengkap"
-                            className="field bg-surface pl-10"
+                            className="field pl-9"
                           />
                         </div>
                       </div>
@@ -404,19 +413,19 @@ export function CreateTicketDrawer({
                       <div>
                         <label className="label">Cabang Pelayanan *</label>
                         <div className="relative">
-                          <Building2 className="w-4 h-4 text-fg-3 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <Building2 className="w-3.5 h-3.5 text-fg-3 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                           {!canSeeAll && userCabangNama ? (
                             <input
                               type="text"
                               value={userCabangNama}
                               disabled
-                              className="field bg-surface pl-10"
+                              className="field pl-9"
                             />
                           ) : (
                             <select
                               value={form.cabangId}
                               onChange={(e) => setForm({ ...form, cabangId: e.target.value })}
-                              className="field bg-surface pl-10"
+                              className="field pl-9"
                             >
                               {CABANG_LIST.map((c) => (
                                 <option key={c.kode} value={c.kode}>
@@ -429,17 +438,17 @@ export function CreateTicketDrawer({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="label">No. Pelanggan (SR)</label>
                         <div className="relative">
-                          <Hash className="w-4 h-4 text-fg-3 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <Hash className="w-3.5 h-3.5 text-fg-3 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
                             type="text"
                             value={form.noPelanggan}
                             onChange={(e) => setForm({ ...form, noPelanggan: e.target.value })}
                             placeholder="0010082341"
-                            className="field bg-surface pl-10 font-mono"
+                            className="field pl-9 font-mono"
                           />
                         </div>
                       </div>
@@ -447,13 +456,13 @@ export function CreateTicketDrawer({
                       <div>
                         <label className="label">No. HP / WhatsApp</label>
                         <div className="relative">
-                          <Phone className="w-4 h-4 text-fg-3 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <Phone className="w-3.5 h-3.5 text-fg-3 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
                             type="text"
                             value={form.noHp}
                             onChange={(e) => setForm({ ...form, noHp: e.target.value })}
                             placeholder="0819xxxxxxxx"
-                            className="field bg-surface pl-10 font-mono"
+                            className="field pl-9 font-mono"
                           />
                         </div>
                       </div>
@@ -462,20 +471,20 @@ export function CreateTicketDrawer({
                     <div>
                       <label className="label">Alamat / Patokan Lokasi (bisa sisipkan GPS)</label>
                       <div className="relative">
-                        <MapPin className="w-4 h-4 text-fg-3 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <MapPin className="w-3.5 h-3.5 text-fg-3 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           type="text"
                           value={form.lokasiDetail}
                           onChange={(e) => setForm({ ...form, lokasiDetail: e.target.value })}
                           placeholder="Jl. Gajah Mada No. 14, depan Masjid"
-                          className="field bg-surface pl-10"
+                          className="field pl-9"
                         />
                       </div>
                     </div>
                   </div>
 
-                  {/* 4. Keterangan & Prioritas Pills */}
-                  <div className="space-y-4">
+                  {/* 4. Keterangan & Prioritas */}
+                  <div className="pt-1 border-t border-line space-y-3.5">
                     <div>
                       <label className="label">Keterangan Keluhan * (min. 5 karakter)</label>
                       <textarea
@@ -491,11 +500,13 @@ export function CreateTicketDrawer({
 
                     <div>
                       <div className="flex items-center justify-between mb-2">
-                        <span className="text-xs font-medium text-fg-2 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-primary" />
+                        <span className="text-[11px] font-medium text-fg-2 flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-sky-400" />
                           Tingkat Prioritas
                         </span>
-                        <span className="text-[11px] text-fg-3">Otomatis mendeteksi kata kunci darurat</span>
+                        <span className="text-[10.5px] text-fg-3">
+                          Deteksi otomatis kata kunci darurat
+                        </span>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {PRIORITAS_CHIPS.map((p) => {
@@ -505,13 +516,13 @@ export function CreateTicketDrawer({
                               key={p.value}
                               type="button"
                               onClick={() => setForm({ ...form, prioritas: p.value })}
-                              className={`h-8 px-3 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition-all ${
+                              className={`h-7 px-2.5 rounded-lg border text-[11.5px] font-medium inline-flex items-center gap-1.5 transition-all ${
                                 active
-                                  ? "bg-fg text-canvas font-semibold"
-                                  : "bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg"
+                                  ? "bg-solid text-solid-fg border-transparent shadow-btn font-semibold"
+                                  : "bg-surface border-line text-fg-2 hover:bg-surface-2 hover:text-fg"
                               }`}
                             >
-                              <span className={`w-2 h-2 rounded-full ${p.dot}`} />
+                              <span className={`w-1.5 h-1.5 rounded-full ${p.dot}`} />
                               {p.label}
                             </button>
                           );
@@ -525,15 +536,15 @@ export function CreateTicketDrawer({
 
             {/* Footer */}
             {!createdResult && (
-              <div className="px-6 py-4 border-t border-line flex items-center justify-between gap-3 shrink-0 bg-surface">
+              <div className="px-5 py-3.5 border-t border-line flex items-center justify-between gap-3 shrink-0 bg-surface">
                 <span className="text-[11px] text-fg-3 hidden sm:inline">
                   Tekan ESC untuk menutup
                 </span>
-                <div className="flex items-center gap-2.5 ml-auto">
+                <div className="flex items-center gap-2 ml-auto">
                   <button
                     type="button"
                     onClick={onClose}
-                    className="h-10 px-4 rounded-xl bg-surface-2 hover:bg-surface-3 text-sm font-medium text-fg-2 hover:text-fg transition-colors"
+                    className="btn-outline h-9 px-4"
                   >
                     Batal
                   </button>
@@ -541,9 +552,9 @@ export function CreateTicketDrawer({
                     type="submit"
                     form="create-ticket-form"
                     disabled={loading}
-                    className="h-10 px-6 rounded-xl bg-primary hover:bg-primary/90 text-primary-fg text-sm font-semibold flex items-center gap-2 disabled:opacity-50 transition-colors shadow-card"
+                    className="btn-solid h-9 px-5"
                   >
-                    {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     {loading ? "Menyimpan..." : "Terbitkan Tiket"}
                   </button>
                 </div>

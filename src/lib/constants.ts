@@ -80,6 +80,8 @@ export const SUMBER_ADUAN_OPTIONS = [
   { value: SumberAduan.LANGSUNG, label: "Langsung" },
   { value: SumberAduan.WHATSAPP, label: "Call Center / WhatsApp" },
   { value: SumberAduan.APLIKASI, label: "Tiara Mobile" },
+  { value: SumberAduan.FACEBOOK, label: "Facebook" },
+  { value: SumberAduan.INSTAGRAM, label: "Instagram" },
 ] as const;
 
 export const SUMBER_ADUAN_LABELS: Record<string, string> = {
@@ -89,8 +91,8 @@ export const SUMBER_ADUAN_LABELS: Record<string, string> = {
   [SumberAduan.TELEPON]: "Call Center / WhatsApp",
   [SumberAduan.APLIKASI]: "Tiara Mobile",
   MOBILE: "Tiara Mobile",
-  [SumberAduan.FACEBOOK]: "Call Center / WhatsApp",
-  [SumberAduan.INSTAGRAM]: "Call Center / WhatsApp",
+  [SumberAduan.FACEBOOK]: "Facebook",
+  [SumberAduan.INSTAGRAM]: "Instagram",
 };
 
 export const ROLE_LABELS: Record<Role, string> = {

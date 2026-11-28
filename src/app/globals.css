@@ -3,44 +3,56 @@
 @tailwind utilities;
 
 /* =====================================================================
-   SIAGA TIARA — Design Tokens
-   Light: soft cool canvas, pure white surfaces, elevation via shadow.
-   Dark : deep graphite canvas, layered surfaces, elevation via faint ring.
-   No per-class !important overrides: every component uses semantic tokens.
+   SIAGA TIARA — Precision Obsidian & Crisp Alabaster Design System
+   Dark : Deep carbon obsidian (#09090B canvas, #101014 surface, hairline
+          rgba(255,255,255,0.07) borders, monochrome high-contrast CTAs,
+          luminous telemetry accents).
+   Light: Pure alabaster (#F8F8FA canvas, #FFFFFF surface, obsidian CTAs,
+          precision 1px hairlines).
    ===================================================================== */
 @layer base {
   :root {
     color-scheme: light;
-    --c-canvas: 245 246 248;
+    --c-canvas: 248 248 250;
+    --c-rail: 10 10 13;
     --c-surface: 255 255 255;
-    --c-surface-2: 242 244 247;
-    --c-surface-3: 233 236 241;
-    --c-fg: 14 18 27;
-    --c-fg-2: 79 88 104;
-    --c-fg-3: 136 145 161;
-    --c-primary: 37 99 235;
-    --c-line: rgba(15, 23, 42, 0.07);
-    --c-line-strong: rgba(15, 23, 42, 0.12);
-    --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.05);
-    --shadow-card-hover: 0 2px 4px rgba(16, 24, 40, 0.05), 0 8px 20px -6px rgba(16, 24, 40, 0.1);
-    --shadow-pop: 0 20px 48px -16px rgba(16, 24, 40, 0.22), 0 6px 16px -6px rgba(16, 24, 40, 0.1);
+    --c-surface-2: 244 244 247;
+    --c-surface-3: 234 234 240;
+    --c-fg: 12 12 15;
+    --c-fg-2: 82 82 94;
+    --c-fg-3: 138 138 152;
+    --c-primary: 2 132 199;
+    --c-primary-fg: 255 255 255;
+    --c-solid: 12 12 15;
+    --c-solid-fg: 255 255 255;
+    --c-line: rgba(12, 12, 15, 0.08);
+    --c-line-strong: rgba(12, 12, 15, 0.16);
+    --shadow-card: 0 1px 2px rgba(12, 12, 15, 0.03);
+    --shadow-card-hover: 0 6px 20px -8px rgba(12, 12, 15, 0.1);
+    --shadow-pop: 0 24px 60px -16px rgba(12, 12, 15, 0.24), 0 0 0 1px rgba(12, 12, 15, 0.07);
+    --shadow-btn: 0 1px 2px rgba(12, 12, 15, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   }
 
   .dark {
     color-scheme: dark;
-    --c-canvas: 9 10 13;
-    --c-surface: 18 20 25;
-    --c-surface-2: 25 28 34;
-    --c-surface-3: 33 37 45;
-    --c-fg: 239 241 245;
-    --c-fg-2: 160 168 182;
-    --c-fg-3: 104 112 127;
-    --c-primary: 59 130 246;
-    --c-line: rgba(255, 255, 255, 0.06);
-    --c-line-strong: rgba(255, 255, 255, 0.1);
-    --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.045), 0 1px 2px rgba(0, 0, 0, 0.4);
-    --shadow-card-hover: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px -8px rgba(0, 0, 0, 0.6);
-    --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 28px 56px -16px rgba(0, 0, 0, 0.7);
+    --c-canvas: 9 9 11;
+    --c-rail: 7 7 9;
+    --c-surface: 16 16 20;
+    --c-surface-2: 23 23 28;
+    --c-surface-3: 32 32 39;
+    --c-fg: 244 244 246;
+    --c-fg-2: 148 148 162;
+    --c-fg-3: 94 94 108;
+    --c-primary: 56 189 248;
+    --c-primary-fg: 9 12 18;
+    --c-solid: 246 246 248;
+    --c-solid-fg: 10 10 13;
+    --c-line: rgba(255, 255, 255, 0.068);
+    --c-line-strong: rgba(255, 255, 255, 0.13);
+    --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+    --shadow-card-hover: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 12px 32px -12px rgba(0, 0, 0, 0.75);
+    --shadow-pop: 0 28px 70px -16px rgba(0, 0, 0, 0.88), 0 0 0 1px rgba(255, 255, 255, 0.09);
+    --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07);
   }
 
   html {
@@ -59,7 +71,7 @@
   }
 
   ::selection {
-    background: rgb(var(--c-primary) / 0.22);
+    background: rgb(var(--c-primary) / 0.25);
   }
 
   select option {
@@ -69,42 +81,76 @@
 }
 
 @layer components {
-  /* Surface primitives */
+  /* Razor-Sharp Bento Surfaces */
   .card {
-    @apply bg-surface rounded-2xl shadow-card;
+    @apply bg-surface rounded-xl border border-line shadow-card;
   }
   .card-interactive {
-    @apply bg-surface rounded-2xl shadow-card transition-shadow duration-200 hover:shadow-card-hover;
+    @apply bg-surface rounded-xl border border-line shadow-card transition-[border-color,box-shadow,background-color] duration-200 hover:border-line-strong hover:shadow-card-hover;
   }
   .inset-panel {
-    @apply bg-surface-2 rounded-xl;
+    @apply bg-surface-2/65 rounded-lg border border-line;
   }
 
-  /* Form field primitive (input / select / textarea) */
+  /* Precision Monochrome Button Hierarchy */
+  .btn-solid {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-solid text-solid-fg font-semibold text-xs
+      shadow-btn transition-all duration-150
+      hover:opacity-90 active:scale-[0.98]
+      disabled:opacity-40 disabled:pointer-events-none select-none;
+  }
+  .btn-outline {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-surface text-fg font-medium text-xs
+      border border-line transition-all duration-150
+      hover:bg-surface-2 hover:border-line-strong active:scale-[0.98]
+      disabled:opacity-40 disabled:pointer-events-none select-none;
+  }
+  .btn-subtle {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-surface-2 text-fg-2 font-medium text-xs
+      border border-transparent transition-all duration-150
+      hover:bg-surface-3 hover:text-fg active:scale-[0.98]
+      disabled:opacity-40 disabled:pointer-events-none select-none;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg text-fg-2 font-medium text-xs
+      transition-colors duration-150
+      hover:bg-surface-2 hover:text-fg active:scale-[0.98]
+      disabled:opacity-40 disabled:pointer-events-none select-none;
+  }
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-600 text-white font-semibold text-xs
+      shadow-btn transition-all duration-150
+      hover:bg-rose-500 active:scale-[0.98]
+      disabled:opacity-40 disabled:pointer-events-none select-none;
+  }
+
+  /* Hairline Form Field Primitive */
   .field {
-    @apply w-full h-10 rounded-xl bg-surface-2 px-3.5 text-sm text-fg placeholder:text-fg-3
-      outline-none ring-1 ring-inset ring-transparent transition
-      hover:ring-[color:var(--c-line-strong)]
-      focus:bg-surface focus:ring-2 focus:ring-primary/45
-      disabled:cursor-not-allowed disabled:opacity-60;
+    @apply w-full h-9 rounded-lg bg-surface-2/55 px-3 text-[13px] text-fg placeholder:text-fg-3
+      border border-line outline-none transition-all duration-150
+      hover:border-line-strong
+      focus:bg-surface focus:border-line-strong focus:ring-2 focus:ring-fg/10
+      disabled:cursor-not-allowed disabled:opacity-50;
   }
   select.field {
-    @apply appearance-none pr-9 py-0 leading-normal cursor-pointer;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238891a1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    @apply pr-8 py-0 leading-normal cursor-pointer;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%238891a1' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
-    background-position: right 0.75rem center;
-    background-size: 1rem 1rem;
+    background-position: right 0.65rem center;
+    background-size: 0.9rem 0.9rem;
   }
   textarea.field {
     @apply h-auto py-2.5 leading-relaxed;
   }
-  /* Backward-compatible alias */
   .enterprise-input {
     @apply field;
   }
 
   .label {
-    @apply mb-1.5 block text-xs font-medium text-fg-2;
+    @apply mb-1.5 block text-[11px] font-medium text-fg-2;
   }
 
   .skeleton {
@@ -117,7 +163,6 @@
     );
     background-size: 200% 100%;
   }
-  /* Backward-compatible alias */
   .skeleton-dark {
     @apply skeleton;
   }
@@ -127,23 +172,81 @@
   }
 }
 
-/* Minimal scrollbar */
+/* Precision Diagonal Hatch Backdrop */
+.hatch-grid {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 6px,
+    rgba(12, 12, 15, 0.035) 6px,
+    rgba(12, 12, 15, 0.035) 7px
+  );
+}
+.dark .hatch-grid {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 6px,
+    rgba(255, 255, 255, 0.028) 6px,
+    rgba(255, 255, 255, 0.028) 7px
+  );
+}
+
+/* Iridescent Aurora Header Banner */
+.aurora-banner {
+  background:
+    radial-gradient(circle at 18% 28%, rgba(251, 146, 60, 0.55), transparent 52%),
+    radial-gradient(circle at 60% 18%, rgba(168, 85, 247, 0.5), transparent 56%),
+    radial-gradient(circle at 88% 72%, rgba(56, 189, 248, 0.55), transparent 58%),
+    linear-gradient(135deg, #fde68a 0%, #fbcfe8 46%, #bfdbfe 100%);
+}
+.dark .aurora-banner {
+  background:
+    radial-gradient(circle at 16% 24%, rgba(249, 115, 22, 0.72), transparent 52%),
+    radial-gradient(circle at 58% 20%, rgba(192, 132, 252, 0.55), transparent 56%),
+    radial-gradient(circle at 86% 74%, rgba(56, 189, 248, 0.62), transparent 56%),
+    linear-gradient(135deg, #fed7aa 0%, #f5d0fe 48%, #bae6fd 100%);
+}
+
+/* Subtle Ambient Mesh Highlight Card */
+.aurora-card {
+  background:
+    radial-gradient(circle at 92% 14%, rgba(249, 115, 22, 0.14), transparent 54%),
+    radial-gradient(circle at 10% 90%, rgba(56, 189, 248, 0.12), transparent 55%),
+    rgb(var(--c-surface-2));
+}
+.dark .aurora-card {
+  background:
+    radial-gradient(circle at 92% 12%, rgba(249, 115, 22, 0.22), transparent 54%),
+    radial-gradient(circle at 12% 92%, rgba(56, 189, 248, 0.15), transparent 54%),
+    rgb(18 18 23);
+}
+
+/* Subtle Luminous SVG Glow Helpers */
+.glow-orange {
+  filter: drop-shadow(0 0 8px rgba(249, 115, 22, 0.45));
+}
+.glow-cyan {
+  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.42));
+}
+.glow-emerald {
+  filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.38));
+}
+
+/* Ultra-slim Scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgb(var(--c-fg-3) / 0.28);
+  background: rgb(var(--c-fg-3) / 0.25);
   border-radius: 9999px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: rgb(var(--c-fg-3) / 0.45);
-  background-clip: padding-box;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -154,9 +257,8 @@
   scrollbar-width: none;
 }
 
-/* Subtle dotted texture for hero / empty surfaces */
 .dot-grid {
-  background-image: radial-gradient(rgb(var(--c-fg-3) / 0.18) 1px, transparent 1px);
+  background-image: radial-gradient(rgb(var(--c-fg-3) / 0.16) 1px, transparent 1px);
   background-size: 16px 16px;
 }
 

@@ -145,31 +145,31 @@ export default function TvModePage() {
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-canvas text-fg p-5 sm:p-6 gap-5 select-none">
-      {/* Executive Wallboard Header (Single Clean Row on Desktop) */}
+      {/* Executive Wallboard Header */}
       <header className="flex flex-wrap xl:flex-nowrap items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <Link
             href="/dashboard"
-            className="h-10 w-10 rounded-xl bg-surface hover:bg-surface-2 text-fg-2 hover:text-fg flex items-center justify-center shadow-card transition-colors shrink-0"
+            className="btn-outline h-9 w-9 p-0 shrink-0"
             title="Kembali ke Dashboard"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="w-4 h-4 text-fg-2" />
           </Link>
-          <div className="h-10 w-10 rounded-xl bg-primary text-primary-fg flex items-center justify-center shadow-card shrink-0">
-            <Droplets className="w-5 h-5" />
+          <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center shadow-[0_0_16px_rgba(56,189,248,0.3)] shrink-0">
+            <Droplets className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-bold tracking-tight text-fg leading-tight truncate">
+            <h1 className="text-sm sm:text-base font-semibold tracking-tight text-fg leading-tight truncate">
               SIAGA TIARA Wallboard
             </h1>
-            <p className="text-[11px] text-fg-2 truncate">
+            <p className="text-[11px] text-fg-3 truncate">
               PERUMDAM Tirta Ardhia Rinjani • Lombok Tengah
             </p>
           </div>
         </div>
 
         {/* View Switcher */}
-        <div className="flex items-center bg-surface rounded-xl p-1 shadow-card shrink-0">
+        <div className="flex items-center bg-surface border border-line rounded-lg p-0.5 shrink-0">
           {[
             { key: "split" as const, label: "Semua" },
             { key: "fokus" as const, label: `Prioritas SLA (${fokusList.length})` },
@@ -180,9 +180,9 @@ export default function TvModePage() {
               key={t.key}
               type="button"
               onClick={() => setActiveTab(t.key)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-all ${
                 activeTab === t.key
-                  ? "bg-primary text-primary-fg shadow-card"
+                  ? "bg-solid text-solid-fg shadow-btn font-semibold"
                   : "text-fg-2 hover:text-fg"
               }`}
             >
@@ -192,9 +192,9 @@ export default function TvModePage() {
         </div>
 
         {/* Clock & Display Controls */}
-        <div className="flex items-center gap-2.5 shrink-0">
-          <div className="text-right">
-            <div className="font-mono text-xl font-bold tracking-tight text-fg tabular leading-none">
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="text-right pr-1">
+            <div className="font-mono text-lg font-semibold tracking-tight text-fg tabular leading-none">
               {timeText || "--:--:--"}
             </div>
             <div className="text-[10px] text-fg-3 mt-1 whitespace-nowrap">{dateText}</div>
@@ -204,90 +204,80 @@ export default function TvModePage() {
             type="button"
             onClick={fetchData}
             title="Segarkan sekarang"
-            className="h-10 w-10 rounded-xl bg-surface hover:bg-surface-2 text-fg-2 hover:text-fg flex items-center justify-center shadow-card transition-colors"
+            className="btn-outline h-9 w-9 p-0"
           >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin text-primary" : ""}`} />
+            <RefreshCw className={`w-4 h-4 text-fg-2 ${refreshing ? "animate-spin text-primary" : ""}`} />
           </button>
 
           <button
             type="button"
             onClick={toggleTheme}
             title="Ubah Tema"
-            className="h-10 w-10 rounded-xl bg-surface hover:bg-surface-2 text-fg-2 hover:text-fg flex items-center justify-center shadow-card transition-colors"
+            className="btn-outline h-9 w-9 p-0"
           >
-            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            {theme === "dark" ? <Sun className="w-4 h-4 text-fg-2" /> : <Moon className="w-4 h-4 text-fg-2" />}
           </button>
 
           <button
             type="button"
             onClick={toggleFullScreen}
             title="Layar Penuh"
-            className="h-10 w-10 rounded-xl bg-surface hover:bg-surface-2 text-fg-2 hover:text-fg flex items-center justify-center shadow-card transition-colors"
+            className="btn-outline h-9 w-9 p-0"
           >
-            <Maximize2 className="w-4 h-4" />
+            <Maximize2 className="w-4 h-4 text-fg-2" />
           </button>
         </div>
       </header>
 
-      {/* High-Visibility KPI Ribbon */}
-      <section className="grid grid-cols-2 lg:grid-cols-5 gap-4 shrink-0">
-        <div className="card p-4 flex items-center justify-between">
-          <div>
-            <div className="text-xs font-medium text-fg-2">Aduan Baru Aktif</div>
-            <div className="text-3xl font-bold text-primary tabular mt-1">
-              {aduanBaruList.length}
-            </div>
+      {/* High-Visibility Precision KPI Ribbon */}
+      <section className="grid grid-cols-2 lg:grid-cols-5 gap-3.5 shrink-0">
+        <div className="card relative overflow-hidden p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-[11.5px] font-medium text-fg-2">Aduan Baru Aktif</span>
+            <Inbox className="w-4 h-4 text-sky-400" />
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-primary/12 text-primary flex items-center justify-center">
-            <Inbox className="w-5 h-5" />
+          <div className="text-3xl font-semibold text-fg tabular mt-2 leading-none">
+            {aduanBaruList.length}
           </div>
         </div>
 
-        <div className="card p-4 flex items-center justify-between">
-          <div>
-            <div className="text-xs font-medium text-fg-2">Sedang Ditangani</div>
-            <div className="text-3xl font-bold text-amber-600 dark:text-amber-400 tabular mt-1">
-              {data?.cards?.aduanAktif ?? 0}
-            </div>
+        <div className="card relative overflow-hidden p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-[11.5px] font-medium text-fg-2">Sedang Ditangani</span>
+            <Wrench className="w-4 h-4 text-amber-400" />
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-            <Wrench className="w-5 h-5" />
+          <div className="text-3xl font-semibold text-amber-400 tabular mt-2 leading-none">
+            {data?.cards?.aduanAktif ?? 0}
           </div>
         </div>
 
-        <div className="card p-4 flex items-center justify-between">
-          <div>
-            <div className="text-xs font-medium text-fg-2">Lewat SLA (&gt;24 Jam)</div>
-            <div className="text-3xl font-bold text-rose-600 dark:text-rose-400 tabular mt-1">
-              {data?.cards?.lewatSla ?? 0}
-            </div>
+        <div className="card relative overflow-hidden p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-[11.5px] font-medium text-fg-2">Lewat SLA (&gt;24J)</span>
+            <AlertTriangle className="w-4 h-4 text-rose-400" />
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-            <AlertTriangle className="w-5 h-5" />
+          <div className="text-3xl font-semibold text-rose-500 tabular mt-2 leading-none">
+            {data?.cards?.lewatSla ?? 0}
           </div>
         </div>
 
-        <div className="card p-4 flex items-center justify-between">
-          <div>
-            <div className="text-xs font-medium text-fg-2">Tuntas Bulan Ini</div>
-            <div className="text-3xl font-bold text-emerald-600 dark:text-emerald-400 tabular mt-1">
-              {data?.cards?.selesai ?? 0}
-            </div>
+        <div className="card relative overflow-hidden p-4 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-[11.5px] font-medium text-fg-2">Tuntas Bulan Ini</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-            <CheckCircle2 className="w-5 h-5" />
+          <div className="text-3xl font-semibold text-emerald-500 tabular mt-2 leading-none">
+            {data?.cards?.selesai ?? 0}
           </div>
         </div>
 
-        <div className="card p-4 flex items-center justify-between col-span-2 lg:col-span-1">
-          <div>
-            <div className="text-xs font-medium text-fg-2">Kepatuhan SLA</div>
-            <div className="text-3xl font-bold text-fg tabular mt-1">
-              {data?.cards?.responsAwal ?? 100}%
-            </div>
+        <div className="card relative overflow-hidden p-4 flex flex-col justify-between col-span-2 lg:col-span-1">
+          <div className="flex items-center justify-between">
+            <span className="text-[11.5px] font-medium text-fg-2">Kepatuhan SLA</span>
+            <Clock className="w-4 h-4 text-violet-400" />
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-surface-2 text-fg-2 flex items-center justify-center">
-            <Clock className="w-5 h-5" />
+          <div className="text-3xl font-semibold text-fg tabular mt-2 leading-none">
+            {data?.cards?.responsAwal ?? 100}%
           </div>
         </div>
       </section>

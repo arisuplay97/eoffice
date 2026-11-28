@@ -433,11 +433,13 @@ export async function createAduan(input: CreateAduanInput) {
 
   const sumberLabel =
     sumberAduan === SumberAduan.APLIKASI
-      ? "Aplikasi Mobile"
-      : sumberAduan === SumberAduan.TELEPON
-      ? "Call Center"
-      : sumberAduan === SumberAduan.WHATSAPP
-      ? "WhatsApp"
+      ? "Tiara Mobile"
+      : sumberAduan === SumberAduan.FACEBOOK
+      ? "Facebook"
+      : sumberAduan === SumberAduan.INSTAGRAM
+      ? "Instagram"
+      : sumberAduan === SumberAduan.TELEPON || sumberAduan === SumberAduan.WHATSAPP
+      ? "Call Center / WhatsApp"
       : "Langsung";
 
   const structuredCatatan = [
