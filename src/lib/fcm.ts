@@ -142,3 +142,60 @@ export async function notifyMobileAduanStatusChanged(
     return { sent: false, reason: "EXCEPTION" };
   }
 }
+
+/**
+ * Kirim push notification balasan chat Admin ke pengguna Tiara Mobile.
+ */
+export async function notifyMobileChatReply(
+  phone: string,
+  adminName: string,
+  messagePreview: string
+): Promise<{ sent: boolean; reason?: string }> {
+  try {
+    const cfg = getFcmConfig();
+    if (!cfg.configured) return { sent: false, reason: "FCM_NOT_CONFIGURED" };
+
+    const cleanPhone = phone.replace(/^(mobile|app):/i, "").trim();
+    const v = phoneLookupVariants(cleanPhone);
+    if (!v.normalized) return { sent: false, reason: "NO_PHONE" };
+
+    const device = await prisma.deviceToken.findFirst({
+      where: {
+        OR: [{ phone: v.normalized }, { phone: v.localZero }, { phone: normalizePhone(cleanPhone) }],
+      },
+    });
+    if (!device?.fcmToken) return { sent: false, reason: "NO_DEVICE_TOKEN" };
+
+    const accessToken = await getFcmAccessToken();
+    if (!accessToken) return { sent: false, reason: "TOKEN_FAILED" };
+
+    const res = await fetch(
+      `https://fcm.googleapis.com/v1/projects/${cfg.projectId}/messages:send`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          message: {
+            token: device.fcmToken,
+            notification: {
+              title: `Pesan Baru dari ${adminName || "Admin PDAM"}`,
+              body: messagePreview.slice(0, 140),
+            },
+            data: {
+              type: "CRM_CHAT_REPLY",
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(10_000),
+      }
+    );
+
+    return { sent: res.ok, reason: res.ok ? undefined : `HTTP_${res.status}` };
+  } catch (err) {
+    console.warn("[fcm] chat reply push failed:", err);
+    return { sent: false, reason: "EXCEPTION" };
+  }
+}

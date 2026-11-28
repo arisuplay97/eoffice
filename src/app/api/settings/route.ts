@@ -28,6 +28,12 @@ export async function GET() {
     }
 
     const isAdmin = canManageSettings(user.role);
+    if (!isAdmin) {
+      return NextResponse.json(
+        { ok: false, error: "Pengaturan sistem & API khusus Administrator Pusat." },
+        { status: 403 }
+      );
+    }
 
     const [runtimeMap, dbSettings, users, announcements, branches, petugas, metaCfg] = await Promise.all([
       getAllRuntimeSettings(),

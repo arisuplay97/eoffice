@@ -1,19 +1,22 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { getSession, isAdminRole } from "@/lib/auth";
 import {
   calculateSlaInfo,
   formatDurasi,
   isStatusAktif,
   isStatusAktifDitangani,
 } from "@/lib/sla";
-import { JENIS_GANGGUAN_LABELS, STATUS_LABELS } from "@/lib/constants";
-import { isKiriminConfigured } from "@/lib/kirimin";
-import { isFcmConfigured } from "@/lib/fcm";
-import { getMetaConfig } from "@/lib/meta-omnichannel";
-import { StatusAduan, SumberAduan } from "@prisma/client";
+import {
+  JENIS_GANGGUAN_LABELS,
+  STATUS_LABELS,
+  SUMBER_ADUAN_LABELS,
+} from "@/lib/constants";
+import { Role, StatusAduan, SumberAduan } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
+
+const ONLINE_WINDOW_MS = 3 * 60 * 1000; // 3 minutes active heartbeat window
 
 function calcPercentDelta(current: number, previous: number): number {
   if (previous <= 0) return current > 0 ? 100 : 0;
@@ -27,6 +30,12 @@ function toDayKey(d: Date): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
+function toSumberCategory(sumber: SumberAduan): "LANGSUNG" | "WHATSAPP" | "APLIKASI" {
+  if (sumber === SumberAduan.APLIKASI) return "APLIKASI";
+  if (sumber === SumberAduan.LANGSUNG || sumber === SumberAduan.DASHBOARD) return "LANGSUNG";
+  return "WHATSAPP";
+}
+
 export async function GET(req: NextRequest) {
   try {
     const user = await getSession();
@@ -34,6 +43,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
     }
 
+    const isAdmin = isAdminRole(user.role);
     const { searchParams } = new URL(req.url);
     const filterCabang = searchParams.get("cabang") || "Semua";
     const filterWilayah = searchParams.get("wilayah") || "Semua";
@@ -44,6 +54,14 @@ export async function GET(req: NextRequest) {
 
     const now = new Date();
     const nowMs = now.getTime();
+
+    // Record real online presence for the currently authenticated user
+    await prisma.user
+      .update({
+        where: { id: user.id },
+        data: { lastSeenAt: now },
+      })
+      .catch(() => {});
 
     // Determine period date window + comparison previous window for real delta %
     let rangeStart: Date;
@@ -76,7 +94,6 @@ export async function GET(req: NextRequest) {
       rangeStart = new Date(2020, 0, 1);
       trendDays = 14;
     } else {
-      // default this_month
       rangeStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
       trendDays = 14;
     }
@@ -85,7 +102,7 @@ export async function GET(req: NextRequest) {
     const prevStart = new Date(rangeStart.getTime() - spanMs);
     const prevEnd = new Date(rangeStart.getTime() - 1);
 
-    // Branch scoping
+    // Branch scoping for tickets/KPIs
     const baseScopeWhere: Record<string, unknown> = {};
     if (!user.canSeeAll && user.cabangId) {
       baseScopeWhere.cabangId = user.cabangId;
@@ -110,9 +127,11 @@ export async function GET(req: NextRequest) {
     const trendStart = new Date(rangeEnd.getTime() - (trendDays - 1) * 86400000);
     trendStart.setHours(0, 0, 0, 0);
 
-    // Parallel DB queries — 100% REAL DATA
+    // Parallel DB queries — 100% REAL DATA, strictly RBAC-isolated for chat
     const [
       allAduan,
+      rankingAduanAllBranches,
+      activeCountsByBranch,
       prevPeriodCount,
       prevResolvedCount,
       chatQueues,
@@ -120,10 +139,8 @@ export async function GET(req: NextRequest) {
       recentStatusLogs,
       recentDocs,
       recentCrmMessages,
-      activePetugas,
+      activeUsers,
       allCabang,
-      deviceTokenCount,
-      metaCfg,
     ] = await Promise.all([
       prisma.aduan.findMany({
         where: {
@@ -142,6 +159,38 @@ export async function GET(req: NextRequest) {
         orderBy: { waktuMasuk: "desc" },
         take: 1500,
       }),
+      // Aggregated non-PII metrics across all branches for Ranking Cabang leaderboard
+      prisma.aduan.findMany({
+        where: {
+          waktuMasuk: { gte: rangeStart, lte: rangeEnd },
+        },
+        select: {
+          id: true,
+          cabangId: true,
+          status: true,
+          prioritas: true,
+          jenisGangguan: true,
+          waktuMasuk: true,
+          waktuRespons: true,
+          waktuSelesai: true,
+          slaJam: true,
+          rating: true,
+          statusLogs: {
+            select: { statusBaru: true, waktu: true },
+            orderBy: { waktu: "asc" },
+            take: 4,
+          },
+        },
+        take: 3000,
+      }),
+      // Real open/active ticket counts per branch
+      prisma.aduan.groupBy({
+        by: ["cabangId"],
+        where: {
+          status: { notIn: [StatusAduan.SELESAI, StatusAduan.BATAL] },
+        },
+        _count: { _all: true },
+      }),
       prisma.aduan.count({
         where: { ...baseScopeWhere, waktuMasuk: { gte: prevStart, lte: prevEnd } },
       }),
@@ -152,15 +201,20 @@ export async function GET(req: NextRequest) {
           waktuMasuk: { gte: prevStart, lte: prevEnd },
         },
       }),
-      prisma.chatAdminQueue.findMany({
-        orderBy: { updatedAt: "desc" },
-        take: 100,
-      }),
-      prisma.whatsAppLog.findMany({
-        where: { createdAt: { gte: trendStart, lte: rangeEnd } },
-        select: { direction: true, createdAt: true },
-        take: 5000,
-      }),
+      // STRICT RBAC: only Admin receives customer chat queues
+      isAdmin
+        ? prisma.chatAdminQueue.findMany({
+            orderBy: { updatedAt: "desc" },
+            take: 150,
+          })
+        : Promise.resolve([]),
+      isAdmin
+        ? prisma.whatsAppLog.findMany({
+            where: { createdAt: { gte: trendStart, lte: rangeEnd } },
+            select: { direction: true, createdAt: true },
+            take: 5000,
+          })
+        : Promise.resolve([]),
       prisma.statusLog.findMany({
         where: !user.canSeeAll && user.cabangId ? { aduan: { cabangId: user.cabangId } } : {},
         include: {
@@ -178,53 +232,85 @@ export async function GET(req: NextRequest) {
         orderBy: { createdAt: "desc" },
         take: 12,
       }),
-      prisma.crmMessage.findMany({
-        include: { queue: { select: { nama: true, phone: true, aduanId: true } } },
-        orderBy: { createdAt: "desc" },
-        take: 12,
-      }),
-      prisma.petugas.findMany({
+      // STRICT RBAC: only Admin receives CRM chat activity
+      isAdmin
+        ? prisma.crmMessage.findMany({
+            include: { queue: { select: { nama: true, phone: true, aduanId: true, channel: true } } },
+            orderBy: { createdAt: "desc" },
+            take: 12,
+          })
+        : Promise.resolve([]),
+      // Real User Login Presence (Admin sees all active operators/branches; Branch sees only own branch)
+      prisma.user.findMany({
         where: {
           aktif: true,
-          ...(!user.canSeeAll && user.cabangId ? { cabangId: user.cabangId } : {}),
+          ...(!isAdmin && !user.canSeeAll && user.cabangId ? { cabangId: user.cabangId } : {}),
         },
         include: {
           cabang: { select: { id: true, kode: true, nama: true } },
-          penugasan: {
-            include: {
-              aduan: {
-                select: {
-                  id: true,
-                  status: true,
-                  waktuMasuk: true,
-                  waktuRespons: true,
-                  waktuSelesai: true,
-                  slaJam: true,
-                },
-              },
-            },
-          },
         },
-        orderBy: { nama: "asc" },
-        take: 50,
+        orderBy: [{ lastSeenAt: "desc" }, { lastLoginAt: "desc" }, { nama: "asc" }],
       }),
       prisma.cabang.findMany({ where: { aktif: true }, orderBy: { kode: "asc" } }),
-      prisma.deviceToken.count().catch(() => 0),
-      getMetaConfig(),
     ]);
 
-    // Filter period-matched rows vs active backlog
-    const periodAduan = allAduan.filter((a) => {
-      const t = a.waktuMasuk.getTime();
-      return t >= rangeStart.getTime() && t <= rangeEnd.getTime();
-    });
+    const branchActiveCountMap = new Map<string, number>();
+    for (const grp of activeCountsByBranch) {
+      branchActiveCountMap.set(grp.cabangId, grp._count._all);
+    }
 
-    // Enrich with authoritative V12.13 SLA info (locked first response from statusLogs if waktuRespons missing)
+    // Build real logged-in presence sessions
+    const onlineBranchIds = new Set<string>();
+    const branchLastLoginMap = new Map<string, Date>();
+
+    const branchSessions = activeUsers
+      .map((u) => {
+        const lastSeenMs = u.lastSeenAt ? u.lastSeenAt.getTime() : 0;
+        const online = lastSeenMs > 0 && nowMs - lastSeenMs <= ONLINE_WINDOW_MS;
+        const isBranchAccount = u.role === Role.ADMIN_CABANG || Boolean(u.cabangId);
+        if (online && u.cabangId) {
+          onlineBranchIds.add(u.cabangId);
+        }
+        if (u.cabangId && u.lastLoginAt) {
+          const prev = branchLastLoginMap.get(u.cabangId);
+          if (!prev || u.lastLoginAt.getTime() > prev.getTime()) {
+            branchLastLoginMap.set(u.cabangId, u.lastLoginAt);
+          }
+        }
+        return {
+          id: u.id,
+          name: u.nama,
+          username: u.username,
+          role: u.role,
+          cabangId: u.cabangId,
+          cabang: u.cabang ? u.cabang.nama.replace(/^Cabang\s+/i, "") : "Pusat",
+          isBranchAccount,
+          online,
+          isSelf: u.id === user.id,
+          lastSeenAt: u.lastSeenAt ? u.lastSeenAt.toISOString() : null,
+          lastLoginAt: u.lastLoginAt ? u.lastLoginAt.toISOString() : null,
+          activeTickets: u.cabangId ? branchActiveCountMap.get(u.cabangId) || 0 : 0,
+        };
+      })
+      .sort((a, b) => {
+        // 1. Online first
+        if (a.online !== b.online) return a.online ? -1 : 1;
+        // 2. Branch accounts highlighted for Admin visibility
+        if (a.isBranchAccount !== b.isBranchAccount) return a.isBranchAccount ? -1 : 1;
+        // 3. Most recently seen / logged in
+        const aTime = new Date(a.lastSeenAt || a.lastLoginAt || 0).getTime();
+        const bTime = new Date(b.lastSeenAt || b.lastLoginAt || 0).getTime();
+        if (aTime !== bTime) return bTime - aTime;
+        return a.cabang.localeCompare(b.cabang);
+      });
+
+    const onlineBranchCount = branchSessions.filter((s) => s.online && s.isBranchAccount).length;
+    const onlineTotalCount = branchSessions.filter((s) => s.online).length;
+
+    // Enrich scoped aduan rows with authoritative SLA info
     const enriched = allAduan.map((a) => {
       const firstRespLog = a.statusLogs.find(
-        (l) =>
-          l.statusBaru !== StatusAduan.BARU &&
-          l.statusBaru !== StatusAduan.BATAL
+        (l) => l.statusBaru !== StatusAduan.BARU && l.statusBaru !== StatusAduan.BATAL
       );
       const effectiveResponse = a.waktuRespons || firstRespLog?.waktu || null;
       const sla = calculateSlaInfo(
@@ -245,7 +331,7 @@ export async function GET(req: NextRequest) {
       return t >= rangeStart.getTime() && t <= rangeEnd.getTime();
     });
 
-    // Core counts & V11.10.5 metrics
+    // Core counts & metrics
     let aduanAktifDitangani = 0;
     let aduanBaruCount = 0;
     let aduanSelesaiCount = 0;
@@ -277,13 +363,13 @@ export async function GET(req: NextRequest) {
       resolved: 0,
     };
 
+    // Unified 3-Source + Omnichannel counts
     const channelCounts = {
-      whatsapp: 0,
-      mobileApp: 0,
+      whatsapp: 0, // Call Center / WhatsApp
+      mobileApp: 0, // Tiara Mobile
+      langsung: 0, // Langsung
       facebook: 0,
       instagram: 0,
-      callCenter: 0,
-      langsung: 0,
     };
 
     const uniqueCustomers = new Set<string>();
@@ -304,14 +390,10 @@ export async function GET(req: NextRequest) {
         aduanAktifDitangani++;
       }
 
-      // Workload breakdown (6 statuses matching Tessera + PDAM)
       if (isStatusAktif(a.status)) {
-        if (a.penugasan.length === 0 && a.status !== StatusAduan.BARU) {
+        if (a.penugasan.length === 0) {
           workload.notAssigned++;
-        } else if (a.status === StatusAduan.BARU && a.penugasan.length === 0) {
-          workload.notAssigned++;
-        }
-        if (a.penugasan.length > 0 && a.status === StatusAduan.BARU) {
+        } else if (a.status === StatusAduan.BARU) {
           workload.assigned++;
         }
         if (
@@ -326,7 +408,6 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      // SLA evaluation
       if (a.sla.statusCode === "ACTIVE_LATE") lewatSlaCount++;
       if (a.sla.statusCode === "ACTIVE_NEAR") nearSlaCount++;
       if (a.sla.responded) {
@@ -336,49 +417,46 @@ export async function GET(req: NextRequest) {
         if (a.sla.statusCode === "RESPONDED_ONTIME") respondedOnTime++;
       }
 
-      // Channel distribution
-      if (a.sumberAduan === SumberAduan.WHATSAPP) channelCounts.whatsapp++;
-      else if (a.sumberAduan === SumberAduan.APLIKASI) channelCounts.mobileApp++;
-      else if (a.sumberAduan === SumberAduan.FACEBOOK) channelCounts.facebook++;
-      else if (a.sumberAduan === SumberAduan.INSTAGRAM) channelCounts.instagram++;
-      else if (a.sumberAduan === SumberAduan.TELEPON) channelCounts.callCenter++;
-      else channelCounts.langsung++;
+      const cat = toSumberCategory(a.sumberAduan);
+      if (cat === "APLIKASI") channelCounts.mobileApp++;
+      else if (cat === "LANGSUNG") channelCounts.langsung++;
+      else channelCounts.whatsapp++;
 
       jenisMap.set(a.jenisGangguan, (jenisMap.get(a.jenisGangguan) || 0) + 1);
     }
 
-    // Add CRM channel counts if queues exist without linked aduan
     const openChats = chatQueues.filter((q) => q.status === "OPEN" || q.status === "IN_PROGRESS");
     const waitingChats = chatQueues.filter((q) => q.status === "OPEN" && !q.lastAdminAt);
     const resolvedChats = chatQueues.filter((q) => q.status === "RESOLVED" || q.status === "DONE");
 
-    for (const q of chatQueues) {
-      if (q.channel === "FACEBOOK") channelCounts.facebook++;
-      else if (q.channel === "INSTAGRAM") channelCounts.instagram++;
+    if (isAdmin) {
+      for (const q of chatQueues) {
+        const ch = (q.channel || "").toUpperCase();
+        if (ch === "FACEBOOK") channelCounts.facebook++;
+        else if (ch === "INSTAGRAM") channelCounts.instagram++;
+      }
     }
 
-    // Average Response Time & CSAT / SLA Score (real calculations)
     const avgResponseHours = responseSamples > 0 ? totalResponseHours / responseSamples : 0;
     const avgResponseText = responseSamples > 0 ? formatDurasi(avgResponseHours) : "-";
     const responsDinilai = respondedTotal + lewatSlaCount;
     const persenResponsTepatWaktu =
       responsDinilai > 0 ? Math.round((respondedOnTime / responsDinilai) * 100) : 100;
 
-    // CSAT: average explicit ratings if available, else SLA satisfaction compliance
     const rated = periodEnriched.filter((a) => typeof a.rating === "number" && a.rating > 0);
     const csatPercent =
       rated.length > 0
         ? Math.round((rated.reduce((sum, a) => sum + (a.rating || 0), 0) / (rated.length * 5)) * 100)
         : persenResponsTepatWaktu;
 
-    const totalConversations = periodEnriched.length + chatQueues.length;
-    const openConversations = aduanAktifDitangani + openChats.length;
-    const waitingForResponse = aduanBaruCount + waitingChats.length;
-    const resolvedConversations = aduanSelesaiCount + resolvedChats.length;
+    const totalConversations = periodEnriched.length + (isAdmin ? chatQueues.length : 0);
+    const openConversations = aduanAktifDitangani + (isAdmin ? openChats.length : 0);
+    const waitingForResponse = aduanBaruCount + (isAdmin ? waitingChats.length : 0);
+    const resolvedConversations = aduanSelesaiCount + (isAdmin ? resolvedChats.length : 0);
     const resolutionRate =
       totalConversations > 0 ? Math.round((resolvedConversations / totalConversations) * 100) : 0;
 
-    // Conversation Trends (real daily buckets for Incoming, Outgoing, Resolved)
+    // Conversation Trends
     const trendBuckets: Array<{
       dateKey: string;
       label: string;
@@ -397,18 +475,15 @@ export async function GET(req: NextRequest) {
     }
 
     for (const a of enriched) {
-      const inKey = toDayKey(a.waktuMasuk);
-      const inIdx = bucketIndex.get(inKey);
+      const inIdx = bucketIndex.get(toDayKey(a.waktuMasuk));
       if (inIdx !== undefined) trendBuckets[inIdx].incoming++;
 
       if (a.waktuSelesai) {
-        const resKey = toDayKey(a.waktuSelesai);
-        const resIdx = bucketIndex.get(resKey);
+        const resIdx = bucketIndex.get(toDayKey(a.waktuSelesai));
         if (resIdx !== undefined) trendBuckets[resIdx].resolved++;
       }
       if (a.effectiveResponse) {
-        const outKey = toDayKey(a.effectiveResponse);
-        const outIdx = bucketIndex.get(outKey);
+        const outIdx = bucketIndex.get(toDayKey(a.effectiveResponse));
         if (outIdx !== undefined) trendBuckets[outIdx].outgoing++;
       }
     }
@@ -420,7 +495,6 @@ export async function GET(req: NextRequest) {
       else trendBuckets[idx].outgoing++;
     }
 
-    // 7-day mini sparklines from real buckets
     const last7 = trendBuckets.slice(-7);
     const sparklines = {
       total: last7.map((b) => b.incoming),
@@ -428,91 +502,154 @@ export async function GET(req: NextRequest) {
       outgoing: last7.map((b) => b.outgoing),
     };
 
-    // Agent / Petugas Performance (real from PenugasanAduan; falls back to Cabang performance if no explicit assignments yet)
-    let agentPerformance = activePetugas
-      .map((p) => {
-        const handled = p.penugasan.length;
-        const resolved = p.penugasan.filter((x) => x.aduan.status === StatusAduan.SELESAI).length;
-        const activeCount = p.penugasan.filter((x) => isStatusAktif(x.aduan.status)).length;
-        const respTimes = p.penugasan
-          .filter((x) => x.aduan.waktuRespons)
-          .map(
-            (x) =>
-              Math.max(0, (x.aduan.waktuRespons!.getTime() - x.aduan.waktuMasuk.getTime()) / 3600000)
-          );
-        const avgResp =
-          respTimes.length > 0 ? respTimes.reduce((s, v) => s + v, 0) / respTimes.length : 0;
-        const rate = handled > 0 ? Math.round((resolved / handled) * 100) : 0;
-        return {
-          id: p.id,
-          name: p.nama,
-          role: p.role,
-          cabang: p.cabang.nama.replace(/^Cabang\s+/i, ""),
-          handled,
-          resolved,
-          activeCount,
-          avgResponseHours: Math.round(avgResp * 10) / 10,
-          avgResponseText: respTimes.length > 0 ? formatDurasi(avgResp) : "-",
-          resolutionRate: rate,
-        };
-      })
-      .sort((a, b) => b.resolutionRate - a.resolutionRate || b.handled - a.handled);
+    // Comprehensive Branch Ranking across ALL 12 branches (real data)
+    const enrichedAllBranches = rankingAduanAllBranches.map((a) => {
+      const firstRespLog = a.statusLogs.find(
+        (l) => l.statusBaru !== StatusAduan.BARU && l.statusBaru !== StatusAduan.BATAL
+      );
+      const effectiveResponse = a.waktuRespons || firstRespLog?.waktu || null;
+      const sla = calculateSlaInfo(
+        {
+          status: a.status,
+          waktuMasuk: a.waktuMasuk,
+          waktuRespons: effectiveResponse,
+          waktuSelesai: a.waktuSelesai,
+          slaJam: a.slaJam,
+        },
+        nowMs
+      );
+      return { ...a, effectiveResponse, sla };
+    });
 
-    // Branch Performance Ranking (authoritative ZZ_Final response SLA sort)
-    const cabangRanking = allCabang
+    const cabangRankingRaw = allCabang
       .map((c) => {
-        const rows = periodEnriched.filter((a) => a.cabangId === c.id);
+        const rows = enrichedAllBranches.filter((a) => a.cabangId === c.id);
         const total = rows.length;
         const aktif = rows.filter((a) => isStatusAktif(a.status)).length;
-        const selesai = rows.filter((a) => a.status === StatusAduan.SELESAI).length;
+        const baru = rows.filter((a) => a.status === StatusAduan.BARU).length;
+        const selesaiRows = rows.filter((a) => a.status === StatusAduan.SELESAI);
+        const selesai = selesaiRows.length;
+        const darurat = rows.filter((a) => a.prioritas === "DARURAT").length;
         const responded = rows.filter((a) => a.sla.responded);
         const onTime = responded.filter((a) => a.sla.statusCode === "RESPONDED_ONTIME").length;
         const lateActive = rows.filter((a) => a.sla.statusCode === "ACTIVE_LATE").length;
         const denom = responded.length + lateActive;
         const onTimePercent = denom > 0 ? Math.round((onTime / denom) * 100) : total > 0 ? 100 : 0;
+
         const avgResp =
           responded.length > 0
             ? responded.reduce((s, r) => s + r.sla.responseHours, 0) / responded.length
             : 0;
-        const resolutionRate = total > 0 ? Math.round((selesai / total) * 100) : 0;
+
+        const resolvedWithDuration = selesaiRows.filter((r) => r.waktuSelesai);
+        const avgResHours =
+          resolvedWithDuration.length > 0
+            ? resolvedWithDuration.reduce(
+                (s, r) =>
+                  s + Math.max(0, (r.waktuSelesai!.getTime() - r.waktuMasuk.getTime()) / 3600000),
+                0
+              ) / resolvedWithDuration.length
+            : 0;
+
+        const branchResolutionRate = total > 0 ? Math.round((selesai / total) * 100) : 0;
+
+        const ratedRows = rows.filter((r) => typeof r.rating === "number" && r.rating > 0);
+        const avgRating =
+          ratedRows.length > 0
+            ? Math.round(
+                (ratedRows.reduce((s, r) => s + (r.rating || 0), 0) / ratedRows.length) * 10
+              ) / 10
+            : null;
+
+        // Composite weighted score (0-100): 40% SLA compliance + 35% Resolution rate + 25% Response speed
+        const speedScore =
+          responded.length > 0
+            ? Math.max(0, Math.min(100, Math.round(100 - (avgResp / 24) * 50)))
+            : total > 0
+            ? 50
+            : 0;
+        const performanceScore =
+          total > 0
+            ? Math.round(onTimePercent * 0.4 + branchResolutionRate * 0.35 + speedScore * 0.25)
+            : 0;
+
+        // Top disturbance in this branch
+        const distCount = new Map<string, number>();
+        for (const r of rows) {
+          distCount.set(r.jenisGangguan, (distCount.get(r.jenisGangguan) || 0) + 1);
+        }
+        let topDistKey = "";
+        let topDistVal = 0;
+        distCount.forEach((v, k) => {
+          if (v > topDistVal) {
+            topDistVal = v;
+            topDistKey = k;
+          }
+        });
+        const topDisturbance = topDistKey
+          ? JENIS_GANGGUAN_LABELS[topDistKey as keyof typeof JENIS_GANGGUAN_LABELS] || topDistKey
+          : "-";
+
         return {
           id: c.id,
           kode: c.kode,
           nama: c.nama.replace(/^Cabang\s+/i, ""),
           fullNama: c.nama,
+          wilayah: c.wilayah,
           total,
           aktif,
+          baru,
           selesai,
           lewatSla: lateActive,
+          darurat,
           onTimePercent,
-          resolutionRate,
+          resolutionRate: branchResolutionRate,
           avgResponseHours: Math.round(avgResp * 10) / 10,
           avgResponseText: responded.length > 0 ? formatDurasi(avgResp) : "-",
+          avgResolutionHours: Math.round(avgResHours * 10) / 10,
+          avgResolutionText: resolvedWithDuration.length > 0 ? formatDurasi(avgResHours) : "-",
+          avgRating,
+          performanceScore,
+          topDisturbance,
+          isOnline: onlineBranchIds.has(c.id),
+          lastLoginAt: branchLastLoginMap.get(c.id)?.toISOString() || null,
         };
       })
-      .sort((a, b) => b.onTimePercent - a.onTimePercent || a.avgResponseHours - b.avgResponseHours || b.total - a.total);
+      .sort((a, b) => {
+        const aHas = a.total > 0 ? 1 : 0;
+        const bHas = b.total > 0 ? 1 : 0;
+        if (aHas !== bHas) return bHas - aHas;
+        if (b.performanceScore !== a.performanceScore) return b.performanceScore - a.performanceScore;
+        if (b.onTimePercent !== a.onTimePercent) return b.onTimePercent - a.onTimePercent;
+        if (a.avgResponseHours !== b.avgResponseHours) return a.avgResponseHours - b.avgResponseHours;
+        return b.total - a.total;
+      });
 
-    // If no petugas have explicit PenugasanAduan yet, populate chart with top active branches so chart shows real operational performance
-    const topAgentChart =
-      agentPerformance.some((p) => p.handled > 0)
-        ? agentPerformance.filter((p) => p.handled > 0).slice(0, 6)
-        : cabangRanking
-            .filter((c) => c.total > 0)
-            .slice(0, 6)
-            .map((c) => ({
-              id: c.id,
-              name: c.nama,
-              role: "Tim Cabang",
-              cabang: c.nama,
-              handled: c.total,
-              resolved: c.selesai,
-              activeCount: c.aktif,
-              avgResponseHours: c.avgResponseHours,
-              avgResponseText: c.avgResponseText,
-              resolutionRate: c.resolutionRate || c.onTimePercent,
-            }));
+    const cabangRanking = cabangRankingRaw.map((item, idx) => ({
+      rank: idx + 1,
+      ...item,
+    }));
 
-    // Recent Activity Feed (unified real events from StatusLog + Dokumentasi + CRM)
+    // Performa Cabang chart (always uses real branch ranking!)
+    const branchPerfChart = cabangRanking
+      .filter((c) => c.total > 0)
+      .slice(0, 6)
+      .map((c) => ({
+        id: c.id,
+        name: c.nama,
+        role: `Cabang ${c.kode}`,
+        cabang: c.nama,
+        handled: c.total,
+        resolved: c.selesai,
+        activeCount: c.aktif,
+        avgResponseHours: c.avgResponseHours,
+        avgResponseText: c.avgResponseText,
+        resolutionRate: c.resolutionRate,
+        onTimePercent: c.onTimePercent,
+        performanceScore: c.performanceScore,
+      }));
+
+    // Recent Activity Feed
     const activityItems: Array<{
       id: string;
       actor: string;
@@ -539,11 +676,13 @@ export async function GET(req: NextRequest) {
       activityItems.push({
         id: `log-${log.id}`,
         actor: log.actorNama,
-        description: log.keterangan || `Memperbarui tiket ${log.aduan.id} menjadi ${STATUS_LABELS[log.statusBaru]}`,
+        description:
+          log.keterangan || `Memperbarui tiket ${log.aduan.id} menjadi ${STATUS_LABELS[log.statusBaru]}`,
         meta: `${log.aduan.id} • ${log.aduan.cabang.nama.replace(/^Cabang\s+/i, "")}`,
         timestamp: log.waktu.toISOString(),
         tsMs: log.waktu.getTime(),
-        category: log.source?.includes("PETUGAS") || log.source === "DASHBOARD_PENUGASAN" ? "petugas" : "aduan",
+        category:
+          log.source?.includes("PETUGAS") || log.source === "DASHBOARD_PENUGASAN" ? "petugas" : "aduan",
         badge: STATUS_LABELS[log.statusBaru] || log.statusBaru,
         badgeTone: tone,
         aduanId: log.aduan.id,
@@ -565,54 +704,69 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    for (const msg of recentCrmMessages) {
-      activityItems.push({
-        id: `crm-${msg.id}`,
-        actor: msg.sender === "ADMIN" ? "Admin Layanan" : msg.queue.nama,
-        description:
-          msg.sender === "ADMIN"
-            ? `Membalas percakapan ${msg.queue.nama}: "${msg.message.slice(0, 60)}"`
-            : `Mengirim pesan WhatsApp: "${msg.message.slice(0, 60)}"`,
-        meta: msg.queue.aduanId || msg.queue.phone,
-        timestamp: msg.createdAt.toISOString(),
-        tsMs: msg.createdAt.getTime(),
-        category: "chat",
-        badge: msg.sender === "ADMIN" ? "Balasan" : "Chat Masuk",
-        badgeTone: msg.sender === "ADMIN" ? "blue" : "amber",
-        aduanId: msg.queue.aduanId || undefined,
-      });
+    if (isAdmin) {
+      for (const msg of recentCrmMessages) {
+        const chLabel =
+          msg.queue.channel === "INSTAGRAM"
+            ? "Instagram DM"
+            : msg.queue.channel === "FACEBOOK"
+            ? "Facebook Messenger"
+            : msg.queue.channel === "MOBILE"
+            ? "Tiara Mobile"
+            : "WhatsApp";
+        activityItems.push({
+          id: `crm-${msg.id}`,
+          actor: msg.sender === "ADMIN" ? "Admin Layanan" : msg.queue.nama,
+          description:
+            msg.sender === "ADMIN"
+              ? `Membalas ${chLabel} ${msg.queue.nama}: "${msg.message.slice(0, 60)}"`
+              : `Mengirim pesan ${chLabel}: "${msg.message.slice(0, 60)}"`,
+          meta: msg.queue.aduanId || msg.queue.phone,
+          timestamp: msg.createdAt.toISOString(),
+          tsMs: msg.createdAt.getTime(),
+          category: "chat",
+          badge: msg.sender === "ADMIN" ? "Balasan" : chLabel,
+          badgeTone: msg.sender === "ADMIN" ? "blue" : "amber",
+          aduanId: msg.queue.aduanId || undefined,
+        });
+      }
     }
 
     activityItems.sort((a, b) => b.tsMs - a.tsMs);
 
-    // Operational Tables (strictly disjoint fokus vs terbaru, matching V11.10.7)
-    const mapRow = (a: (typeof enriched)[number]) => ({
-      id: a.id,
-      cabangId: a.cabangId,
-      cabangNama: a.cabang.nama,
-      cabangKode: a.cabang.kode,
-      wilayah: a.wilayah,
-      noPelanggan: a.noPelanggan,
-      namaPelanggan: a.namaPelanggan,
-      noHp: a.noHp,
-      jenisGangguan: a.jenisGangguan,
-      jenisLabel: JENIS_GANGGUAN_LABELS[a.jenisGangguan] || a.jenisGangguan,
-      prioritas: a.prioritas,
-      status: a.status,
-      statusLabel: STATUS_LABELS[a.status] || a.status,
-      sumberAduan: a.sumberAduan,
-      unit: a.unit,
-      keterangan: a.keterangan,
-      catatan: a.catatan,
-      lokasiDetail: a.lokasiDetail,
-      linkMaps: a.linkMaps,
-      waktuMasuk: a.waktuMasuk.toISOString(),
-      waktuRespons: a.effectiveResponse?.toISOString() || null,
-      waktuSelesai: a.waktuSelesai?.toISOString() || null,
-      petugasNames: a.penugasan.map((p) => p.petugas.nama),
-      fotoCount: a.dokumentasi.length,
-      sla: a.sla,
-    });
+    // Operational Tables (strictly disjoint fokus vs terbaru)
+    const mapRow = (a: (typeof enriched)[number]) => {
+      const cat = toSumberCategory(a.sumberAduan);
+      return {
+        id: a.id,
+        cabangId: a.cabangId,
+        cabangNama: a.cabang.nama,
+        cabangKode: a.cabang.kode,
+        wilayah: a.wilayah,
+        noPelanggan: a.noPelanggan,
+        namaPelanggan: a.namaPelanggan,
+        noHp: a.noHp,
+        jenisGangguan: a.jenisGangguan,
+        jenisLabel: JENIS_GANGGUAN_LABELS[a.jenisGangguan] || a.jenisGangguan,
+        prioritas: a.prioritas,
+        status: a.status,
+        statusLabel: STATUS_LABELS[a.status] || a.status,
+        sumberAduan: a.sumberAduan,
+        sumberLabel: SUMBER_ADUAN_LABELS[a.sumberAduan] || "Langsung",
+        sumberCategory: cat,
+        unit: a.unit,
+        keterangan: a.keterangan,
+        catatan: a.catatan,
+        lokasiDetail: a.lokasiDetail,
+        linkMaps: a.linkMaps,
+        waktuMasuk: a.waktuMasuk.toISOString(),
+        waktuRespons: a.effectiveResponse?.toISOString() || null,
+        waktuSelesai: a.waktuSelesai?.toISOString() || null,
+        petugasNames: a.penugasan.map((p) => p.petugas.nama),
+        fotoCount: a.dokumentasi.length,
+        sla: a.sla,
+      };
+    };
 
     const activeAll = enriched.filter((a) => isStatusAktif(a.status));
     const fokus = activeAll
@@ -646,34 +800,6 @@ export async function GET(req: NextRequest) {
       .slice(0, 100)
       .map(mapRow);
 
-    // Upcoming Tasks for Right Information Panel
-    const upcomingTasks = [
-      ...fokus.slice(0, 4).map((f) => ({
-        id: f.id,
-        title: `${f.id} • ${f.namaPelanggan}`,
-        subtitle: `${f.cabangNama.replace(/^Cabang\s+/i, "")} • ${f.sla.selisihText}`,
-        type: f.sla.statusCode === "ACTIVE_LATE" ? ("sla_late" as const) : ("sla_near" as const),
-        aduanId: f.id,
-      })),
-      ...activeAll
-        .filter((a) => !fokusIds.has(a.id) && (a.prioritas === "DARURAT" || a.prioritas === "TINGGI"))
-        .slice(0, 3)
-        .map((a) => ({
-          id: `prio-${a.id}`,
-          title: `${a.id} • ${JENIS_GANGGUAN_LABELS[a.jenisGangguan]}`,
-          subtitle: `${a.prioritas} • ${a.cabang.nama.replace(/^Cabang\s+/i, "")}`,
-          type: "high_priority" as const,
-          aduanId: a.id,
-        })),
-      ...waitingChats.slice(0, 2).map((q) => ({
-        id: `chat-${q.id}`,
-        title: `Chat: ${q.nama}`,
-        subtitle: q.lastCustomerMessage?.slice(0, 45) || "Menunggu respons admin",
-        type: "unanswered_chat" as const,
-        aduanId: q.aduanId || undefined,
-      })),
-    ].slice(0, 6);
-
     const dominantDisturbances = Array.from(jenisMap.entries())
       .map(([jenis, count]) => ({
         jenis,
@@ -683,6 +809,21 @@ export async function GET(req: NextRequest) {
       .sort((a, b) => b.count - a.count);
 
     const pulseSignature = `${allAduan.length}~${activeAll.length}~${aduanBaruCount}~${allAduan[0]?.id || "none"}`;
+
+    // Channel distribution aligned with 3 core aduan sources (+ FB/IG if Admin has Meta threads)
+    const channelsList = [
+      { key: "whatsapp", label: "Call Center / WhatsApp", count: channelCounts.whatsapp, color: "#22C55E" },
+      { key: "mobileApp", label: "Tiara Mobile", count: channelCounts.mobileApp, color: "#3B82F6" },
+      { key: "langsung", label: "Langsung", count: channelCounts.langsung, color: "#F59E0B" },
+      ...(isAdmin && (channelCounts.facebook > 0 || channelCounts.instagram > 0)
+        ? [
+            { key: "facebook", label: "Facebook Messenger", count: channelCounts.facebook, color: "#6366F1" },
+            { key: "instagram", label: "Instagram DM", count: channelCounts.instagram, color: "#EC4899" },
+          ]
+        : []),
+    ];
+
+    const totalChannelInteractions = channelsList.reduce((sum, c) => sum + c.count, 0);
 
     return NextResponse.json({
       ok: true,
@@ -696,12 +837,12 @@ export async function GET(req: NextRequest) {
         cabangId: user.cabangId,
         cabangNama: user.cabangNama,
         canSeeAll: user.canSeeAll,
+        isAdmin,
       },
-      // New Omnichannel Dark SaaS Dashboard payload
       kpis: {
         totalConversations: {
           value: totalConversations,
-          delta: calcPercentDelta(periodAduan.length, prevPeriodCount),
+          delta: calcPercentDelta(periodEnriched.length, prevPeriodCount),
           sparkline: sparklines.total,
         },
         openConversations: {
@@ -734,72 +875,19 @@ export async function GET(req: NextRequest) {
       workload,
       conversationTrends: trendBuckets,
       channelDistribution: {
-        total:
-          channelCounts.whatsapp +
-          channelCounts.mobileApp +
-          channelCounts.facebook +
-          channelCounts.instagram +
-          channelCounts.callCenter +
-          channelCounts.langsung,
-        channels: [
-          { key: "whatsapp", label: "WhatsApp", count: channelCounts.whatsapp, color: "#22C55E" },
-          { key: "mobileApp", label: "Mobile App", count: channelCounts.mobileApp, color: "#3B82F6" },
-          { key: "facebook", label: "Facebook Messenger", count: channelCounts.facebook, color: "#6366F1" },
-          { key: "instagram", label: "Instagram", count: channelCounts.instagram, color: "#F59E0B" },
-        ],
+        total: totalChannelInteractions,
+        channels: channelsList,
         otherChannels: {
-          callCenter: channelCounts.callCenter,
+          callCenter: 0,
           langsung: channelCounts.langsung,
         },
       },
-      agentPerformance: topAgentChart,
+      agentPerformance: branchPerfChart,
       recentActivity: activityItems.slice(0, 15),
       rightPanel: {
-        systemStatus: [
-          {
-            key: "whatsapp",
-            label: "WhatsApp Bot API",
-            status: isKiriminConfigured() ? "online" : "standby",
-            detail: isKiriminConfigured() ? "Kirimin.id aktif" : "Token belum diisi",
-          },
-          {
-            key: "mobile",
-            label: "Mobile App API",
-            status: "online",
-            detail: `V12.13 • ${deviceTokenCount} device`,
-          },
-          {
-            key: "facebook",
-            label: "Facebook Messenger",
-            status: metaCfg.facebookConfigured ? "online" : "standby",
-            detail: metaCfg.facebookConfigured
-              ? `Page ${metaCfg.facebookPageId || "terhubung"}`
-              : "Siap hubungkan Meta",
-          },
-          {
-            key: "instagram",
-            label: "Instagram DM",
-            status: metaCfg.instagramConfigured ? "online" : "standby",
-            detail: metaCfg.instagramConfigured
-              ? `IG ${metaCfg.instagramAccountId || "terhubung"}`
-              : "Siap hubungkan Meta",
-          },
-          {
-            key: "realtime",
-            label: "Live Sync & Push",
-            status: "online",
-            detail: isFcmConfigured() ? "Sync + FCM v1" : "Auto-sync 30s",
-          },
-        ],
-        agentsOnline: activePetugas.slice(0, 6).map((p) => ({
-          id: p.id,
-          name: p.nama,
-          role: p.role,
-          cabang: p.cabang.nama.replace(/^Cabang\s+/i, ""),
-          online: p.aktif,
-          activeChats: p.penugasan.filter((x) => isStatusAktif(x.aduan.status)).length,
-        })),
-        upcomingTasks,
+        branchSessions,
+        onlineBranchCount,
+        onlineTotalCount,
         quickInsights: {
           totalCustomersServed: uniqueCustomers.size,
           aduanToday: aduanHariIniCount,
@@ -807,7 +895,6 @@ export async function GET(req: NextRequest) {
           slaOnTimePercent: persenResponsTepatWaktu,
         },
       },
-      // Backward-compatible fields for TV Mode & existing widgets
       cards: {
         totalAduan: periodEnriched.length,
         aduanAktif: aduanAktifDitangani,
@@ -828,8 +915,8 @@ export async function GET(req: NextRequest) {
         selesai,
       },
       chatAdmin: {
-        openCount: openChats.length,
-        waitingCount: waitingChats.length,
+        openCount: isAdmin ? openChats.length : 0,
+        waitingCount: isAdmin ? waitingChats.length : 0,
       },
     });
   } catch (err: unknown) {

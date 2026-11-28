@@ -8,17 +8,15 @@ import {
   ChevronLeft,
   ChevronRight,
   Droplets,
-  Headphones,
   Inbox,
   LayoutDashboard,
   LogOut,
-  MessageSquare,
   Monitor,
   Plug,
   Plus,
   Settings,
   Ticket,
-  Users,
+  Trophy,
   X,
 } from "lucide-react";
 import type { DashboardSectionKey, DashboardUser } from "./types";
@@ -67,12 +65,14 @@ export function DashboardSidebar({
   onOpenSettings,
   onLogout,
 }: DashboardSidebarProps) {
-  const canManageSettings =
-    user?.role === "ADMIN_PUSAT" || user?.role === "SUPER_ADMIN";
+  const isAdmin =
+    Boolean(user?.isAdmin) ||
+    user?.role === "ADMIN_PUSAT" ||
+    user?.role === "SUPER_ADMIN";
 
   const navGroups = [
     {
-      label: "Main",
+      label: "Utama",
       items: [
         {
           id: "dashboard" as const,
@@ -81,86 +81,85 @@ export function DashboardSidebar({
           type: "section" as const,
         },
         {
-          id: "inbox" as const,
-          label: "Inbox",
-          icon: Inbox,
-          type: "link" as const,
-          href: "/crm",
-          badge: openInboxCount > 0 ? openInboxCount : undefined,
-        },
-        {
-          id: "conversations" as const,
-          label: "Conversations",
-          icon: MessageSquare,
-          type: "section" as const,
-        },
-        {
-          id: "customers" as const,
-          label: "Customers",
-          icon: Users,
-          type: "section" as const,
-        },
-        {
           id: "ticketing" as const,
-          label: "Ticketing",
+          label: "Daftar Aduan",
           icon: Ticket,
           type: "section" as const,
           badge: activeTicketsCount > 0 ? activeTicketsCount : undefined,
           badgeTone: overdueCount > 0 ? ("danger" as const) : ("default" as const),
         },
+        // Chat Pelanggan (CRM Omnichannel) khusus Admin saja
+        ...(isAdmin
+          ? [
+              {
+                id: "inbox" as const,
+                label: "Chat Pelanggan",
+                icon: Inbox,
+                type: "link" as const,
+                href: "/crm",
+                badge: openInboxCount > 0 ? openInboxCount : undefined,
+              },
+            ]
+          : []),
       ],
     },
     {
-      label: "Operations",
+      label: "Operasional",
       items: [
         {
-          id: "agents" as const,
-          label: "Agents",
-          icon: Headphones,
+          id: "ranking" as const,
+          label: "Ranking Cabang",
+          icon: Trophy,
           type: "section" as const,
         },
         {
           id: "reports" as const,
-          label: "Reports & Analytics",
+          label: "Laporan & Ekspor",
           icon: BarChart3,
           type: "action" as const,
           onClick: onOpenExport,
         },
-        {
-          id: "integrations" as const,
-          label: "Integrations",
-          icon: Plug,
-          type: "section" as const,
-        },
-        {
-          id: "automation" as const,
-          label: "Automation",
-          icon: Bot,
-          type: "section" as const,
-        },
       ],
     },
-    {
-      label: "System",
-      items: [
-        {
-          id: "tv" as const,
-          label: "TV Display Mode",
-          icon: Monitor,
-          type: "link" as const,
-          href: "/tv",
-        },
-        ...(canManageSettings
-          ? [
+    // Pengaturan API, Integrasi & Otomatisasi khusus Admin saja
+    ...(isAdmin
+      ? [
+          {
+            label: "Admin & API",
+            items: [
+              {
+                id: "integrations" as const,
+                label: "Integrasi API",
+                icon: Plug,
+                type: "section" as const,
+              },
+              {
+                id: "automation" as const,
+                label: "Otomatisasi",
+                icon: Bot,
+                type: "section" as const,
+              },
               {
                 id: "settings" as const,
-                label: "Settings",
+                label: "Pengaturan",
                 icon: Settings,
                 type: "action" as const,
                 onClick: onOpenSettings,
               },
-            ]
-          : []),
+            ],
+          },
+        ]
+      : []),
+    {
+      label: "Tampilan",
+      items: [
+        {
+          id: "tv" as const,
+          label: "Mode Layar TV",
+          icon: Monitor,
+          type: "link" as const,
+          href: "/tv",
+        },
       ],
     },
   ];
@@ -171,9 +170,9 @@ export function DashboardSidebar({
     return (
       <div className="flex flex-col h-full bg-[#121317] border-r border-[#24262F] select-none">
         {/* Brand Header */}
-        <div className="h-[52px] px-3 flex items-center justify-between border-b border-[#24262F] shrink-0">
+        <div className="h-16 px-3.5 flex items-center justify-between border-b border-[#24262F] shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-7 h-7 rounded-md bg-[#3B82F6] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#3B82F6] flex items-center justify-center shrink-0">
               <Droplets className="w-4 h-4 text-white" />
             </div>
             {!compact && (
@@ -181,7 +180,7 @@ export function DashboardSidebar({
                 <div className="text-[13px] font-semibold tracking-tight text-[#F3F4F6] truncate">
                   SIAGA TIARA
                 </div>
-                <div className="text-[10px] text-[#6B7280] truncate leading-snug">
+                <div className="text-[11px] text-[#6B7280] truncate leading-snug">
                   PDAM Lombok Tengah
                 </div>
               </div>
@@ -192,7 +191,7 @@ export function DashboardSidebar({
             <button
               onClick={onCloseMobile}
               aria-label="Tutup navigasi"
-              className="p-1.5 rounded-md text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#1E2027]"
+              className="p-2 rounded-lg text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#1E2027]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -200,32 +199,32 @@ export function DashboardSidebar({
             <button
               onClick={onToggleCollapse}
               title={compact ? "Perluas sidebar" : "Ciutkan sidebar"}
-              className="p-1 rounded-md text-[#6B7280] hover:text-[#F3F4F6] hover:bg-[#1E2027] transition-colors"
+              className="p-1.5 rounded-lg text-[#6B7280] hover:text-[#F3F4F6] hover:bg-[#1E2027] transition-colors"
             >
               {compact ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
             </button>
           )}
         </div>
 
-        {/* Quick Create Action (matching Tessera "+ New work item") */}
-        <div className="px-2.5 pt-3 pb-2 shrink-0">
+        {/* Quick Create Action */}
+        <div className="px-3 pt-3.5 pb-2 shrink-0">
           <button
             onClick={() => {
               onOpenInputAduan();
               if (isMobileDrawer) onCloseMobile();
             }}
             title="Input Aduan Baru"
-            className={`w-full h-8 rounded-md bg-[#1B1D24] hover:bg-[#23252E] border border-[#2B2D38] text-[#F3F4F6] text-xs font-medium flex items-center transition-colors ${
-              compact ? "justify-center px-0" : "justify-start gap-2 px-2.5"
+            className={`w-full h-9 rounded-lg bg-[#1B1D24] hover:bg-[#23252E] border border-[#2B2D38] text-[#F3F4F6] text-[13px] font-medium flex items-center transition-colors ${
+              compact ? "justify-center px-0" : "justify-start gap-2 px-3"
             }`}
           >
-            <Plus className="w-3.5 h-3.5 text-[#9CA3AF] shrink-0" />
-            {!compact && <span>New Ticket</span>}
+            <Plus className="w-4 h-4 text-[#9CA3AF] shrink-0" />
+            {!compact && <span>Input Aduan</span>}
           </button>
         </div>
 
         {/* Navigation Groups */}
-        <nav className="flex-1 overflow-y-auto px-2 py-1 space-y-4">
+        <nav className="flex-1 overflow-y-auto px-2.5 py-1.5 space-y-4">
           {navGroups.map((group) => (
             <div key={group.label}>
               {!compact && (
@@ -244,11 +243,11 @@ export function DashboardSidebar({
                         <motion.span
                           layoutId={isMobileDrawer ? "sidebar-active-mobile" : "sidebar-active-desktop"}
                           transition={{ type: "spring", stiffness: 450, damping: 35 }}
-                          className="absolute inset-0 rounded-md bg-[#1E2027] border border-[#2B2E3A]"
+                          className="absolute inset-0 rounded-lg bg-[#1E2027] border border-[#2B2E3A]"
                         />
                       )}
                       <Icon
-                        className={`relative z-10 w-4 h-4 shrink-0 transition-colors ${
+                        className={`relative z-10 w-[17px] h-[17px] shrink-0 transition-colors ${
                           isActive ? "text-[#3B82F6]" : "text-[#6B7280] group-hover:text-[#D1D5DB]"
                         }`}
                       />
@@ -263,7 +262,7 @@ export function DashboardSidebar({
                       )}
                       {!compact && "badge" in item && item.badge !== undefined && (
                         <span
-                          className={`relative z-10 text-[11px] font-medium px-1.5 py-0.5 rounded tabular-nums ${
+                          className={`relative z-10 text-[11px] font-semibold px-1.5 py-0.5 rounded-md tabular-nums ${
                             "badgeTone" in item && item.badgeTone === "danger"
                               ? "bg-red-500/15 text-red-400"
                               : "bg-[#24262F] text-[#9CA3AF]"
@@ -275,7 +274,7 @@ export function DashboardSidebar({
                     </>
                   );
 
-                  const baseClass = `group relative w-full h-8 rounded-md flex items-center transition-colors ${
+                  const baseClass = `group relative w-full h-9 rounded-lg flex items-center transition-colors ${
                     compact ? "justify-center px-0" : "gap-2.5 px-2.5"
                   } ${isActive ? "" : "hover:bg-[#191B21]"}`;
 
@@ -333,23 +332,26 @@ export function DashboardSidebar({
         {/* Bottom Operator Profile */}
         <div className="p-2.5 border-t border-[#24262F] shrink-0">
           <div
-            className={`flex items-center rounded-md p-1.5 bg-[#17181D] border border-[#24262F] ${
+            className={`flex items-center rounded-lg p-2 bg-[#17181D] border border-[#24262F] ${
               compact ? "justify-center" : "gap-2.5"
             }`}
           >
             <div className="relative shrink-0">
-              <div className="w-7 h-7 rounded-full bg-[#24262F] border border-[#323542] text-[11px] font-semibold text-[#F3F4F6] flex items-center justify-center">
+              <div className="w-8 h-8 rounded-full bg-[#24262F] border border-[#323542] text-[11px] font-semibold text-[#F3F4F6] flex items-center justify-center">
                 {getInitials(user?.nama)}
               </div>
-              <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-[#17181D]" />
+              <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-[#17181D]" />
             </div>
             {!compact && (
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-medium text-[#F3F4F6] truncate">
+                <div className="text-xs font-semibold text-[#F3F4F6] truncate">
                   {user?.nama || "Operator"}
                 </div>
-                <div className="text-[10px] text-[#6B7280] truncate">
-                  {user?.cabangNama || (user?.role ? ROLE_LABELS[user.role as keyof typeof ROLE_LABELS] || user.role : "PDAM")}
+                <div className="text-[11px] text-[#6B7280] truncate">
+                  {user?.cabangNama ||
+                    (user?.role
+                      ? ROLE_LABELS[user.role as keyof typeof ROLE_LABELS] || user.role
+                      : "PDAM")}
                 </div>
               </div>
             )}
@@ -357,9 +359,9 @@ export function DashboardSidebar({
               <button
                 onClick={onLogout}
                 title="Keluar sesi"
-                className="p-1 rounded text-[#6B7280] hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                className="p-1.5 rounded-md text-[#6B7280] hover:text-red-400 hover:bg-red-500/10 transition-colors"
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <LogOut className="w-4 h-4" />
               </button>
             )}
           </div>
@@ -370,10 +372,10 @@ export function DashboardSidebar({
 
   return (
     <>
-      {/* Desktop Fixed-Width Collapsible Sidebar (236px or 64px) */}
+      {/* Desktop Fixed-Width Collapsible Sidebar (244px or 68px) */}
       <aside
         className={`hidden lg:block shrink-0 h-screen sticky top-0 transition-[width] duration-200 ease-out ${
-          collapsed ? "w-[64px]" : "w-[236px]"
+          collapsed ? "w-[68px]" : "w-[244px]"
         }`}
       >
         {renderNavBody(false)}
@@ -396,7 +398,7 @@ export function DashboardSidebar({
               animate={{ x: 0 }}
               exit={{ x: -260 }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="relative z-10 w-[256px] max-w-[85vw] h-full"
+              className="relative z-10 w-[264px] max-w-[85vw] h-full"
             >
               {renderNavBody(true)}
             </motion.aside>

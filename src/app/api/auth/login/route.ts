@@ -82,8 +82,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Transparently upgrade any legacy unhashed PIN/password to bcrypt cost 12
-    const updatePayload: Record<string, unknown> = { lastLoginAt: new Date() };
+    // Transparently upgrade any legacy unhashed PIN/password to bcrypt cost 12 + mark real online presence
+    const now = new Date();
+    const updatePayload: Record<string, unknown> = { lastLoginAt: now, lastSeenAt: now };
     if (needsPinRehash) {
       updatePayload.pin = await hashPasswordOrPin(enteredSecret);
     }

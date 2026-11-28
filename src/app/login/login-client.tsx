@@ -109,17 +109,17 @@ export default function LoginClient() {
         </div>
         <div className="flex items-center gap-3 text-xs text-[#9CA3AF]">
           <div className="flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-live-dot" />
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
             <span className="hidden sm:inline">PERUMDAM Tirta Ardhia Rinjani</span>
             <span className="sm:hidden">Sistem Aktif</span>
           </div>
           <button
             type="button"
             onClick={toggleTheme}
-            title={theme === "dark" ? "Beralih ke Light Mode" : "Beralih ke Dark Mode"}
-            className="h-7 w-7 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
+            title={theme === "dark" ? "Beralih ke Mode Terang" : "Beralih ke Mode Gelap"}
+            className="h-9 w-9 rounded-lg bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
           >
-            {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
         </div>
       </header>

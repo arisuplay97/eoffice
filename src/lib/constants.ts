@@ -76,15 +76,21 @@ export const JENIS_GANGGUAN_LABELS: Record<JenisGangguan, string> = {
   [JenisGangguan.LAINNYA]: "Lainnya",
 };
 
+export const SUMBER_ADUAN_OPTIONS = [
+  { value: SumberAduan.LANGSUNG, label: "Langsung" },
+  { value: SumberAduan.WHATSAPP, label: "Call Center / WhatsApp" },
+  { value: SumberAduan.APLIKASI, label: "Tiara Mobile" },
+] as const;
+
 export const SUMBER_ADUAN_LABELS: Record<string, string> = {
-  [SumberAduan.WHATSAPP]: "WhatsApp",
-  [SumberAduan.APLIKASI]: "Aplikasi Mobile",
-  [SumberAduan.FACEBOOK]: "Facebook Messenger",
-  [SumberAduan.INSTAGRAM]: "Instagram",
-  [SumberAduan.DASHBOARD]: "Input Manual",
-  [SumberAduan.TELEPON]: "Call Center",
-  [SumberAduan.LANGSUNG]: "Datang Langsung",
-  MOBILE: "Aplikasi Mobile",
+  [SumberAduan.LANGSUNG]: "Langsung",
+  [SumberAduan.DASHBOARD]: "Langsung",
+  [SumberAduan.WHATSAPP]: "Call Center / WhatsApp",
+  [SumberAduan.TELEPON]: "Call Center / WhatsApp",
+  [SumberAduan.APLIKASI]: "Tiara Mobile",
+  MOBILE: "Tiara Mobile",
+  [SumberAduan.FACEBOOK]: "Call Center / WhatsApp",
+  [SumberAduan.INSTAGRAM]: "Call Center / WhatsApp",
 };
 
 export const ROLE_LABELS: Record<Role, string> = {

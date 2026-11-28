@@ -3,8 +3,29 @@ import { prisma } from "@/lib/prisma";
 import { canAccessCrmInbox, getSession } from "@/lib/auth";
 import { isWithinWhatsApp24hWindow, sendKiriminText } from "@/lib/kirimin";
 import { sendMetaMessage } from "@/lib/meta-omnichannel";
+import { notifyMobileChatReply } from "@/lib/fcm";
 
 export const dynamic = "force-dynamic";
+
+export type NormalizedChannel = "WHATSAPP" | "INSTAGRAM" | "FACEBOOK" | "MOBILE";
+
+function normalizeCrmChannel(raw?: string | null, phone?: string | null): NormalizedChannel {
+  const c = String(raw || "").toUpperCase().trim();
+  const p = String(phone || "").toLowerCase();
+  if (c === "INSTAGRAM" || c === "IG" || p.startsWith("ig:")) return "INSTAGRAM";
+  if (c === "FACEBOOK" || c === "FB" || c === "MESSENGER" || p.startsWith("fb:")) return "FACEBOOK";
+  if (
+    c === "MOBILE" ||
+    c === "APLIKASI" ||
+    c === "APP" ||
+    c === "TIARA_MOBILE" ||
+    p.startsWith("mobile:") ||
+    p.startsWith("app:")
+  ) {
+    return "MOBILE";
+  }
+  return "WHATSAPP";
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -14,23 +35,58 @@ export async function GET(req: NextRequest) {
     }
     if (!canAccessCrmInbox(user.role)) {
       return NextResponse.json(
-        { ok: false, error: "Akses Inbox CRM khusus Admin Pusat / Direksi." },
+        { ok: false, error: "Akses Chat Pelanggan (CRM) khusus Administrator Pusat." },
         { status: 403 }
       );
     }
 
     const { searchParams } = new URL(req.url);
     const queueId = searchParams.get("queueId");
+    const channelParam = searchParams.get("channel")?.toUpperCase();
 
     if (queueId) {
-      const messages = await prisma.crmMessage.findMany({
-        where: { queueId },
-        orderBy: { createdAt: "asc" },
-      });
-      return NextResponse.json({ ok: true, messages });
+      const [queue, rawMessages] = await Promise.all([
+        prisma.chatAdminQueue.findUnique({ where: { id: queueId } }),
+        prisma.crmMessage.findMany({
+          where: { queueId },
+          orderBy: { createdAt: "asc" },
+        }),
+      ]);
+
+      if (queue && queue.unreadCount > 0) {
+        await prisma.chatAdminQueue
+          .update({
+            where: { id: queueId },
+            data: { unreadCount: 0 },
+          })
+          .catch(() => {});
+      }
+
+      const linkedAduan = queue?.aduanId
+        ? await prisma.aduan.findUnique({
+            where: { id: queue.aduanId },
+            select: {
+              id: true,
+              status: true,
+              prioritas: true,
+              jenisGangguan: true,
+              noPelanggan: true,
+              wilayah: true,
+              waktuMasuk: true,
+              cabang: { select: { nama: true, kode: true } },
+            },
+          })
+        : null;
+
+      const messages = rawMessages.map((m) => ({
+        ...m,
+        isOutgoing: m.sender === "ADMIN" || m.sender === "OUTBOUND" || m.sender === "SYSTEM",
+      }));
+
+      return NextResponse.json({ ok: true, messages, linkedAduan });
     }
 
-    const queues = await prisma.chatAdminQueue.findMany({
+    const rawQueues = await prisma.chatAdminQueue.findMany({
       orderBy: { updatedAt: "desc" },
       include: {
         messages: {
@@ -38,9 +94,42 @@ export async function GET(req: NextRequest) {
           orderBy: { createdAt: "desc" },
         },
       },
+      take: 200,
     });
 
-    return NextResponse.json({ ok: true, queues });
+    const channelCounts = {
+      ALL: rawQueues.length,
+      WHATSAPP: 0,
+      INSTAGRAM: 0,
+      FACEBOOK: 0,
+      MOBILE: 0,
+    };
+
+    const normalizedQueues = rawQueues.map((q) => {
+      const channel = normalizeCrmChannel(q.channel, q.phone);
+      channelCounts[channel]++;
+      return {
+        ...q,
+        channel,
+      };
+    });
+
+    const queues =
+      channelParam && channelParam !== "ALL"
+        ? normalizedQueues.filter((q) => q.channel === channelParam)
+        : normalizedQueues;
+
+    return NextResponse.json({
+      ok: true,
+      queues,
+      channelCounts,
+      user: {
+        id: user.id,
+        nama: user.nama,
+        username: user.username,
+        role: user.role,
+      },
+    });
   } catch (err: unknown) {
     console.error("[api/crm] GET error:", err);
     return NextResponse.json(
@@ -58,7 +147,7 @@ export async function POST(req: NextRequest) {
     }
     if (!canAccessCrmInbox(user.role)) {
       return NextResponse.json(
-        { ok: false, error: "Akses Inbox CRM khusus Admin Pusat / Direksi." },
+        { ok: false, error: "Akses Chat Pelanggan (CRM) khusus Administrator Pusat." },
         { status: 403 }
       );
     }
@@ -67,8 +156,9 @@ export async function POST(req: NextRequest) {
       queueId?: string;
       message?: string;
       status?: string;
+      aduanId?: string;
     };
-    const { queueId, message, status } = body;
+    const { queueId, message, status, aduanId } = body;
 
     if (!queueId) {
       return NextResponse.json(
@@ -82,23 +172,33 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: "Antrean chat tidak ditemukan." }, { status: 404 });
     }
 
+    const normalizedChannel = normalizeCrmChannel(queue.channel, queue.phone);
     const now = new Date();
     let deliveryStatus: { channel: string; delivered: boolean; note?: string } | null = null;
 
     if (message && String(message).trim()) {
       const cleanText = String(message).trim();
 
-      // Dispatch outbound reply to corresponding channel (WhatsApp / Facebook Messenger / Instagram DM)
-      if (queue.channel === "FACEBOOK" || queue.channel === "INSTAGRAM") {
+      // Dispatch outbound reply to corresponding channel
+      if (normalizedChannel === "FACEBOOK" || normalizedChannel === "INSTAGRAM") {
         const res = await sendMetaMessage({
-          channel: queue.channel,
+          channel: normalizedChannel,
           recipientId: queue.phone,
           text: cleanText,
         });
         deliveryStatus = {
-          channel: queue.channel,
+          channel: normalizedChannel,
           delivered: res.ok,
           note: res.error,
+        };
+      } else if (normalizedChannel === "MOBILE") {
+        const pushRes = await notifyMobileChatReply(queue.phone, user.nama, cleanText);
+        deliveryStatus = {
+          channel: "MOBILE",
+          delivered: true,
+          note: pushRes.sent
+            ? "Terkirim ke aplikasi Tiara Mobile (FCM Push)"
+            : "Tersimpan di inbox Tiara Mobile",
         };
       } else {
         const win = await isWithinWhatsApp24hWindow(queue.phone);
@@ -136,14 +236,19 @@ export async function POST(req: NextRequest) {
           lastAdminMessage: cleanText,
           lastAdminAt: now,
           status: status || "IN_PROGRESS",
+          assignedTo: user.nama,
           unreadCount: 0,
           updatedAt: now,
         },
       });
-    } else if (status) {
+    } else if (status || aduanId !== undefined) {
       await prisma.chatAdminQueue.update({
         where: { id: queueId },
-        data: { status, updatedAt: now },
+        data: {
+          ...(status ? { status } : {}),
+          ...(aduanId !== undefined ? { aduanId: aduanId || null } : {}),
+          updatedAt: now,
+        },
       });
     }
 

@@ -29,6 +29,8 @@ export const MOBILE_API_ACTIONS = new Set([
   "getPengumuman",
   "getMeta",
   "cekTagihan",
+  "sendChat",
+  "getChatHistory",
 ]);
 
 export function isMobileApiAction(action: unknown): action is string {
@@ -409,6 +411,102 @@ export async function handleMobileCekTagihan(
 }
 
 /**
+ * Bonus Action 8: sendChat — Customer chat from Tiara Mobile App -> CRM Inbox (channel: MOBILE)
+ */
+export async function handleMobileSendChat(
+  payload: Record<string, unknown>
+): Promise<MobileApiResponse> {
+  const phoneRaw = String(payload.phone ?? payload.noHp ?? "").trim();
+  const nama = String(payload.namaPelanggan ?? payload.nama ?? "Pelanggan Mobile").trim();
+  const message = String(payload.message ?? payload.pesan ?? "").trim();
+  const aduanId = payload.aduanId ? String(payload.aduanId).trim() : null;
+
+  if (!phoneRaw || !message) {
+    return fail("VALIDATION_ERROR", "phone dan message wajib diisi.");
+  }
+
+  const normalized = normalizePhone(phoneRaw) || phoneRaw.replace(/[^0-9]/g, "");
+  const queueKey = `mobile:${normalized}`;
+  const now = new Date();
+
+  const queue = await prisma.chatAdminQueue.upsert({
+    where: { phone: queueKey },
+    update: {
+      nama,
+      channel: "MOBILE",
+      status: "OPEN",
+      ...(aduanId ? { aduanId } : {}),
+      context: "Tiara Mobile App",
+      lastCustomerMessage: message.slice(0, 500),
+      lastCustomerAt: now,
+      unreadCount: { increment: 1 },
+    },
+    create: {
+      phone: queueKey,
+      nama,
+      channel: "MOBILE",
+      status: "OPEN",
+      aduanId,
+      context: "Tiara Mobile App",
+      lastCustomerMessage: message.slice(0, 500),
+      lastCustomerAt: now,
+      unreadCount: 1,
+    },
+  });
+
+  const saved = await prisma.crmMessage.create({
+    data: {
+      queueId: queue.id,
+      sender: "CUSTOMER",
+      message: message.slice(0, 2000),
+      createdAt: now,
+    },
+  });
+
+  return ok({
+    queueId: queue.id,
+    messageId: saved.id,
+    createdAt: saved.createdAt.toISOString(),
+  });
+}
+
+/**
+ * Bonus Action 9: getChatHistory — Read Tiara Mobile conversation history
+ */
+export async function handleMobileGetChatHistory(
+  payload: Record<string, unknown>
+): Promise<MobileApiResponse> {
+  const phoneRaw = String(payload.phone ?? payload.noHp ?? "").trim();
+  if (!phoneRaw) {
+    return fail("VALIDATION_ERROR", "phone wajib diisi.");
+  }
+  const normalized = normalizePhone(phoneRaw) || phoneRaw.replace(/[^0-9]/g, "");
+  const queueKey = `mobile:${normalized}`;
+
+  const queue = await prisma.chatAdminQueue.findUnique({
+    where: { phone: queueKey },
+    include: {
+      messages: {
+        orderBy: { createdAt: "asc" },
+        take: 100,
+      },
+    },
+  });
+
+  return ok({
+    queueId: queue?.id || null,
+    status: queue?.status || "NONE",
+    messages: (queue?.messages || []).map((m) => ({
+      id: m.id,
+      sender: m.sender,
+      message: m.message,
+      mediaUrl: m.mediaUrl,
+      createdAt: m.createdAt.toISOString(),
+    })),
+  });
+}
+
+/**
  * Master Router matching routeMobileApiRequest_(body) in 12_Mobile_API.gs
  */
 export async function routeMobileApiRequest(
@@ -437,6 +535,10 @@ export async function routeMobileApiRequest(
         return await handleMobileGetMeta();
       case "cekTagihan":
         return await handleMobileCekTagihan(payload);
+      case "sendChat":
+        return await handleMobileSendChat(payload);
+      case "getChatHistory":
+        return await handleMobileGetChatHistory(payload);
       default:
         return fail("VALIDATION_ERROR", `Action tidak dikenal: ${action}`);
     }

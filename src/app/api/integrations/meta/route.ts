@@ -20,6 +20,12 @@ function maskSecret(val: string) {
 export async function GET() {
   const user = await getSession();
   if (!user) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  if (!canManageSettings(user.role)) {
+    return NextResponse.json(
+      { ok: false, error: "Integrasi API khusus Administrator Pusat." },
+      { status: 403 }
+    );
+  }
 
   const [cfg, fbCount, igCount] = await Promise.all([
     getMetaConfig(),

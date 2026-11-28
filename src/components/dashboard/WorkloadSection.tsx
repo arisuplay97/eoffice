@@ -52,16 +52,16 @@ export function WorkloadSection({
   onSelectStatusFilter,
 }: WorkloadSectionProps) {
   if (loading || !workload) {
-    return <div className="h-[92px] rounded-lg border border-[#24262F] skeleton-dark" />;
+    return <div className="h-[92px] rounded-xl border border-[#24262F] skeleton-dark" />;
   }
 
   const items = [
-    { key: "BARU", label: "New", count: workload.new, color: "#3B82F6", sub: "Awaiting reply" },
-    { key: "NOT_ASSIGNED", label: "Not Assigned", count: workload.notAssigned, color: "#F97316", sub: "Unassigned" },
-    { key: "ASSIGNED", label: "Assigned", count: workload.assigned, color: "#8B5CF6", sub: "Scheduled" },
-    { key: "IN_PROGRESS", label: "In Progress", count: workload.inProgress, color: "#06B6D4", sub: "Active work" },
-    { key: "PENDING", label: "Pending", count: workload.pending, color: "#F59E0B", sub: "On hold" },
-    { key: "SELESAI", label: "Resolved", count: workload.resolved, color: "#22C55E", sub: "Completed" },
+    { key: "BARU", label: "Baru", count: workload.new, color: "#3B82F6", sub: "Menunggu respons" },
+    { key: "NOT_ASSIGNED", label: "Belum Ditugaskan", count: workload.notAssigned, color: "#F97316", sub: "Tanpa petugas" },
+    { key: "ASSIGNED", label: "Ditugaskan", count: workload.assigned, color: "#8B5CF6", sub: "Siap ditangani" },
+    { key: "IN_PROGRESS", label: "Dalam Proses", count: workload.inProgress, color: "#06B6D4", sub: "Sedang dikerjakan" },
+    { key: "PENDING", label: "Tertunda", count: workload.pending, color: "#F59E0B", sub: "Kendala lapangan" },
+    { key: "SELESAI", label: "Selesai", count: workload.resolved, color: "#22C55E", sub: "Tuntas ditangani" },
   ];
 
   const totalForRatio = Math.max(
@@ -73,14 +73,14 @@ export function WorkloadSection({
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between">
-        <h2 className="text-[13px] font-semibold text-[#F3F4F6]">Workload</h2>
+        <h2 className="text-[13px] font-semibold text-[#F3F4F6]">Distribusi Beban Kerja</h2>
         <span className="text-[11px] text-[#9CA3AF] tabular-nums">
-          {openItems} open tickets
+          {openItems} tiket aktif
         </span>
       </div>
 
-      {/* Horizontal segmented compact row (3x2 on laptops, 6x1 on wide desktop — zero text truncation) */}
-      <div className="bg-[#17181D] border border-[#252730] rounded-lg overflow-hidden">
+      {/* Horizontal segmented compact row (3x2 on laptops, 6x1 on wide desktop) */}
+      <div className="bg-[#17181D] border border-[#252730] rounded-xl overflow-hidden">
         <div className="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-[#24262F]">
           {items.map((item) => {
             const pct = Math.round((item.count / totalForRatio) * 100);
@@ -89,7 +89,7 @@ export function WorkloadSection({
                 key={item.key}
                 type="button"
                 onClick={() => onSelectStatusFilter?.(item.key)}
-                className="p-3 text-left hover:bg-[#1D1F26] transition-colors flex items-center gap-2.5 min-w-0"
+                className="p-3.5 text-left hover:bg-[#1D1F26] transition-colors flex items-center gap-2.5 min-w-0"
               >
                 <RingBadge count={item.count} color={item.color} percent={pct} />
                 <div className="min-w-0">

@@ -35,6 +35,7 @@ export default function DashboardPage() {
   const [activeSection, setActiveSection] = useState<DashboardSectionKey>("dashboard");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [rightPanelMinimized, setRightPanelMinimized] = useState(false);
   const [rightDrawerOpen, setRightDrawerOpen] = useState(false);
 
   // Filters
@@ -59,6 +60,34 @@ export default function DashboardPage() {
   const [detailAduanId, setDetailAduanId] = useState<string | null>(null);
   const [aksiAduan, setAksiAduan] = useState<DashboardTicketRow | null>(null);
   const [alihkanAduan, setAlihkanAduan] = useState<DashboardTicketRow | null>(null);
+
+  // Read initial ?section=... query param and saved right-panel state
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("siaga_right_panel_minimized");
+      if (saved === "1") setRightPanelMinimized(true);
+
+      const sp = new URLSearchParams(window.location.search);
+      const sec = sp.get("section");
+      if (sec === "ticketing" || sec === "ranking" || sec === "dashboard") {
+        setActiveSection(sec);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const toggleRightPanelDesktop = () => {
+    setRightPanelMinimized((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("siaga_right_panel_minimized", next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   const fetchDashboard = useCallback(
     async (silent = false) => {
@@ -104,13 +133,38 @@ export default function DashboardPage() {
     fetchDashboard(false);
   }, [fetchDashboard]);
 
-  // Auto-refresh every 45 seconds
+  // Auto-refresh every 45 seconds + Real Online Presence Heartbeat
   useEffect(() => {
-    const id = setInterval(() => fetchDashboard(true), 45_000);
-    return () => clearInterval(id);
+    const id = setInterval(() => {
+      fetchDashboard(true);
+    }, 45_000);
+
+    const handlePageHide = () => {
+      if (typeof navigator !== "undefined" && navigator.sendBeacon) {
+        navigator.sendBeacon("/api/auth/heartbeat?offline=1");
+      }
+    };
+    window.addEventListener("pagehide", handlePageHide);
+
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("pagehide", handlePageHide);
+    };
   }, [fetchDashboard]);
 
-  // Smart new-ticket notification hook (baseline diffed)
+  const isAdmin =
+    Boolean(data?.user?.isAdmin) ||
+    data?.user?.role === "ADMIN_PUSAT" ||
+    data?.user?.role === "SUPER_ADMIN";
+
+  // Enforce RBAC if a branch user somehow lands on an admin-only section
+  useEffect(() => {
+    if (data && !isAdmin && (activeSection === "integrations" || activeSection === "automation")) {
+      setActiveSection("dashboard");
+    }
+  }, [data, isAdmin, activeSection]);
+
+  // Smart new-ticket notification hook
   const { allBaruAduan, pendingAduan, dismiss, dismissAll } = useAduanBaru(data?.user?.role);
 
   const handleLogout = async () => {
@@ -119,7 +173,7 @@ export default function DashboardPage() {
     router.refresh();
   };
 
-  // Global search automatically switches to Ticketing view if user types while on Overview
+  // Global search automatically switches to Daftar Aduan if user types while on Overview
   const handleSearchChange = (q: string) => {
     setSearchQuery(q);
     if (q.trim().length >= 2 && activeSection === "dashboard") {
@@ -128,17 +182,13 @@ export default function DashboardPage() {
   };
 
   const overviewTabs: Array<{ key: DashboardSectionKey; label: string }> = [
-    { key: "dashboard", label: "Overview" },
-    { key: "ticketing", label: "Tickets & Queue" },
-    { key: "agents", label: "Branch Performance" },
-    { key: "integrations", label: "API Integrations" },
+    { key: "dashboard", label: "Ringkasan" },
+    { key: "ticketing", label: "Daftar Aduan" },
+    { key: "ranking", label: "Ranking Cabang" },
+    ...(isAdmin ? [{ key: "integrations" as const, label: "Integrasi API" }] : []),
   ];
 
-  const canRejectPhoto =
-    data?.user?.canSeeAll ||
-    data?.user?.role === "ADMIN_PUSAT" ||
-    data?.user?.role === "SUPER_ADMIN" ||
-    data?.user?.role === "DIREKSI";
+  const canRejectPhoto = isAdmin || data?.user?.role === "DIREKSI";
 
   return (
     <div className="min-h-screen w-full bg-[#0D0E11] text-[#F3F4F6] flex">
@@ -154,12 +204,14 @@ export default function DashboardPage() {
         onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
-        openInboxCount={data?.chatAdmin?.openCount ?? 0}
+        openInboxCount={isAdmin ? data?.chatAdmin?.openCount ?? 0 : 0}
         activeTicketsCount={(data?.cards?.aduanAktif ?? 0) + (data?.cards?.aduanBaru ?? 0)}
         overdueCount={data?.cards?.lewatSla ?? 0}
         onOpenInputAduan={() => setInputModalOpen(true)}
         onOpenExport={() => setExportModalOpen(true)}
-        onOpenSettings={() => setSettingsModalOpen(true)}
+        onOpenSettings={() => {
+          if (isAdmin) setSettingsModalOpen(true);
+        }}
         onLogout={handleLogout}
       />
 
@@ -171,7 +223,9 @@ export default function DashboardPage() {
           searchQuery={searchQuery}
           onSearchChange={handleSearchChange}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
-          onToggleRightPanel={() => setRightDrawerOpen(true)}
+          rightPanelMinimized={rightPanelMinimized}
+          onToggleRightPanelDesktop={toggleRightPanelDesktop}
+          onOpenRightPanelMobile={() => setRightDrawerOpen(true)}
           onOpenExport={() => setExportModalOpen(true)}
           onOpenInputAduan={() => setInputModalOpen(true)}
           onRefresh={() => fetchDashboard(true)}
@@ -180,27 +234,29 @@ export default function DashboardPage() {
           onSelectNotification={(id) => setDetailAduanId(id)}
         />
 
-        <main className="flex-1 px-4 sm:px-5 lg:px-6 py-4 space-y-5 max-w-[1440px] w-full mx-auto">
-          {/* Sub-Header Bar (matching Tessera "Your work" + horizontal underline tabs + Live metadata) */}
+        <main className="flex-1 px-4 sm:px-5 lg:px-6 py-5 space-y-5 max-w-[1440px] w-full mx-auto">
+          {/* Sub-Header Bar */}
           <div className="border-b border-[#24262F] pb-0">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
               <div>
                 <h1 className="text-base sm:text-lg font-semibold tracking-tight text-[#F3F4F6]">
-                  PDAM Omnichannel CRM Dashboard
+                  {data?.user && !data.user.canSeeAll && data.user.cabangNama
+                    ? `Dashboard Layanan — ${data.user.cabangNama}`
+                    : "Dashboard Layanan Pengaduan PDAM"}
                 </h1>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {/* Branch filter for Admin Pusat / Direksi */}
                 {data?.user?.canSeeAll && data.branches?.length > 0 && (
-                  <div className="flex items-center gap-1.5 h-7 px-2 rounded-md bg-[#17181D] border border-[#252730]">
+                  <div className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-[#17181D] border border-[#252730]">
                     <Building2 className="w-3.5 h-3.5 text-[#6B7280]" />
                     <select
                       value={filterCabang}
                       onChange={(e) => setFilterCabang(e.target.value)}
                       className="bg-transparent text-xs text-[#E5E7EB] outline-none cursor-pointer pr-1"
                     >
-                      <option value="Semua" className="bg-[#17181D]">All Branches</option>
+                      <option value="Semua" className="bg-[#17181D]">Semua Cabang</option>
                       {data.branches.map((b) => (
                         <option key={b.id} value={b.id} className="bg-[#17181D]">
                           {b.nama}
@@ -212,13 +268,13 @@ export default function DashboardPage() {
 
                 {data?.generatedAt && (
                   <span className="hidden sm:inline text-[11px] text-[#6B7280]">
-                    Updated {formatRelative(data.generatedAt)}
+                    Diperbarui {formatRelative(data.generatedAt)}
                   </span>
                 )}
 
-                <span className="inline-flex items-center gap-1.5 h-6 px-2 rounded-full bg-[#17181D] border border-[#252730] text-[11px] font-medium text-[#E5E7EB]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-live-dot" />
-                  Live
+                <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-[#17181D] border border-[#252730] text-[11px] font-medium text-[#E5E7EB]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  Sinkron
                 </span>
               </div>
             </div>
@@ -228,15 +284,13 @@ export default function DashboardPage() {
               {overviewTabs.map((t) => {
                 const isActive =
                   activeSection === t.key ||
-                  (t.key === "ticketing" &&
-                    (activeSection === "conversations" || activeSection === "customers")) ||
                   (t.key === "integrations" && activeSection === "automation");
                 return (
                   <button
                     key={t.key}
                     type="button"
                     onClick={() => setActiveSection(t.key)}
-                    className={`relative px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                    className={`relative px-3.5 py-2.5 text-[13px] font-medium whitespace-nowrap transition-colors ${
                       isActive ? "text-[#F3F4F6]" : "text-[#6B7280] hover:text-[#D1D5DB]"
                     }`}
                   >
@@ -245,7 +299,7 @@ export default function DashboardPage() {
                       <motion.span
                         layoutId="dashboard-main-tab"
                         transition={{ type: "spring", stiffness: 500, damping: 38 }}
-                        className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#F3F4F6] rounded-full"
+                        className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#3B82F6] rounded-full"
                       />
                     )}
                   </button>
@@ -256,7 +310,7 @@ export default function DashboardPage() {
 
           {/* Error State */}
           {error && (
-            <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/25 flex flex-wrap items-center justify-between gap-3 text-xs text-red-300">
+            <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/25 flex flex-wrap items-center justify-between gap-3 text-xs text-red-300">
               <div className="flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
                 <span>{error}</span>
@@ -264,21 +318,21 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => fetchDashboard(false)}
-                className="h-7 px-3 rounded-md bg-red-500/20 hover:bg-red-500/30 text-red-200 font-medium flex items-center gap-1.5"
+                className="h-8 px-3 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-medium flex items-center gap-1.5"
               >
-                <RefreshCw className="w-3 h-3" />
+                <RefreshCw className="w-3.5 h-3.5" />
                 Coba Lagi
               </button>
             </div>
           )}
 
-          {/* MAIN DASHBOARD OVERVIEW (Tessera Visual Hierarchy) */}
+          {/* MAIN DASHBOARD OVERVIEW */}
           {activeSection === "dashboard" ? (
             <div className="space-y-5">
-              {/* 1. Six KPI Cards */}
+              {/* 1. Enam Kartu KPI */}
               <KpiGrid kpis={data?.kpis} loading={loading && !data} />
 
-              {/* 2. Workload Distribution (6 statuses) */}
+              {/* 2. Distribusi Beban Kerja */}
               <WorkloadSection
                 workload={data?.workload}
                 loading={loading && !data}
@@ -288,7 +342,7 @@ export default function DashboardPage() {
                 }}
               />
 
-              {/* 3. Analytics: Conversation Trends + Channel Distribution */}
+              {/* 3. Analitik: Tren Pengaduan + Distribusi Sumber Aduan */}
               <AnalyticsSection
                 trends={data?.conversationTrends}
                 channels={data?.channelDistribution}
@@ -303,17 +357,19 @@ export default function DashboardPage() {
                 loading={loading && !data}
               />
 
-              {/* 4. Agent Performance + Dominant Disturbance Categories */}
+              {/* 4. Performa Cabang + Kategori Gangguan */}
               <AgentPerformanceSection
                 agents={data?.agentPerformance}
                 dominantDisturbances={data?.dominantDisturbances}
                 loading={loading && !data}
+                onOpenRanking={() => setActiveSection("ranking")}
               />
 
-              {/* 5. Recent Activity Feed */}
+              {/* 5. Aktivitas Terbaru */}
               <RecentActivitySection
                 items={data?.recentActivity}
                 loading={loading && !data}
+                isAdmin={isAdmin}
                 onSelectAduan={(id) => setDetailAduanId(id)}
                 onViewAll={() => setActiveSection("ticketing")}
               />
@@ -324,6 +380,8 @@ export default function DashboardPage() {
               data={data}
               searchQuery={searchQuery}
               initialStatusFilter={statusDrilldown}
+              period={period}
+              onPeriodChange={setPeriod}
               selesaiPeriod={selesaiPeriod}
               onSelesaiPeriodChange={setSelesaiPeriod}
               onOpenDetail={(row) => setDetailAduanId(row.id)}
@@ -331,22 +389,20 @@ export default function DashboardPage() {
               onOpenAlihkan={(row) => setAlihkanAduan(row)}
             />
           ) : (
-            <div className="h-64 rounded-lg border border-[#24262F] skeleton-dark" />
+            <div className="h-64 rounded-xl border border-[#24262F] skeleton-dark" />
           )}
         </main>
       </div>
 
-      {/* 3. RIGHT INFORMATION PANEL (272px on xl+, drawer on <xl) */}
+      {/* 3. RIGHT INFORMATION PANEL (Collapsible / Minimizable, Real Online Branch Presence) */}
       <RightInfoPanel
         user={data?.user}
         data={data?.rightPanel}
         loading={loading && !data}
+        minimized={rightPanelMinimized}
+        onToggleMinimize={toggleRightPanelDesktop}
         drawerOpen={rightDrawerOpen}
         onCloseDrawer={() => setRightDrawerOpen(false)}
-        onSelectAduan={(id) => {
-          setRightDrawerOpen(false);
-          setDetailAduanId(id);
-        }}
         onOpenInputAduan={() => {
           setRightDrawerOpen(false);
           setInputModalOpen(true);
@@ -358,7 +414,7 @@ export default function DashboardPage() {
         onRefresh={() => fetchDashboard(true)}
       />
 
-      {/* MODALS & SMART INCOMING ADUAN POPUP */}
+      {/* MODALS & INCOMING ADUAN ALERT */}
       <ModalInputAduan
         isOpen={inputModalOpen}
         onClose={() => setInputModalOpen(false)}
@@ -384,12 +440,14 @@ export default function DashboardPage() {
         onChanged={() => fetchDashboard(true)}
       />
 
-      <ModalAlihkanCabang
-        isOpen={Boolean(alihkanAduan)}
-        onClose={() => setAlihkanAduan(null)}
-        onSuccess={() => fetchDashboard(true)}
-        aduan={alihkanAduan}
-      />
+      {isAdmin && (
+        <ModalAlihkanCabang
+          isOpen={Boolean(alihkanAduan)}
+          onClose={() => setAlihkanAduan(null)}
+          onSuccess={() => fetchDashboard(true)}
+          aduan={alihkanAduan}
+        />
+      )}
 
       <ModalExportLaporan
         isOpen={exportModalOpen}
@@ -397,13 +455,15 @@ export default function DashboardPage() {
         user={data?.user}
       />
 
-      <ModalPengaturan
-        isOpen={settingsModalOpen}
-        onClose={() => {
-          setSettingsModalOpen(false);
-          fetchDashboard(true);
-        }}
-      />
+      {isAdmin && (
+        <ModalPengaturan
+          isOpen={settingsModalOpen}
+          onClose={() => {
+            setSettingsModalOpen(false);
+            fetchDashboard(true);
+          }}
+        />
+      )}
 
       <AnnouncementPopup
         items={pendingAduan}

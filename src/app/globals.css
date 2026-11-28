@@ -223,20 +223,12 @@ html:not(.dark) .ring-\[\#17181D\] { --tw-ring-color: #ffffff !important; }
 html:not(.dark) .border-\[\#17181D\] { border-color: #ffffff !important; }
 html:not(.dark) select option { background-color: #ffffff !important; color: #111827 !important; }
 
-/* Live Pulse Animation */
-@keyframes livePulse {
-  0%, 100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.45;
-    transform: scale(0.85);
-  }
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
-
-.animate-live-dot {
-  animation: livePulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Shimmer Loading Skeleton */

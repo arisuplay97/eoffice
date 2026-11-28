@@ -26,11 +26,11 @@ interface AnalyticsSectionProps {
 }
 
 const PERIOD_OPTIONS = [
-  { key: "today", label: "Today" },
-  { key: "last_7_days", label: "7D" },
-  { key: "last_30_days", label: "30D" },
-  { key: "all", label: "All" },
-  { key: "custom", label: "Custom" },
+  { key: "today", label: "Hari Ini" },
+  { key: "last_7_days", label: "7 Hari" },
+  { key: "last_30_days", label: "30 Hari" },
+  { key: "all", label: "Semua" },
+  { key: "custom", label: "Kustom" },
 ];
 
 export function AnalyticsSection({
@@ -49,30 +49,33 @@ export function AnalyticsSection({
   if (loading || !trends || !channels) {
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        <div className="lg:col-span-7 h-[290px] rounded-lg border border-[#24262F] skeleton-dark" />
-        <div className="lg:col-span-5 h-[290px] rounded-lg border border-[#24262F] skeleton-dark" />
+        <div className="lg:col-span-7 h-[290px] rounded-xl border border-[#24262F] skeleton-dark" />
+        <div className="lg:col-span-5 h-[290px] rounded-xl border border-[#24262F] skeleton-dark" />
       </div>
     );
   }
 
   const totalChannels = Math.max(1, channels.total);
-  const trackedSum = channels.channels.reduce((sum, c) => sum + c.count, 0);
-  const otherTotal = channels.otherChannels.callCenter + channels.otherChannels.langsung;
+  const digitalCount = channels.channels
+    .filter((c) => c.key !== "langsung")
+    .reduce((sum, c) => sum + c.count, 0);
+  const langsungCount =
+    channels.channels.find((c) => c.key === "langsung")?.count ?? channels.otherChannels.langsung;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-      {/* A. Conversation Trends */}
-      <div className="lg:col-span-7 bg-[#17181D] border border-[#252730] rounded-lg p-4 flex flex-col">
+      {/* A. Tren Pengaduan */}
+      <div className="lg:col-span-7 bg-[#17181D] border border-[#252730] rounded-xl p-4 flex flex-col">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
-            <h3 className="text-[13px] font-semibold text-[#F3F4F6]">Conversation Trends</h3>
+            <h3 className="text-[13px] font-semibold text-[#F3F4F6]">Tren Pengaduan</h3>
             <p className="text-[11px] text-[#6B7280] mt-0.5">
-              Incoming messages, outgoing replies &amp; resolved conversations
+              Aduan masuk, tindak lanjut respons &amp; penyelesaian tiket
             </p>
           </div>
 
           {/* Date Filter Pills */}
-          <div className="flex items-center bg-[#111216] border border-[#24262F] rounded-md p-0.5">
+          <div className="flex items-center bg-[#111216] border border-[#24262F] rounded-lg p-0.5">
             {PERIOD_OPTIONS.map((opt) => {
               const active =
                 period === opt.key || (opt.key === "last_30_days" && period === "this_month");
@@ -81,7 +84,7 @@ export function AnalyticsSection({
                   key={opt.key}
                   type="button"
                   onClick={() => onPeriodChange(opt.key)}
-                  className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
                     active
                       ? "bg-[#23252E] text-[#F3F4F6]"
                       : "text-[#6B7280] hover:text-[#D1D5DB]"
@@ -96,20 +99,20 @@ export function AnalyticsSection({
 
         {/* Custom Date Range Inline Inputs */}
         {period === "custom" && (
-          <div className="mb-3 flex flex-wrap items-center gap-2 p-2 rounded-md bg-[#111216] border border-[#24262F] text-xs">
+          <div className="mb-3 flex flex-wrap items-center gap-2 p-2.5 rounded-lg bg-[#111216] border border-[#24262F] text-xs">
             <Calendar className="w-3.5 h-3.5 text-[#6B7280]" />
             <input
               type="date"
               value={customStart}
               onChange={(e) => onCustomDateChange(e.target.value, customEnd)}
-              className="bg-[#17181D] border border-[#2B2E3A] rounded px-2 py-1 text-[11px] text-[#F3F4F6] outline-none focus:border-[#3B82F6]"
+              className="bg-[#17181D] border border-[#2B2E3A] rounded-md px-2 py-1 text-[11px] text-[#F3F4F6] outline-none focus:border-[#3B82F6]"
             />
             <span className="text-[#6B7280]">s/d</span>
             <input
               type="date"
               value={customEnd}
               onChange={(e) => onCustomDateChange(customStart, e.target.value)}
-              className="bg-[#17181D] border border-[#2B2E3A] rounded px-2 py-1 text-[11px] text-[#F3F4F6] outline-none focus:border-[#3B82F6]"
+              className="bg-[#17181D] border border-[#2B2E3A] rounded-md px-2 py-1 text-[11px] text-[#F3F4F6] outline-none focus:border-[#3B82F6]"
             />
           </div>
         )}
@@ -118,7 +121,7 @@ export function AnalyticsSection({
         <div className="flex-1 min-h-[195px] w-full">
           {trends.length === 0 ? (
             <div className="h-full flex items-center justify-center text-xs text-[#6B7280]">
-              Belum ada data percakapan pada rentang tanggal ini.
+              Belum ada data pengaduan pada rentang tanggal ini.
             </div>
           ) : (
             <ResponsiveContainer width="100%" height={205}>
@@ -167,7 +170,7 @@ export function AnalyticsSection({
                 <Area
                   type="monotone"
                   dataKey="incoming"
-                  name="Incoming"
+                  name="Aduan Masuk"
                   stroke="#3B82F6"
                   strokeWidth={1.8}
                   fill="url(#fillIncoming)"
@@ -176,7 +179,7 @@ export function AnalyticsSection({
                 <Area
                   type="monotone"
                   dataKey="outgoing"
-                  name="Outgoing"
+                  name="Direspons"
                   stroke="#F59E0B"
                   strokeWidth={1.6}
                   fill="none"
@@ -186,7 +189,7 @@ export function AnalyticsSection({
                 <Area
                   type="monotone"
                   dataKey="resolved"
-                  name="Resolved"
+                  name="Selesai"
                   stroke="#22C55E"
                   strokeWidth={1.8}
                   fill="url(#fillResolved)"
@@ -197,47 +200,46 @@ export function AnalyticsSection({
           )}
         </div>
 
-        {/* Crisp Flat Legend */}
+        {/* Legend */}
         <div className="mt-2 pt-2.5 border-t border-[#24262F] flex flex-wrap items-center gap-4 text-[11px] text-[#9CA3AF]">
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#3B82F6]" />
-            Incoming
+            Aduan Masuk
           </span>
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#F59E0B]" />
-            Outgoing
+            Direspons
           </span>
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
-            Resolved
+            Selesai
           </span>
         </div>
       </div>
 
-      {/* B. Channel Distribution (Tessera Cycle Capacity visual craft) */}
-      <div className="lg:col-span-5 bg-[#17181D] border border-[#252730] rounded-lg p-4 flex flex-col justify-between">
+      {/* B. Distribusi Sumber Aduan */}
+      <div className="lg:col-span-5 bg-[#17181D] border border-[#252730] rounded-xl p-4 flex flex-col justify-between">
         <div>
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-[13px] font-semibold text-[#F3F4F6]">Channel Distribution</h3>
+              <h3 className="text-[13px] font-semibold text-[#F3F4F6]">Distribusi Sumber Aduan</h3>
               <p className="text-[11px] text-[#6B7280] mt-0.5">
-                Omnichannel customer intake breakdown
+                Proporsi saluran masuk laporan pelanggan
               </p>
             </div>
-            <span className="text-[11px] px-2 py-0.5 rounded bg-[#1E2027] border border-[#2A2D38] text-[#9CA3AF]">
-              4 Channels
+            <span className="text-[11px] px-2 py-0.5 rounded-md bg-[#1E2027] border border-[#2A2D38] text-[#9CA3AF]">
+              {channels.channels.length} Sumber
             </span>
           </div>
 
-          {/* Large Hero Metric (echoing Tessera "240h Team capacity") */}
           <div className="mt-4 flex items-baseline gap-2">
             <span className="text-3xl font-semibold tracking-tight text-[#F3F4F6] tabular-nums">
               {channels.total.toLocaleString("id-ID")}
             </span>
-            <span className="text-xs text-[#6B7280]">total interactions</span>
+            <span className="text-xs text-[#6B7280]">total aduan</span>
           </div>
 
-          {/* Tessera Segmented Capacity Bar with Diagonal Hatch Unfilled Track */}
+          {/* Segmented Capacity Bar */}
           <div className="mt-4">
             <div className="h-3 w-full rounded-full bg-[#111216] border border-[#252730] tessera-hatch-dense overflow-hidden flex gap-0.5 p-0.5">
               {channels.channels.map((ch, idx) => {
@@ -247,7 +249,7 @@ export function AnalyticsSection({
                   <motion.div
                     key={ch.key}
                     initial={{ width: 0 }}
-                    animate={{ width: `${Math.max(3, pct)}%` }}
+                    animate={{ width: `${Math.max(4, pct)}%` }}
                     transition={{ duration: 0.55, delay: idx * 0.06 }}
                     style={{ backgroundColor: ch.color }}
                     className="h-full rounded-full"
@@ -255,15 +257,6 @@ export function AnalyticsSection({
                   />
                 );
               })}
-              {otherTotal > 0 && (
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${(otherTotal / totalChannels) * 100}%` }}
-                  transition={{ duration: 0.55, delay: 0.25 }}
-                  className="h-full rounded-full bg-[#4B5563]"
-                  title={`Call Center & Loket: ${otherTotal}`}
-                />
-              )}
             </div>
           </div>
 
@@ -278,14 +271,14 @@ export function AnalyticsSection({
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className="w-2 h-2 rounded-full shrink-0"
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: ch.color }}
                     />
                     <span className="text-[#D1D5DB] truncate">{ch.label}</span>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 tabular-nums">
                     <span className="text-[#6B7280] text-[11px]">{pct}%</span>
-                    <span className="font-medium text-[#F3F4F6] w-9 text-right">
+                    <span className="font-semibold text-[#F3F4F6] w-9 text-right">
                       {ch.count}
                     </span>
                   </div>
@@ -295,11 +288,11 @@ export function AnalyticsSection({
           </div>
         </div>
 
-        {/* Subtle Footer for Call Center / Walk-in */}
+        {/* Footer Summary */}
         <div className="mt-3 pt-2.5 border-t border-[#24262F] flex items-center justify-between text-[11px] text-[#6B7280]">
-          <span>Call Center &amp; Walk-in</span>
+          <span>Rasio Kanal</span>
           <span className="text-[#9CA3AF] font-medium tabular-nums">
-            {otherTotal} ({Math.round((otherTotal / totalChannels) * 100)}%) • Digital {trackedSum}
+            Digital {digitalCount} ({Math.round((digitalCount / totalChannels) * 100)}%) • Langsung {langsungCount}
           </span>
         </div>
       </div>

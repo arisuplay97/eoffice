@@ -67,7 +67,7 @@ export function KpiGrid({ kpis, loading }: KpiGridProps) {
         {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
-            className="h-[104px] rounded-lg border border-[#24262F] skeleton-dark"
+            className="h-[108px] rounded-xl border border-[#24262F] skeleton-dark"
           />
         ))}
       </div>
@@ -80,105 +80,110 @@ export function KpiGrid({ kpis, loading }: KpiGridProps) {
     transition: { duration: 0.24, delay: idx * 0.04, ease: [0.16, 1, 0.3, 1] as const },
   });
 
-  // 5-segment CSAT quality bars
   const filledBars = Math.max(1, Math.min(5, Math.round(kpis.customerSatisfaction.percent / 20)));
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-      {/* Card 1: Total Conversations (with mini sparkline) */}
+      {/* Card 1: Total Aduan */}
       <motion.div
         {...cardMotion(0)}
-        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-lg p-3.5 transition-colors flex flex-col justify-between min-h-[104px]"
+        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-xl p-4 transition-colors flex flex-col justify-between min-h-[108px]"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#9CA3AF]">Total Conversations</span>
-          <span className="w-6 h-6 rounded-md bg-blue-500/10 text-blue-400 flex items-center justify-center">
-            <MessageSquare className="w-3.5 h-3.5" />
+          <span className="text-xs font-medium text-[#9CA3AF]">Total Aduan</span>
+          <span className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center">
+            <MessageSquare className="w-4 h-4" />
           </span>
         </div>
-        <div className="mt-2 flex items-end justify-between gap-2">
+        <div className="mt-2.5 flex items-end justify-between gap-2">
           <div>
             <div className="text-2xl font-semibold tracking-tight text-[#F3F4F6] tabular-nums leading-none">
               {kpis.totalConversations.value.toLocaleString("id-ID")}
             </div>
             <div className="mt-1.5 flex items-center gap-1.5">
               <DeltaPill value={kpis.totalConversations.delta} />
-              <span className="text-[11px] text-[#6B7280]">vs previous period</span>
+              <span className="text-[11px] text-[#6B7280]">vs periode lalu</span>
             </div>
           </div>
           <MiniSparkline data={kpis.totalConversations.sparkline} color="#3B82F6" />
         </div>
       </motion.div>
 
-      {/* Card 2: Open Conversations (active indicator + delta) */}
+      {/* Card 2: Aduan Aktif */}
       <motion.div
         {...cardMotion(1)}
-        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-lg p-3.5 transition-colors flex flex-col justify-between min-h-[104px]"
+        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-xl p-4 transition-colors flex flex-col justify-between min-h-[108px]"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#9CA3AF]">Open Conversations</span>
-          <span className="w-6 h-6 rounded-md bg-amber-500/10 text-amber-400 flex items-center justify-center">
-            <MessageSquareDot className="w-3.5 h-3.5" />
+          <span className="text-xs font-medium text-[#9CA3AF]">Aduan Aktif</span>
+          <span className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center">
+            <MessageSquareDot className="w-4 h-4" />
           </span>
         </div>
-        <div className="mt-2 flex items-end justify-between gap-2">
+        <div className="mt-2.5 flex items-end justify-between gap-2">
           <div>
             <div className="text-2xl font-semibold tracking-tight text-[#F3F4F6] tabular-nums leading-none">
               {kpis.openConversations.value.toLocaleString("id-ID")}
             </div>
             <div className="mt-1.5 flex items-center gap-1.5">
               <DeltaPill value={kpis.openConversations.delta} invertGood />
-              <span className="text-[11px] text-[#6B7280]">active threads</span>
+              <span className="text-[11px] text-[#6B7280]">sedang ditangani</span>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#1E2027] border border-[#2A2D38] text-[10px] font-medium text-[#D1D5DB]">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#1E2027] border border-[#2A2D38] text-[11px] font-medium text-[#D1D5DB]">
             <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-            Active
+            Aktif
           </span>
         </div>
       </motion.div>
 
-      {/* Card 3: Waiting for Response (urgency breakdown pills) */}
+      {/* Card 3: Menunggu Respons */}
       <motion.div
         {...cardMotion(2)}
-        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-lg p-3.5 transition-colors flex flex-col justify-between min-h-[104px]"
+        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-xl p-4 transition-colors flex flex-col justify-between min-h-[108px]"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#9CA3AF]">Waiting for Response</span>
-          <span className="w-6 h-6 rounded-md bg-red-500/10 text-red-400 flex items-center justify-center">
-            <Hourglass className="w-3.5 h-3.5" />
+          <span className="text-xs font-medium text-[#9CA3AF]">Menunggu Respons</span>
+          <span className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center">
+            <Hourglass className="w-4 h-4" />
           </span>
         </div>
-        <div className="mt-2 flex items-end justify-between gap-2">
+        <div className="mt-2.5 flex items-end justify-between gap-2">
           <div>
             <div className="text-2xl font-semibold tracking-tight text-[#F3F4F6] tabular-nums leading-none">
               {kpis.waitingForResponse.value.toLocaleString("id-ID")}
             </div>
             <div className="mt-1.5 flex items-center gap-2 text-[11px]">
-              <span className={kpis.waitingForResponse.overdueCount > 0 ? "text-red-400 font-medium" : "text-[#6B7280]"}>
-                {kpis.waitingForResponse.overdueCount} overdue SLA
+              <span
+                className={
+                  kpis.waitingForResponse.overdueCount > 0
+                    ? "text-red-400 font-medium"
+                    : "text-[#6B7280]"
+                }
+              >
+                {kpis.waitingForResponse.overdueCount} lewat SLA
               </span>
               <span className="text-[#343746]">•</span>
               <span className="text-amber-400">
-                {kpis.waitingForResponse.nearSlaCount} at risk
+                {kpis.waitingForResponse.nearSlaCount} mendekati SLA
               </span>
             </div>
           </div>
         </div>
       </motion.div>
 
-      {/* Card 4: Resolved Conversations (with resolution progress bar) */}
+      {/* Card 4: Aduan Selesai */}
       <motion.div
         {...cardMotion(3)}
-        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-lg p-3.5 transition-colors flex flex-col justify-between min-h-[104px]"
+        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-xl p-4 transition-colors flex flex-col justify-between min-h-[108px]"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#9CA3AF]">Resolved Conversations</span>
-          <span className="w-6 h-6 rounded-md bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
-            <CheckCircle2 className="w-3.5 h-3.5" />
+          <span className="text-xs font-medium text-[#9CA3AF]">Aduan Selesai</span>
+          <span className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
+            <CheckCircle2 className="w-4 h-4" />
           </span>
         </div>
-        <div className="mt-2">
+        <div className="mt-2.5">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-2xl font-semibold tracking-tight text-[#F3F4F6] tabular-nums leading-none">
               {kpis.resolvedConversations.value.toLocaleString("id-ID")}
@@ -201,52 +206,52 @@ export function KpiGrid({ kpis, loading }: KpiGridProps) {
         </div>
       </motion.div>
 
-      {/* Card 5: Average Response Time (with SLA target benchmark) */}
+      {/* Card 5: Rata-rata Waktu Respons */}
       <motion.div
         {...cardMotion(4)}
-        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-lg p-3.5 transition-colors flex flex-col justify-between min-h-[104px]"
+        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-xl p-4 transition-colors flex flex-col justify-between min-h-[108px]"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#9CA3AF]">Average Response Time</span>
-          <span className="w-6 h-6 rounded-md bg-indigo-500/10 text-indigo-400 flex items-center justify-center">
-            <Clock className="w-3.5 h-3.5" />
+          <span className="text-xs font-medium text-[#9CA3AF]">Rata-rata Waktu Respons</span>
+          <span className="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center">
+            <Clock className="w-4 h-4" />
           </span>
         </div>
-        <div className="mt-2 flex items-end justify-between gap-2">
+        <div className="mt-2.5 flex items-end justify-between gap-2">
           <div className="min-w-0">
             <div className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F3F4F6] tabular-nums leading-none truncate">
               {kpis.avgResponseTime.label}
             </div>
             <div className="mt-1.5 text-[11px] text-[#6B7280] flex items-center gap-1.5">
               <span className="text-emerald-400 font-medium tabular-nums">
-                {kpis.avgResponseTime.onTimePercent}% within SLA
+                {kpis.avgResponseTime.onTimePercent}% tepat SLA
               </span>
-              <span>({kpis.avgResponseTime.targetHours}h target)</span>
+              <span>(target {kpis.avgResponseTime.targetHours} jam)</span>
             </div>
           </div>
         </div>
       </motion.div>
 
-      {/* Card 6: Customer Satisfaction (segmented 5-step quality bar) */}
+      {/* Card 6: Kepuasan Pelanggan */}
       <motion.div
         {...cardMotion(5)}
-        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-lg p-3.5 transition-colors flex flex-col justify-between min-h-[104px]"
+        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-xl p-4 transition-colors flex flex-col justify-between min-h-[108px]"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#9CA3AF]">Customer Satisfaction</span>
-          <span className="w-6 h-6 rounded-md bg-violet-500/10 text-violet-400 flex items-center justify-center">
-            <Sparkles className="w-3.5 h-3.5" />
+          <span className="text-xs font-medium text-[#9CA3AF]">Kepuasan Pelanggan</span>
+          <span className="w-7 h-7 rounded-lg bg-violet-500/10 text-violet-400 flex items-center justify-center">
+            <Sparkles className="w-4 h-4" />
           </span>
         </div>
-        <div className="mt-2 flex items-end justify-between gap-3">
+        <div className="mt-2.5 flex items-end justify-between gap-3">
           <div>
             <div className="text-2xl font-semibold tracking-tight text-[#F3F4F6] tabular-nums leading-none">
               {kpis.customerSatisfaction.percent}%
             </div>
             <div className="mt-1.5 text-[11px] text-[#6B7280]">
               {kpis.customerSatisfaction.ratedCount > 0
-                ? `${kpis.customerSatisfaction.ratedCount} customer ratings`
-                : "SLA compliance score"}
+                ? `${kpis.customerSatisfaction.ratedCount} ulasan pelanggan`
+                : "Skor kepatuhan SLA"}
             </div>
           </div>
           <div className="flex items-end gap-1 pb-0.5">

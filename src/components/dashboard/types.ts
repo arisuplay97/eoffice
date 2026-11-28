@@ -6,6 +6,7 @@ export interface DashboardUser {
   cabangId: string | null;
   cabangNama: string | null;
   canSeeAll: boolean;
+  isAdmin: boolean;
 }
 
 export interface DashboardTicketRow {
@@ -23,6 +24,8 @@ export interface DashboardTicketRow {
   status: string;
   statusLabel: string;
   sumberAduan: string;
+  sumberLabel: string;
+  sumberCategory: "LANGSUNG" | "WHATSAPP" | "APLIKASI";
   unit: string;
   keterangan: string | null;
   catatan: string | null;
@@ -46,6 +49,47 @@ export interface DashboardTicketRow {
     selisihText: string;
     lamaPengerjaanText: string;
   };
+}
+
+export interface BranchSessionItem {
+  id: string;
+  name: string;
+  username: string;
+  role: string;
+  cabangId: string | null;
+  cabang: string;
+  isBranchAccount: boolean;
+  online: boolean;
+  isSelf: boolean;
+  lastSeenAt: string | null;
+  lastLoginAt: string | null;
+  activeTickets: number;
+}
+
+export interface BranchRankingItem {
+  rank: number;
+  id: string;
+  kode: string;
+  nama: string;
+  fullNama: string;
+  wilayah: string;
+  total: number;
+  aktif: number;
+  baru: number;
+  selesai: number;
+  lewatSla: number;
+  darurat: number;
+  onTimePercent: number;
+  resolutionRate: number;
+  avgResponseHours: number;
+  avgResponseText: string;
+  avgResolutionHours: number;
+  avgResolutionText: string;
+  avgRating: number | null;
+  performanceScore: number;
+  topDisturbance: string;
+  isOnline: boolean;
+  lastLoginAt: string | null;
 }
 
 export interface DashboardPayload {
@@ -92,6 +136,8 @@ export interface DashboardPayload {
     avgResponseHours: number;
     avgResponseText: string;
     resolutionRate: number;
+    onTimePercent?: number;
+    performanceScore?: number;
   }>;
   recentActivity: Array<{
     id: string;
@@ -105,27 +151,9 @@ export interface DashboardPayload {
     aduanId?: string;
   }>;
   rightPanel: {
-    systemStatus: Array<{
-      key: string;
-      label: string;
-      status: "online" | "standby" | "offline";
-      detail: string;
-    }>;
-    agentsOnline: Array<{
-      id: string;
-      name: string;
-      role: string;
-      cabang: string;
-      online: boolean;
-      activeChats: number;
-    }>;
-    upcomingTasks: Array<{
-      id: string;
-      title: string;
-      subtitle: string;
-      type: "sla_late" | "sla_near" | "high_priority" | "unanswered_chat";
-      aduanId?: string;
-    }>;
+    branchSessions: BranchSessionItem[];
+    onlineBranchCount: number;
+    onlineTotalCount: number;
     quickInsights: {
       totalCustomersServed: number;
       aduanToday: number;
@@ -143,20 +171,7 @@ export interface DashboardPayload {
   };
   statusCounts: Record<string, number>;
   dominantDisturbances: Array<{ jenis: string; label: string; count: number }>;
-  cabangRanking: Array<{
-    id: string;
-    kode: string;
-    nama: string;
-    fullNama: string;
-    total: number;
-    aktif: number;
-    selesai: number;
-    lewatSla: number;
-    onTimePercent: number;
-    resolutionRate: number;
-    avgResponseHours: number;
-    avgResponseText: string;
-  }>;
+  cabangRanking: BranchRankingItem[];
   branches: Array<{ id: string; kode: string; nama: string; wilayah: string }>;
   tables: {
     fokus: DashboardTicketRow[];
@@ -173,10 +188,7 @@ export interface DashboardPayload {
 
 export type DashboardSectionKey =
   | "dashboard"
-  | "conversations"
-  | "customers"
   | "ticketing"
-  | "agents"
-  | "reports"
+  | "ranking"
   | "integrations"
   | "automation";

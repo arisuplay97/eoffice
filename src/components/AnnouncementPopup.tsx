@@ -224,37 +224,34 @@ export default function AnnouncementPopup({
             {/* Top Header */}
             <div className="px-4 py-3 border-b border-[#24262F] flex items-center justify-between gap-2 bg-[#121317]">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="relative flex h-2 w-2 shrink-0">
-                  <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-60 ${prio.dot}`} />
-                  <span className={`relative inline-flex rounded-full h-2 w-2 ${prio.dot}`} />
-                </span>
+                <span className={`inline-flex rounded-full h-2.5 w-2.5 shrink-0 ${prio.dot}`} />
                 <h3
                   id="incoming-ticket-title"
                   className="text-xs font-semibold text-[#F3F4F6] truncate"
                 >
-                  Incoming Ticket Alert
+                  Notifikasi Aduan Masuk
                 </h3>
                 <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#23252E] text-[#9CA3AF] tabular-nums">
                   {currentIndex + 1} / {items.length}
                 </span>
               </div>
 
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={toggleMute}
-                  title={isMuted ? "Unmute chime" : "Mute chime"}
-                  className="h-7 w-7 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
+                  title={isMuted ? "Aktifkan suara notifikasi" : "Bisukan suara notifikasi"}
+                  className="h-8 w-8 rounded-lg bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
                 >
-                  {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                  {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                 </button>
                 <button
                   type="button"
                   onClick={handleCloseAll}
-                  title="Dismiss all"
-                  className="h-7 w-7 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
+                  title="Tutup semua"
+                  className="h-8 w-8 rounded-lg bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -292,7 +289,7 @@ export default function AnnouncementPopup({
                 <div className="p-2.5 rounded-md bg-[#121317] border border-[#24262F] flex items-center gap-2.5">
                   <User className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
                   <div className="min-w-0">
-                    <div className="text-[10px] text-[#6B7280]">Customer</div>
+                    <div className="text-[10px] text-[#6B7280]">Pelanggan</div>
                     <div className="font-medium text-[#F3F4F6] truncate">
                       {aduan.namaPelanggan}
                     </div>
@@ -302,7 +299,7 @@ export default function AnnouncementPopup({
                 <div className="p-2.5 rounded-md bg-[#121317] border border-[#24262F] flex items-center gap-2.5">
                   <Building2 className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
                   <div className="min-w-0">
-                    <div className="text-[10px] text-[#6B7280]">Branch / Area</div>
+                    <div className="text-[10px] text-[#6B7280]">Cabang / Wilayah</div>
                     <div className="font-medium text-[#F3F4F6] truncate">
                       {aduan.cabangNama}
                     </div>
@@ -312,7 +309,7 @@ export default function AnnouncementPopup({
                 <div className="p-2.5 rounded-md bg-[#121317] border border-[#24262F] flex items-center gap-2.5">
                   <Phone className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
                   <div className="min-w-0">
-                    <div className="text-[10px] text-[#6B7280]">Phone / Account</div>
+                    <div className="text-[10px] text-[#6B7280]">No. HP / Pelanggan</div>
                     <div className="font-mono text-[#E5E7EB] truncate">
                       {aduan.noHp || "-"}
                     </div>
@@ -322,7 +319,7 @@ export default function AnnouncementPopup({
                 <div className="p-2.5 rounded-md bg-[#121317] border border-[#24262F] flex items-center gap-2.5">
                   <Radio className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
                   <div className="min-w-0">
-                    <div className="text-[10px] text-[#6B7280]">Channel</div>
+                    <div className="text-[10px] text-[#6B7280]">Sumber Aduan</div>
                     <div className="font-medium text-[#E5E7EB] truncate">
                       {SUMBER_ADUAN_LABELS[aduan.sumberAduan] || aduan.sumberAduan}
                     </div>
@@ -333,10 +330,10 @@ export default function AnnouncementPopup({
               {/* Complaint Description */}
               <div className="p-3 rounded-md bg-[#121317] border border-[#24262F]">
                 <div className="text-[10px] font-medium uppercase tracking-wider text-[#6B7280] mb-1">
-                  Report Summary
+                  Ringkasan Keluhan
                 </div>
                 <p className="text-xs text-[#D1D5DB] leading-relaxed line-clamp-3">
-                  {aduan.keterangan || "No additional description provided."}
+                  {aduan.keterangan || "Tidak ada keterangan tambahan."}
                 </p>
               </div>
             </div>
@@ -352,7 +349,7 @@ export default function AnnouncementPopup({
                         setCurrentIndex((i) => (i - 1 + items.length) % items.length)
                       }
                       className="h-8 w-8 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center"
-                      title="Previous ticket"
+                      title="Tiket sebelumnya"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
@@ -360,7 +357,7 @@ export default function AnnouncementPopup({
                       type="button"
                       onClick={() => setCurrentIndex((i) => (i + 1) % items.length)}
                       className="h-8 w-8 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center"
-                      title="Next ticket"
+                      title="Tiket berikutnya"
                     >
                       <ChevronRight className="w-4 h-4" />
                     </button>
@@ -380,14 +377,14 @@ export default function AnnouncementPopup({
                   }}
                   className="h-8 px-3 rounded-md bg-[#1E2027] hover:bg-[#262933] border border-[#2B2E3A] text-xs font-medium text-[#D1D5DB] transition-colors"
                 >
-                  Dismiss
+                  Tutup
                 </button>
                 <button
                   type="button"
                   onClick={handleInspect}
                   className="h-8 px-3.5 rounded-md bg-[#F3F4F6] hover:bg-white text-[#0D0E11] text-xs font-semibold flex items-center gap-1.5 transition-colors"
                 >
-                  <span>Inspect Ticket</span>
+                  <span>Lihat Detail</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>

@@ -104,6 +104,7 @@ model User {
   aktif       Boolean   @default(true)
   pin         String?
   lastLoginAt DateTime?
+  lastSeenAt  DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
@@ -111,6 +112,7 @@ model User {
 
   @@index([cabangId])
   @@index([role])
+  @@index([lastSeenAt])
 }
 
 model Petugas {

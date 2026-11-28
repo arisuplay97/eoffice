@@ -286,13 +286,15 @@ export function normalizeStatusInput(input?: string | null): StatusAduan | null 
 export function normalizeSumberAduan(input?: string | null, fallback: SumberAduan = SumberAduan.WHATSAPP): SumberAduan {
   if (!input) return fallback;
   const s = String(input).toUpperCase().trim();
-  if (s.includes("APLIKASI") || s.includes("MOBILE") || s === "APP") return SumberAduan.APLIKASI;
+  if (s.includes("APLIKASI") || s.includes("MOBILE") || s.includes("TIARA") || s === "APP") return SumberAduan.APLIKASI;
+  if (s.includes("WHATSAPP") || s === "WA" || s.includes("TELEPON") || s.includes("CALL") || s.includes("PHONE")) {
+    return SumberAduan.WHATSAPP;
+  }
+  if (s.includes("LANGSUNG") || s.includes("LOKET") || s.includes("WALK") || s.includes("DASHBOARD") || s.includes("MANUAL") || s.includes("WEB")) {
+    return SumberAduan.LANGSUNG;
+  }
   if (s.includes("FACEBOOK") || s === "FB" || s.includes("MESSENGER")) return SumberAduan.FACEBOOK;
   if (s.includes("INSTAGRAM") || s === "IG") return SumberAduan.INSTAGRAM;
-  if (s.includes("WHATSAPP") || s === "WA") return SumberAduan.WHATSAPP;
-  if (s.includes("TELEPON") || s.includes("CALL") || s.includes("PHONE")) return SumberAduan.TELEPON;
-  if (s.includes("LANGSUNG") || s.includes("LOKET") || s.includes("WALK")) return SumberAduan.LANGSUNG;
-  if (s.includes("DASHBOARD") || s.includes("MANUAL") || s.includes("WEB")) return SumberAduan.DASHBOARD;
   return fallback;
 }
 

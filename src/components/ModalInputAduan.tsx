@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Check, CheckCircle2, Copy, Loader2, X } from "lucide-react";
-import { CABANG_LIST, JENIS_GANGGUAN_LABELS } from "@/lib/constants";
+import { CABANG_LIST, JENIS_GANGGUAN_LABELS, SUMBER_ADUAN_OPTIONS } from "@/lib/constants";
 import { broadcastAduanBaru } from "@/hooks/useAduanBaru";
 
 interface ModalInputAduanProps {
@@ -227,10 +227,11 @@ export default function ModalInputAduan({
                   onChange={(e) => setForm({ ...form, sumberAduan: e.target.value })}
                   className="enterprise-input"
                 >
-                  <option value="LANGSUNG" className="bg-[#17181D]">Datang Langsung / Loket</option>
-                  <option value="TELEPON" className="bg-[#17181D]">Call Center / Telepon</option>
-                  <option value="WHATSAPP" className="bg-[#17181D]">WhatsApp</option>
-                  <option value="DASHBOARD" className="bg-[#17181D]">Input Manual Dashboard</option>
+                  {SUMBER_ADUAN_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value} className="bg-[#17181D]">
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>

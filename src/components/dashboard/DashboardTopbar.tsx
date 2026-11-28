@@ -7,7 +7,8 @@ import {
   Download,
   Menu,
   Moon,
-  PanelRight,
+  PanelRightClose,
+  PanelRightOpen,
   Plus,
   RefreshCw,
   Search,
@@ -24,7 +25,9 @@ interface DashboardTopbarProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onOpenMobileMenu: () => void;
-  onToggleRightPanel: () => void;
+  rightPanelMinimized: boolean;
+  onToggleRightPanelDesktop: () => void;
+  onOpenRightPanelMobile: () => void;
   onOpenExport: () => void;
   onOpenInputAduan: () => void;
   onRefresh: () => void;
@@ -35,13 +38,10 @@ interface DashboardTopbarProps {
 
 const SECTION_LABELS: Record<DashboardSectionKey, string> = {
   dashboard: "Dashboard",
-  conversations: "Conversations",
-  customers: "Customers",
-  ticketing: "Ticketing / Aduan",
-  agents: "Agents",
-  reports: "Reports & Analytics",
-  integrations: "Integrations",
-  automation: "Automation",
+  ticketing: "Daftar Aduan",
+  ranking: "Ranking Cabang",
+  integrations: "Integrasi API",
+  automation: "Otomatisasi",
 };
 
 export function DashboardTopbar({
@@ -50,7 +50,9 @@ export function DashboardTopbar({
   searchQuery,
   onSearchChange,
   onOpenMobileMenu,
-  onToggleRightPanel,
+  rightPanelMinimized,
+  onToggleRightPanelDesktop,
+  onOpenRightPanelMobile,
   onOpenExport,
   onOpenInputAduan,
   onRefresh,
@@ -96,80 +98,76 @@ export function DashboardTopbar({
     .join("");
 
   return (
-    <header className="sticky top-0 z-30 h-[52px] bg-[#121317]/95 backdrop-blur-sm border-b border-[#24262F] px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
+    <header className="sticky top-0 z-30 h-16 bg-[#121317]/95 backdrop-blur-md border-b border-[#24262F] px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-5 shrink-0">
       {/* Left: Mobile drawer + Breadcrumb */}
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-2.5 min-w-0">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Buka menu navigasi"
-          className="lg:hidden p-1.5 rounded-md text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#1E2027] transition-colors"
+          className="lg:hidden h-9 w-9 rounded-lg text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#1E2027] flex items-center justify-center transition-colors"
         >
-          <Menu className="w-4 h-4" />
+          <Menu className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-1.5 text-[13px] min-w-0">
-          <span className="text-[#6B7280] hidden sm:inline truncate">SIAGA TIARA</span>
+        <div className="flex items-center gap-2 text-sm min-w-0">
+          <span className="text-[#6B7280] hidden sm:inline font-medium truncate">SIAGA TIARA</span>
           <span className="text-[#4B5563] hidden sm:inline">/</span>
-          <span className="font-medium text-[#F3F4F6] truncate">
+          <span className="font-semibold text-[#F3F4F6] truncate">
             {SECTION_LABELS[activeSection] || "Dashboard"}
           </span>
         </div>
       </div>
 
-      {/* Center: Global Search (Tessera-style crisp centered input) */}
-      <div className="flex-1 max-w-md hidden md:block">
+      {/* Center: Spacious Modern Global Search */}
+      <div className="flex-1 max-w-lg hidden md:block">
         <div className="relative flex items-center">
-          <Search className="w-3.5 h-3.5 text-[#6B7280] absolute left-3 pointer-events-none" />
+          <Search className="w-4 h-4 text-[#6B7280] absolute left-3.5 pointer-events-none" />
           <input
             ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search tickets, customers, phone, or branch..."
-            className="w-full h-8 pl-8 pr-14 rounded-md bg-[#0D0E11] border border-[#24262F] hover:border-[#323542] focus:border-[#3B82F6] text-xs text-[#F3F4F6] placeholder:text-[#6B7280] outline-none transition-colors"
+            placeholder="Cari tiket, nama pelanggan, no HP, atau cabang..."
+            className="w-full h-10 pl-10 pr-16 rounded-xl bg-[#0D0E11] border border-[#24262F] hover:border-[#323542] focus:border-[#3B82F6] text-[13px] text-[#F3F4F6] placeholder:text-[#6B7280] outline-none transition-colors"
           />
           {searchQuery ? (
             <button
               type="button"
               onClick={() => onSearchChange("")}
-              className="absolute right-2 p-0.5 text-[#6B7280] hover:text-[#F3F4F6]"
+              aria-label="Hapus pencarian"
+              className="absolute right-2.5 p-1 rounded-md text-[#6B7280] hover:text-[#F3F4F6] hover:bg-[#1E2027]"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           ) : (
-            <kbd className="absolute right-2 px-1.5 py-0.5 rounded bg-[#1B1D24] border border-[#2A2D38] text-[10px] font-mono text-[#6B7280] pointer-events-none">
+            <kbd className="absolute right-2.5 px-2 py-0.5 rounded-md bg-[#1B1D24] border border-[#2A2D38] text-[11px] font-mono text-[#6B7280] pointer-events-none">
               ⌘K
             </kbd>
           )}
         </div>
       </div>
 
-      {/* Right: Status, Refresh, Notifications, Export, Primary CTA, Right Panel toggle */}
-      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        {/* Live System Status Pill */}
-        <div className="hidden sm:flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[#17181D] border border-[#24262F] text-[11px] font-medium text-[#D1D5DB]">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-live-dot" />
-          <span>Online</span>
-        </div>
-
-        {/* Theme Switcher (Dark Graphite <-> Light SaaS) */}
+      {/* Right: Comfortable Proportional Controls (36px buttons, 18px icons) */}
+      <div className="flex items-center gap-2 shrink-0">
+        {/* Theme Switcher */}
         <button
           type="button"
           onClick={toggleTheme}
-          title={theme === "dark" ? "Beralih ke Light Mode" : "Beralih ke Dark Mode"}
-          className="h-7 w-7 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#24262F] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
+          title={theme === "dark" ? "Beralih ke Mode Terang" : "Beralih ke Mode Gelap"}
+          className="h-9 w-9 rounded-lg bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
         >
-          {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          {theme === "dark" ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
         </button>
 
+        {/* Manual Sync / Refresh */}
         <button
           type="button"
           onClick={onRefresh}
           title="Muat ulang data"
-          className="h-7 w-7 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#24262F] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
+          className="h-9 w-9 rounded-lg bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-[#3B82F6]" : ""}`} />
+          <RefreshCw className={`w-[18px] h-[18px] ${refreshing ? "animate-spin text-[#3B82F6]" : ""}`} />
         </button>
 
         {/* Notification Center */}
@@ -177,12 +175,12 @@ export function DashboardTopbar({
           <button
             type="button"
             onClick={() => setNotifOpen((v) => !v)}
-            title="Pusat Notifikasi Aduan Baru"
-            className="relative h-7 w-7 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#24262F] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
+            title="Notifikasi Aduan Masuk"
+            className="relative h-9 w-9 rounded-lg bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
           >
-            <Bell className="w-3.5 h-3.5" />
+            <Bell className="w-[18px] h-[18px]" />
             {notifications.length > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-red-500 text-[9px] font-semibold text-white flex items-center justify-center tabular-nums">
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-[10px] font-bold text-white flex items-center justify-center tabular-nums">
                 {notifications.length > 9 ? "9+" : notifications.length}
               </span>
             )}
@@ -195,20 +193,20 @@ export function DashboardTopbar({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 4, scale: 0.98 }}
                 transition={{ duration: 0.14 }}
-                className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-lg bg-[#17181D] border border-[#2B2E3A] shadow-float overflow-hidden z-50"
+                className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-xl bg-[#17181D] border border-[#2B2E3A] shadow-float overflow-hidden z-50"
               >
-                <div className="px-3.5 py-2.5 border-b border-[#24262F] flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[#F3F4F6]">
-                    Pending Notifications
+                <div className="px-4 py-3 border-b border-[#24262F] flex items-center justify-between">
+                  <span className="text-[13px] font-semibold text-[#F3F4F6]">
+                    Notifikasi Aduan Masuk
                   </span>
-                  <span className="text-[11px] px-1.5 py-0.5 rounded bg-[#23252E] text-[#9CA3AF] tabular-nums">
-                    {notifications.length} open
+                  <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[#23252E] text-[#9CA3AF] tabular-nums">
+                    {notifications.length} baru
                   </span>
                 </div>
                 <div className="max-h-72 overflow-y-auto divide-y divide-[#24262F]">
                   {notifications.length === 0 ? (
                     <div className="py-8 px-4 text-center text-xs text-[#6B7280]">
-                      All incoming tickets have been handled.
+                      Semua aduan masuk telah ditangani.
                     </div>
                   ) : (
                     notifications.slice(0, 8).map((n) => (
@@ -219,7 +217,7 @@ export function DashboardTopbar({
                           setNotifOpen(false);
                           onSelectNotification(n.id);
                         }}
-                        className="w-full text-left px-3.5 py-2.5 hover:bg-[#1E2027] transition-colors flex items-start gap-2.5"
+                        className="w-full text-left px-4 py-3 hover:bg-[#1E2027] transition-colors flex items-start gap-2.5"
                       >
                         <span
                           className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
@@ -232,7 +230,7 @@ export function DashboardTopbar({
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-medium text-[#F3F4F6] truncate">
+                            <span className="text-xs font-semibold text-[#F3F4F6] truncate">
                               {n.id} • {n.namaPelanggan}
                             </span>
                           </div>
@@ -249,40 +247,54 @@ export function DashboardTopbar({
           </AnimatePresence>
         </div>
 
-        {/* Export Button (Tessera top-right flat outlined button) */}
+        {/* Export Button */}
         <button
           type="button"
           onClick={onOpenExport}
-          className="h-7 px-2.5 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#24262F] text-xs font-medium text-[#D1D5DB] hover:text-[#F3F4F6] flex items-center gap-1.5 transition-colors"
+          className="h-9 px-3.5 rounded-lg bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[13px] font-medium text-[#D1D5DB] hover:text-[#F3F4F6] flex items-center gap-2 transition-colors"
         >
-          <Download className="w-3.5 h-3.5 text-[#9CA3AF]" />
-          <span className="hidden sm:inline">Export</span>
+          <Download className="w-4 h-4 text-[#9CA3AF]" />
+          <span className="hidden sm:inline">Ekspor</span>
         </button>
 
-        {/* Primary High-Contrast CTA (Tessera white top-right button) */}
+        {/* Primary High-Contrast CTA */}
         <button
           type="button"
           onClick={onOpenInputAduan}
-          className="h-7 px-2.5 sm:px-3 rounded-md bg-[#F3F4F6] hover:bg-white text-[#0D0E11] text-xs font-semibold flex items-center gap-1 transition-colors"
+          className="h-9 px-3.5 sm:px-4 rounded-lg bg-[#F3F4F6] hover:bg-white text-[#0D0E11] text-[13px] font-semibold flex items-center gap-1.5 transition-colors"
         >
-          <Plus className="w-3.5 h-3.5" />
-          <span className="hidden xs:inline sm:inline">New Ticket</span>
+          <Plus className="w-4 h-4" />
+          <span className="hidden sm:inline">Aduan Baru</span>
         </button>
 
-        {/* Toggle Right Panel on < xl screens */}
+        {/* Desktop Right Panel Minimize / Expand Toggle */}
         <button
           type="button"
-          onClick={onToggleRightPanel}
-          title="Panel Informasi"
-          className="xl:hidden h-7 w-7 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#24262F] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
+          onClick={onToggleRightPanelDesktop}
+          title={rightPanelMinimized ? "Tampilkan Panel Kanan" : "Sembunyikan Panel Kanan"}
+          className="hidden xl:flex h-9 w-9 rounded-lg bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] items-center justify-center transition-colors"
         >
-          <PanelRight className="w-3.5 h-3.5" />
+          {rightPanelMinimized ? (
+            <PanelRightOpen className="w-[18px] h-[18px]" />
+          ) : (
+            <PanelRightClose className="w-[18px] h-[18px]" />
+          )}
         </button>
 
-        {/* Compact User Avatar */}
+        {/* Mobile/Tablet Right Panel Drawer Toggle */}
+        <button
+          type="button"
+          onClick={onOpenRightPanelMobile}
+          title="Buka Panel Informasi"
+          className="xl:hidden h-9 w-9 rounded-lg bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
+        >
+          <PanelRightOpen className="w-[18px] h-[18px]" />
+        </button>
+
+        {/* User Avatar */}
         <div
           title={user?.nama || "Operator"}
-          className="hidden sm:flex w-7 h-7 rounded-full bg-[#24262F] border border-[#323542] text-[10px] font-semibold text-[#F3F4F6] items-center justify-center shrink-0"
+          className="hidden sm:flex h-9 w-9 rounded-full bg-[#24262F] border border-[#323542] text-xs font-semibold text-[#F3F4F6] items-center justify-center shrink-0"
         >
           {initials}
         </div>
