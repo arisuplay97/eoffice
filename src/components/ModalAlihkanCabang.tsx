@@ -1,140 +1,145 @@
 "use client";
 
-import React, { useState } from "react";
-import { X, ArrowRightLeft } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { ArrowRightLeft, Loader2, X } from "lucide-react";
 import { CABANG_LIST } from "@/lib/constants";
 
 interface ModalAlihkanCabangProps {
-  aduan: any | null;
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  aduan: {
+    id: string;
+    cabangKode?: string;
+    cabangNama?: string;
+    namaPelanggan?: string;
+  } | null;
 }
 
 export default function ModalAlihkanCabang({
-  aduan,
   isOpen,
   onClose,
   onSuccess,
+  aduan,
 }: ModalAlihkanCabangProps) {
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [targetCabangId, setTargetCabangId] = useState(
-    CABANG_LIST.find((c) => c.nama !== aduan?.cabangNama)?.kode || CABANG_LIST[0].kode
-  );
+  const [error, setError] = useState("");
+  const [targetCabangId, setTargetCabangId] = useState("PRY");
   const [alasan, setAlasan] = useState("");
+
+  useEffect(() => {
+    if (isOpen && aduan) {
+      setError("");
+      setAlasan("");
+      const firstOther = CABANG_LIST.find((c) => c.kode !== aduan.cabangKode);
+      setTargetCabangId(firstOther?.kode || "PRY");
+    }
+  }, [isOpen, aduan]);
 
   if (!isOpen || !aduan) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
     setLoading(true);
+    setError("");
 
     try {
       const res = await fetch(`/api/aduan/${aduan.id}/alihkan`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          targetCabangId,
-          alasan,
-        }),
+        body: JSON.stringify({ targetCabangId, alasan }),
       });
-
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Gagal mengalihkan cabang.");
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || "Gagal mengalihkan cabang.");
       }
-
       onSuccess();
       onClose();
-    } catch (err: any) {
-      setError(err.message || "Terjadi kesalahan.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Gagal mengalihkan cabang.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="relative w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl my-8">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-slate-900">Alihkan Cabang Aduan</h2>
-              <span className="font-mono text-xs font-bold text-sky-800 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
-                {aduan.id}
-              </span>
-            </div>
-            <p className="text-xs text-slate-500">Cabang Saat Ini: {aduan.cabangNama}</p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+      <div className="w-full max-w-md rounded-lg bg-[#17181D] border border-[#2B2E3A] shadow-float overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#24262F]">
+          <div className="flex items-center gap-2">
+            <ArrowRightLeft className="w-4 h-4 text-amber-400" />
+            <h3 className="text-sm font-semibold text-[#F3F4F6]">Alihkan Cabang</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="p-1.5 rounded-md text-[#6B7280] hover:text-[#F3F4F6] hover:bg-[#1E2027]"
           >
-            <X className="h-4 w-4" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {error && (
-          <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs font-semibold text-rose-800">
-            {error}
+        <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
+          <div className="p-3 rounded-md bg-[#121317] border border-[#24262F] text-xs">
+            <div className="text-[#9CA3AF]">
+              Tiket <span className="font-mono font-semibold text-[#F3F4F6]">{aduan.id}</span> (
+              {aduan.cabangNama || "-"}) akan dibatalkan dan diterbitkan ulang ke cabang tujuan dengan ID
+              baru serta notifikasi otomatis.
+            </div>
           </div>
-        )}
 
-        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 leading-relaxed">
-          <strong>Perhatian:</strong> Mengalihkan cabang akan secara otomatis menutup tiket lama ini
-          sebagai <em>Batal (Dialihkan)</em> dan menerbitkan tiket baru dengan kode cabang tujuan
-          terpilih. Referensi silang akan dicatat ke log audit kedua tiket.
-        </div>
+          {error && (
+            <div className="p-3 rounded-md bg-red-500/10 border border-red-500/25 text-xs text-red-300">
+              {error}
+            </div>
+          )}
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3.5 text-xs">
           <div>
-            <label className="mb-1 block font-semibold text-slate-700">Cabang Tujuan Baru</label>
+            <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+              Cabang Tujuan *
+            </label>
             <select
               value={targetCabangId}
               onChange={(e) => setTargetCabangId(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-800 font-semibold focus:border-sky-600 focus:outline-none"
-              required
+              className="enterprise-input"
             >
-              {CABANG_LIST.filter((c) => c.nama !== aduan.cabangNama).map((c) => (
-                <option key={c.kode} value={c.kode}>
-                  {c.nama} ({c.wilayah})
+              {CABANG_LIST.filter((c) => c.kode !== aduan.cabangKode).map((c) => (
+                <option key={c.kode} value={c.kode} className="bg-[#17181D]">
+                  {c.nama} ({c.kode})
                 </option>
               ))}
             </select>
           </div>
 
           <div>
-            <label className="mb-1 block font-semibold text-slate-700">
-              Alasan Pengalihan Cabang
+            <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+              Alasan Pengalihan *
             </label>
             <textarea
               rows={3}
+              required
               value={alasan}
               onChange={(e) => setAlasan(e.target.value)}
-              placeholder="Contoh: Lokasi pelanggan berada di wilayah perbatasan yang lebih dekat ditangani oleh Cabang Jonggat..."
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-800 focus:border-sky-600 focus:outline-none"
-              required
+              placeholder="Contoh: Alamat pelanggan termasuk wilayah pelayanan Cabang Jonggat"
+              className="enterprise-input resize-none"
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <div className="flex justify-end gap-2 pt-3 border-t border-[#24262F]">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="h-8 px-3.5 rounded-md bg-[#1E2027] hover:bg-[#262933] border border-[#2B2E3A] text-xs font-medium text-[#D1D5DB]"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+              className="h-8 px-4 rounded-md bg-amber-500 hover:bg-amber-400 text-[#0D0E11] text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
             >
-              <ArrowRightLeft className="h-4 w-4" />
-              <span>{loading ? "Memproses..." : "Konfirmasi Pengalihan"}</span>
+              {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {loading ? "Mengalihkan..." : "Konfirmasi Alihkan"}
             </button>
           </div>
         </form>

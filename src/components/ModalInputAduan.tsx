@@ -1,13 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
-import {
-  X,
-  PlusCircle,
-  AlertCircle,
-} from "lucide-react";
-import { CABANG_LIST, WILAYAH_LIST, UNIT_LIST } from "@/lib/constants";
-import { JenisGangguan, Prioritas, SumberAduan } from "@prisma/client";
+import React, { useEffect, useState } from "react";
+import { Check, CheckCircle2, Copy, Loader2, X } from "lucide-react";
+import { CABANG_LIST, JENIS_GANGGUAN_LABELS } from "@/lib/constants";
 import { broadcastAduanBaru } from "@/hooks/useAduanBaru";
 
 interface ModalInputAduanProps {
@@ -15,308 +10,353 @@ interface ModalInputAduanProps {
   onClose: () => void;
   onSuccess: () => void;
   userCabangId?: string | null;
+  userCabangNama?: string | null;
   canSeeAll?: boolean;
 }
+
+const INITIAL_FORM = {
+  cabangId: "PRY",
+  namaPelanggan: "",
+  noPelanggan: "",
+  noHp: "",
+  jenisGangguan: "AIR_MATI",
+  prioritas: "OTOMATIS",
+  sumberAduan: "LANGSUNG",
+  lokasiDetail: "",
+  keterangan: "",
+};
 
 export default function ModalInputAduan({
   isOpen,
   onClose,
   onSuccess,
   userCabangId,
+  userCabangNama,
   canSeeAll = true,
 }: ModalInputAduanProps) {
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [form, setForm] = useState(INITIAL_FORM);
+  const [createdResult, setCreatedResult] = useState<{
+    id: string;
+    cabangNama: string;
+    petugasNotified: number;
+    customerNotifStatus: string;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
 
-  const [cabangId, setCabangId] = useState(userCabangId || (CABANG_LIST[0] ? "PRY" : ""));
-  const [namaPelanggan, setNamaPelanggan] = useState("");
-  const [noPelanggan, setNoPelanggan] = useState("");
-  const [noHp, setNoHp] = useState("");
-  const [wilayah, setWilayah] = useState(WILAYAH_LIST[0]);
-  const [desa, setDesa] = useState("");
-  const [jenisGangguan, setJenisGangguan] = useState<JenisGangguan>(JenisGangguan.AIR_MATI);
-  const [prioritas, setPrioritas] = useState<Prioritas>(Prioritas.SEDANG);
-  const [unit, setUnit] = useState(UNIT_LIST[0]);
-  const [sumberAduan, setSumberAduan] = useState<SumberAduan>(SumberAduan.DASHBOARD);
-  const [keterangan, setKeterangan] = useState("");
-  const [lokasiDetail, setLokasiDetail] = useState("");
+  useEffect(() => {
+    if (isOpen) {
+      setError("");
+      setCreatedResult(null);
+      setCopied(false);
+      setForm({
+        ...INITIAL_FORM,
+        cabangId: !canSeeAll && userCabangId ? userCabangId : "PRY",
+      });
+    }
+  }, [isOpen, canSeeAll, userCabangId]);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
     setLoading(true);
+    setError("");
 
     try {
-      const matched = CABANG_LIST.find((c) => c.kode === cabangId || c.nama === cabangId);
-      const targetCabang = matched?.kode || cabangId;
-
       const res = await fetch("/api/aduan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          cabangId: targetCabang,
-          namaPelanggan,
-          noPelanggan,
-          noHp,
-          lokasiDetail,
-          desa: lokasiDetail,
-          wilayah: matched?.wilayah || "Lombok Tengah",
-          jenisGangguan,
-          prioritas,
-          unit,
-          sumberAduan,
-          keterangan,
+          ...form,
+          cabang: form.cabangId,
+          desa: form.lokasiDetail,
         }),
       });
-
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Gagal mencatat aduan.");
+        throw new Error(data.error || "Gagal menyimpan aduan.");
       }
 
-      // Broadcast to other tabs for instant popup notification
       if (data.aduan) {
-        const matched = CABANG_LIST.find((c) => c.kode === cabangId || c.nama === cabangId);
         broadcastAduanBaru({
           id: data.aduan.id,
           namaPelanggan: data.aduan.namaPelanggan,
-          noPelanggan: data.aduan.noPelanggan || "-",
-          noHp: data.aduan.noHp || "-",
+          noPelanggan: data.aduan.noPelanggan,
+          noHp: data.aduan.noHp,
           jenisGangguan: data.aduan.jenisGangguan,
           prioritas: data.aduan.prioritas,
-          cabangNama: data.aduan.cabang?.nama || matched?.nama || "-",
-          wilayah: data.aduan.wilayah || matched?.wilayah || "-",
-          waktuMasuk: data.aduan.waktuMasuk || new Date().toISOString(),
-          sumberAduan: data.aduan.sumberAduan || "DASHBOARD",
+          cabangNama: data.aduan.cabang?.nama || userCabangNama || "Cabang",
+          wilayah: data.aduan.wilayah,
+          waktuMasuk: data.aduan.waktuMasuk,
+          sumberAduan: data.aduan.sumberAduan,
           keterangan: data.aduan.keterangan || "",
         });
       }
 
+      setCreatedResult({
+        id: data.aduan.id,
+        cabangNama: data.aduan.cabang?.nama || "-",
+        petugasNotified: data.petugasNotif?.sent ?? 0,
+        customerNotifStatus: data.notifikasiPelangganStatus || "SKIPPED",
+      });
       onSuccess();
-      onClose();
-    } catch (err: any) {
-      setError(err.message || "Terjadi kesalahan sistem saat menyimpan aduan.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Terjadi kesalahan.");
     } finally {
       setLoading(false);
     }
   };
 
-  // Shared input class
-  const inputCls = "input-premium w-full rounded-xl border border-neutral-200/60 bg-white px-3.5 py-2.5 text-sm text-neutral-800 placeholder:text-neutral-400 focus:border-blue-500 focus:outline-none dark:border-neutral-700/40 dark:bg-neutral-800/40 dark:text-neutral-200 dark:placeholder:text-neutral-600 dark:focus:border-blue-500";
-
-  const selectCls = "input-premium w-full rounded-xl border border-neutral-200/60 bg-white px-3.5 py-2.5 text-sm text-neutral-800 focus:border-blue-500 focus:outline-none dark:border-neutral-700/40 dark:bg-neutral-800/40 dark:text-neutral-200 dark:focus:border-blue-500 appearance-none";
-
-  const labelCls = "mb-1.5 block text-xs font-semibold text-neutral-600 dark:text-neutral-400";
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="relative w-full max-w-2xl rounded-2xl border border-neutral-200/40 bg-white p-6 shadow-2xl dark:border-neutral-700/30 dark:bg-neutral-900 my-8 animate-fade-in">
-        {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-neutral-100 dark:border-neutral-800 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300">
-              <PlusCircle className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-neutral-900 dark:text-white">
-                Input Aduan Baru
-              </h2>
-              <p className="text-xs text-neutral-500 dark:text-neutral-500">
-                Pencatatan gangguan air dari telepon pengaduan, loket, atau laporan teknisi
-              </p>
-            </div>
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/75 p-4 overflow-y-auto">
+      <div className="w-full max-w-xl my-4 rounded-lg bg-[#17181D] border border-[#2B2E3A] shadow-float overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#24262F]">
+          <div>
+            <h3 className="text-sm font-semibold text-[#F3F4F6]">Input Aduan Manual</h3>
+            <p className="text-[11px] text-[#6B7280] mt-0.5">
+              Auto-priority, auto-unit, dan notifikasi petugas cabang aktif otomatis
+            </p>
           </div>
-
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl p-2 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-white transition"
+            className="p-1.5 rounded-md text-[#6B7280] hover:text-[#F3F4F6] hover:bg-[#1E2027]"
           >
-            <X className="h-4 w-4" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {error && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-200/60 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-800/40 dark:bg-rose-950/30 dark:text-rose-300">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-5 space-y-6">
-          {/* Section 1: Identitas Pelanggan */}
-          <div>
-            <div className="mb-3 text-[11px] font-bold uppercase tracking-widest text-neutral-400 dark:text-neutral-600">
-              1. Identitas Pelanggan & Lokasi
+        {/* Success View (matching PRD #manualSuccessModal with Copy ID) */}
+        {createdResult ? (
+          <div className="p-6 text-center space-y-4">
+            <div className="w-11 h-11 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-6 h-6" />
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className={labelCls}>
-                  Nama Pelanggan / Pelapor <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={namaPelanggan}
-                  onChange={(e) => setNamaPelanggan(e.target.value)}
-                  placeholder="Nama lengkap pelanggan"
-                  className={inputCls}
-                  required
-                />
+            <div>
+              <h4 className="text-sm font-semibold text-[#F3F4F6]">Aduan Berhasil Dibuat</h4>
+              <p className="text-xs text-[#9CA3AF] mt-1">{createdResult.cabangNama}</p>
+            </div>
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#111216] border border-[#252730]">
+              <span className="font-mono text-lg font-semibold tracking-wider text-[#F3F4F6]">
+                {createdResult.id}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(createdResult.id);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1800);
+                }}
+                className="p-1 rounded text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#1E2027]"
+                title="Salin ID Tiket"
+              >
+                {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+              </button>
+            </div>
+            <div className="text-[11px] text-[#6B7280]">
+              Notif WA Petugas terkirim: {createdResult.petugasNotified} • Status WA Pelanggan:{" "}
+              {createdResult.customerNotifStatus}
+            </div>
+            <div className="pt-2 flex justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setCreatedResult(null);
+                  setForm({
+                    ...INITIAL_FORM,
+                    cabangId: !canSeeAll && userCabangId ? userCabangId : "PRY",
+                  });
+                }}
+                className="h-8 px-3.5 rounded-md bg-[#1E2027] hover:bg-[#262933] border border-[#2B2E3A] text-xs font-medium text-[#E5E7EB]"
+              >
+                Input Lagi
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="h-8 px-4 rounded-md bg-[#F3F4F6] hover:bg-white text-[#0D0E11] text-xs font-semibold"
+              >
+                Selesai
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
+            {error && (
+              <div className="p-3 rounded-md bg-red-500/10 border border-red-500/25 text-xs text-red-300">
+                {error}
               </div>
+            )}
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className={labelCls}>
-                  Nomor Pelanggan (ID Sambungan) <span className="text-rose-500">*</span>
+                <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+                  Cabang Pelayanan *
                 </label>
-                <input
-                  type="text"
-                  value={noPelanggan}
-                  onChange={(e) => setNoPelanggan(e.target.value)}
-                  placeholder="Contoh: 01048291"
-                  className={`${inputCls} font-mono`}
-                  required
-                />
-              </div>
-
-              <div>
-                <label className={labelCls}>
-                  Nomor WhatsApp / HP Aktif <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={noHp}
-                  onChange={(e) => setNoHp(e.target.value)}
-                  placeholder="Contoh: 08123456789"
-                  className={`${inputCls} font-mono`}
-                  required
-                />
-              </div>
-
-              {canSeeAll && (
-                <div>
-                  <label className={labelCls}>
-                    Cabang Bertanggung Jawab <span className="text-rose-500">*</span>
-                  </label>
+                {!canSeeAll && userCabangNama ? (
+                  <input
+                    type="text"
+                    value={userCabangNama}
+                    disabled
+                    className="enterprise-input opacity-70 cursor-not-allowed"
+                  />
+                ) : (
                   <select
-                    value={cabangId}
-                    onChange={(e) => setCabangId(e.target.value)}
-                    className={selectCls}
+                    value={form.cabangId}
+                    onChange={(e) => setForm({ ...form, cabangId: e.target.value })}
+                    className="enterprise-input"
                   >
                     {CABANG_LIST.map((c) => (
-                      <option key={c.kode} value={c.kode}>
-                        {c.nama.startsWith("Cabang ") ? c.nama : `Cabang ${c.nama}`}
+                      <option key={c.kode} value={c.kode} className="bg-[#17181D]">
+                        {c.nama}
                       </option>
                     ))}
                   </select>
-                </div>
-              )}
+                )}
+              </div>
 
-              <div className="sm:col-span-2">
-                <label className={labelCls}>
-                  Detail Alamat Lengkap <span className="text-rose-500">*</span>
+              <div>
+                <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+                  Sumber Aduan
                 </label>
-                <textarea
-                  rows={2}
-                  value={lokasiDetail}
-                  onChange={(e) => setLokasiDetail(e.target.value)}
-                  placeholder="Contoh: Jl. Diponegoro No. 45, RT 02/RW 01, Dusun Karang Lebah"
-                  className={inputCls}
+                <select
+                  value={form.sumberAduan}
+                  onChange={(e) => setForm({ ...form, sumberAduan: e.target.value })}
+                  className="enterprise-input"
+                >
+                  <option value="LANGSUNG" className="bg-[#17181D]">Datang Langsung / Loket</option>
+                  <option value="TELEPON" className="bg-[#17181D]">Call Center / Telepon</option>
+                  <option value="WHATSAPP" className="bg-[#17181D]">WhatsApp</option>
+                  <option value="DASHBOARD" className="bg-[#17181D]">Input Manual Dashboard</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+                  Nama Pelanggan *
+                </label>
+                <input
+                  type="text"
                   required
+                  value={form.namaPelanggan}
+                  onChange={(e) => setForm({ ...form, namaPelanggan: e.target.value })}
+                  placeholder="Nama lengkap pelanggan"
+                  className="enterprise-input"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+                  No. Pelanggan (SR)
+                </label>
+                <input
+                  type="text"
+                  value={form.noPelanggan}
+                  onChange={(e) => setForm({ ...form, noPelanggan: e.target.value })}
+                  placeholder="Contoh: 0010082341"
+                  className="enterprise-input font-mono"
                 />
               </div>
             </div>
-          </div>
 
-          {/* Section 2: Klasifikasi Gangguan */}
-          <div>
-            <div className="mb-3 text-[11px] font-bold uppercase tracking-widest text-neutral-400 dark:text-neutral-600">
-              2. Klasifikasi Gangguan & SLA
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className={labelCls}>
-                  Jenis Gangguan Air <span className="text-rose-500">*</span>
+                <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+                  No. HP / WhatsApp
+                </label>
+                <input
+                  type="text"
+                  value={form.noHp}
+                  onChange={(e) => setForm({ ...form, noHp: e.target.value })}
+                  placeholder="0819xxxxxxxx"
+                  className="enterprise-input font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+                  Jenis Gangguan *
                 </label>
                 <select
-                  value={jenisGangguan}
-                  onChange={(e) => setJenisGangguan(e.target.value as JenisGangguan)}
-                  className={selectCls}
+                  value={form.jenisGangguan}
+                  onChange={(e) => setForm({ ...form, jenisGangguan: e.target.value })}
+                  className="enterprise-input"
                 >
-                  <option value={JenisGangguan.AIR_MATI}>Air Mati / Tidak Mengalir</option>
-                  <option value={JenisGangguan.PIPA_BOCOR}>Pipa Bocor (Jaringan/Dinas)</option>
-                  <option value={JenisGangguan.TEKANAN_RENDAH}>Tekanan Air Rendah / Kecil</option>
-                  <option value={JenisGangguan.AIR_KERUH}>Kualitas Air Keruh / Berbau</option>
-                  <option value={JenisGangguan.METER_BERMASALAH}>Water Meter Rusak / Bocor</option>
-                  <option value={JenisGangguan.TAGIHAN}>Keluhan Tagihan / Pembacaan Meter</option>
-                  <option value={JenisGangguan.SAMBUNGAN_BARU}>Permohonan Sambungan Baru</option>
-                  <option value={JenisGangguan.LAINNYA}>Gangguan Teknis Lainnya</option>
+                  {Object.entries(JENIS_GANGGUAN_LABELS).map(([k, v]) => (
+                    <option key={k} value={k} className="bg-[#17181D]">
+                      {v}
+                    </option>
+                  ))}
                 </select>
               </div>
-
               <div>
-                <label className={labelCls}>
-                  Prioritas Penanganan (SLA 24 Jam)
+                <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+                  Prioritas
                 </label>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {[
-                    { val: Prioritas.RENDAH, label: "Rendah", activeColor: "bg-neutral-700 border-neutral-700 text-white" },
-                    { val: Prioritas.SEDANG, label: "Sedang", activeColor: "bg-sky-600 border-sky-600 text-white" },
-                    { val: Prioritas.TINGGI, label: "Tinggi", activeColor: "bg-amber-500 border-amber-500 text-white" },
-                    { val: Prioritas.DARURAT, label: "Darurat", activeColor: "bg-rose-500 border-rose-500 text-white" },
-                  ].map((p) => (
-                    <button
-                      key={p.val}
-                      type="button"
-                      onClick={() => setPrioritas(p.val)}
-                      className={`rounded-lg py-2.5 text-center text-xs font-semibold transition-all border ${
-                        prioritas === p.val
-                          ? `${p.activeColor} shadow-sm`
-                          : "border-neutral-200/60 bg-white text-neutral-600 hover:border-neutral-300 dark:border-neutral-700/40 dark:bg-neutral-800/40 dark:text-neutral-400 dark:hover:border-neutral-600"
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
+                <select
+                  value={form.prioritas}
+                  onChange={(e) => setForm({ ...form, prioritas: e.target.value })}
+                  className="enterprise-input"
+                >
+                  <option value="OTOMATIS" className="bg-[#17181D]">Otomatis (Engine V12)</option>
+                  <option value="DARURAT" className="bg-[#17181D]">Darurat</option>
+                  <option value="TINGGI" className="bg-[#17181D]">Tinggi</option>
+                  <option value="SEDANG" className="bg-[#17181D]">Sedang</option>
+                  <option value="RENDAH" className="bg-[#17181D]">Rendah</option>
+                </select>
               </div>
             </div>
 
-            <div className="mt-4">
-              <label className={labelCls}>
-                Deskripsi Gangguan / Keterangan Pelapor
+            <div>
+              <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+                Alamat / Patokan Lokasi (bisa sisipkan koordinat GPS)
+              </label>
+              <input
+                type="text"
+                value={form.lokasiDetail}
+                onChange={(e) => setForm({ ...form, lokasiDetail: e.target.value })}
+                placeholder="Jl. Gajah Mada No. 14, depan Masjid"
+                className="enterprise-input"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+                Keterangan Keluhan * (min. 5 karakter)
               </label>
               <textarea
                 rows={3}
-                value={keterangan}
-                onChange={(e) => setKeterangan(e.target.value)}
-                placeholder="Jelaskan secara ringkas keluhan pelanggan..."
-                className={inputCls}
+                required
+                minLength={5}
+                value={form.keterangan}
+                onChange={(e) => setForm({ ...form, keterangan: e.target.value })}
+                placeholder="Jelaskan kondisi gangguan secara singkat..."
+                className="enterprise-input resize-none"
               />
             </div>
-          </div>
 
-          {/* Action Buttons */}
-          <div className="flex items-center justify-end gap-3 pt-5 border-t border-neutral-100 dark:border-neutral-800">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl border border-neutral-200/60 bg-white px-5 py-2.5 text-sm font-medium text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700/40 dark:bg-neutral-800/40 dark:text-neutral-400 dark:hover:bg-neutral-700/40 transition"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="rounded-xl bg-neutral-900 hover:bg-neutral-800 text-white dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-100 px-6 py-2.5 text-sm font-semibold shadow-sm hover:shadow-md active:scale-[0.98] disabled:opacity-50 transition-all"
-            >
-              {loading ? "Menyimpan..." : "Simpan Aduan Baru"}
-            </button>
-          </div>
-        </form>
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#24262F]">
+              <button
+                type="button"
+                onClick={onClose}
+                className="h-8 px-3.5 rounded-md bg-[#1E2027] hover:bg-[#262933] border border-[#2B2E3A] text-xs font-medium text-[#D1D5DB]"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={loading}
+                className="h-8 px-4 rounded-md bg-[#F3F4F6] hover:bg-white text-[#0D0E11] text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                {loading ? "Menyimpan..." : "Simpan Aduan"}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

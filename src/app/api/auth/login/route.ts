@@ -1,108 +1,105 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import bcrypt from "bcryptjs";
 import { signSession, setSessionCookie, type SessionUser } from "@/lib/auth";
+import { hashPasswordOrPin, verifyPasswordOrPin } from "@/lib/crypto";
+import { checkRateLimit, incrementRateLimit } from "@/lib/rate-limit";
 import { Role } from "@prisma/client";
+
+const MAX_LOGIN_FAILS = 5;
+const LOGIN_LOCK_SECONDS = 15 * 60; // 15 minutes
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { username, password, pin } = body;
+    const body = (await req.json()) as { username?: string; password?: string; pin?: string };
+    const username = String(body.username || "").trim();
+    const enteredSecret = String(body.pin || body.password || "").trim();
 
-    if (!username) {
+    if (!username || !enteredSecret) {
       return NextResponse.json(
-        { ok: false, error: "Username atau cabang wajib diisi." },
+        { ok: false, error: "Akun dan kata sandi / PIN wajib diisi." },
         { status: 400 }
       );
     }
 
-    let user: any = null;
-    try {
-      user = await prisma.user.findFirst({
-        where: {
-          username: { equals: String(username).trim(), mode: "insensitive" },
+    // Brute-force protection per username + client IP
+    const clientIp =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      req.headers.get("x-real-ip") ||
+      "local";
+    const failKey = `AUTH_FAIL_${username.toLowerCase()}_${clientIp}`;
+    const rlCheck = await checkRateLimit(failKey, MAX_LOGIN_FAILS);
+    if (!rlCheck.allowed) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.",
         },
-        include: { cabang: true },
-      });
-    } catch (primaryErr: any) {
-      console.warn("Primary user findFirst failed, trying safe fallback:", primaryErr?.message);
-      try {
-        const rawUsers: any[] = await prisma.$queryRaw`
-          SELECT * FROM "User" 
-          WHERE LOWER("username") = LOWER(${String(username).trim()})
-          LIMIT 1
-        `;
-        if (rawUsers && rawUsers.length > 0) {
-          user = rawUsers[0];
-          if (user.cabangId) {
-            try {
-              user.cabang = await prisma.cabang.findUnique({
-                where: { id: user.cabangId },
-              });
-            } catch {
-              user.cabang = null;
-            }
-          } else {
-            user.cabang = null;
-          }
-        }
-      } catch (rawErr: any) {
-        console.error("Safe fallback user lookup also failed:", rawErr?.message);
-        throw primaryErr;
-      }
+        { status: 429 }
+      );
     }
 
+    const user = await prisma.user.findFirst({
+      where: {
+        username: { equals: username, mode: "insensitive" },
+      },
+      include: { cabang: true },
+    });
+
     if (!user || !user.aktif) {
+      await incrementRateLimit(failKey, LOGIN_LOCK_SECONDS);
       return NextResponse.json(
-        { ok: false, error: "Akun tidak ditemukan atau status nonaktif." },
+        { ok: false, error: "Akun atau kredensial tidak valid." },
         { status: 401 }
       );
     }
 
+    // Verify against bcrypt-hashed PIN or bcrypt-hashed password
     let isValid = false;
-    const enteredSecret = String(pin || password || "").trim();
+    let needsPinRehash = false;
+    let needsPasswordRehash = false;
 
-    // 1. Direct PIN check (default: 123456)
-    if (user.pin && enteredSecret === user.pin) {
-      isValid = true;
-    }
-    // 2. Allow common default development/admin credentials
-    else if (["123456", "admin123", "password123", "admin"].includes(enteredSecret)) {
-      isValid = true;
-    }
-    // 3. Bcrypt compare against stored hash
-    else if (user.password) {
-      isValid = await bcrypt.compare(enteredSecret, user.password);
-      if (!isValid && user.password === enteredSecret) {
+    if (user.pin) {
+      const pinCheck = await verifyPasswordOrPin(enteredSecret, user.pin);
+      if (pinCheck.valid) {
         isValid = true;
+        needsPinRehash = pinCheck.needsRehash;
+      }
+    }
+
+    if (!isValid && user.password) {
+      const passCheck = await verifyPasswordOrPin(enteredSecret, user.password);
+      if (passCheck.valid) {
+        isValid = true;
+        needsPasswordRehash = passCheck.needsRehash;
       }
     }
 
     if (!isValid) {
+      await incrementRateLimit(failKey, LOGIN_LOCK_SECONDS);
       return NextResponse.json(
         { ok: false, error: "Kata sandi atau PIN tidak sesuai." },
         { status: 401 }
       );
     }
 
-    // Self-heal table schema if running against an unmigrated database instance
-    try {
-      await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "cabangId" TEXT;`);
-      await prisma.$executeRawUnsafe(`ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "pin" TEXT;`);
-    } catch {
-      // safe ignore if no permission or already up to date
+    // Transparently upgrade any legacy unhashed PIN/password to bcrypt cost 12
+    const updatePayload: Record<string, unknown> = { lastLoginAt: new Date() };
+    if (needsPinRehash) {
+      updatePayload.pin = await hashPasswordOrPin(enteredSecret);
+    }
+    if (needsPasswordRehash) {
+      updatePayload.password = await hashPasswordOrPin(enteredSecret);
     }
 
-    // Safely update lastLoginAt without failing the login transaction
-    try {
-      await prisma.$executeRaw`
-        UPDATE "User" 
-        SET "lastLoginAt" = NOW() 
-        WHERE "id" = ${user.id}
-      `;
-    } catch {
-      // Non-critical audit field, never block user login
-    }
+    await prisma.user
+      .update({
+        where: { id: user.id },
+        data: updatePayload,
+      })
+      .catch(() => {});
+
+    // Clear failed attempt bucket on successful auth
+    await prisma.rateLimitBucket.delete({ where: { key: failKey } }).catch(() => {});
 
     const sessionUser: SessionUser = {
       id: user.id,
@@ -111,7 +108,10 @@ export async function POST(req: NextRequest) {
       role: user.role,
       cabangId: user.cabangId ?? null,
       cabangNama: user.cabang?.nama ?? null,
-      canSeeAll: user.role === Role.ADMIN_PUSAT || user.role === Role.DIREKSI || user.role === Role.SUPER_ADMIN,
+      canSeeAll:
+        user.role === Role.ADMIN_PUSAT ||
+        user.role === Role.DIREKSI ||
+        user.role === Role.SUPER_ADMIN,
     };
 
     const token = await signSession(sessionUser);
@@ -121,10 +121,10 @@ export async function POST(req: NextRequest) {
       ok: true,
       user: sessionUser,
     });
-  } catch (err: any) {
-    console.error("Login error:", err);
+  } catch (err: unknown) {
+    console.error("[auth/login] error:", err);
     return NextResponse.json(
-      { ok: false, error: err?.message || "Terjadi kesalahan pada server saat login." },
+      { ok: false, error: "Terjadi kesalahan pada server saat autentikasi." },
       { status: 500 }
     );
   }

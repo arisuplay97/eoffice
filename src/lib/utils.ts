@@ -74,7 +74,8 @@ export function slugify(s: string) {
  * Contoh: BKU123C, PRY7K2A, KPG4N8M
  */
 export function generateAduanId(kodeCabang: string): string {
-  const chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  // Alphabet bebas ambigu (tanpa 0/O/1/I) sesuai SIAGA TIARA V10.9.55+
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let randomPart = "";
   for (let i = 0; i < 4; i++) {
     randomPart += chars.charAt(Math.floor(Math.random() * chars.length));

@@ -11,11 +11,14 @@ out
 build
 dist
 
-# env
+# env & secrets (NEVER commit credentials!)
 .env
-.env.local
-.env.development.local
-.env.production.local
+.env.*
+!.env.example
+*.key
+*.secret
+*.p12
+*.pfx
 
 # logs
 npm-debug.log*

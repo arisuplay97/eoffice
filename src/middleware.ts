@@ -1,7 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { jwtVerify } from "jose";
 
-const PUBLIC_PATHS = ["/login", "/tv", "/api/auth/login"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/tv",
+  "/verify",
+  "/api/auth/login",
+  "/api/webhook",
+  "/api/mobile",
+  "/api/files",
+  "/api/health",
+];
 const SESSION_COOKIE = "tiara_session";
 
 function isPublic(pathname: string) {
@@ -16,7 +25,11 @@ function isPublic(pathname: string) {
 
 async function verifyToken(token: string) {
   try {
-    const secret = process.env.JWT_SECRET || "siaga_tiara_perumdam_lombok_tengah_super_secret_jwt_key_9482750172348912";
+    const secret = (process.env.JWT_SECRET || "").trim();
+    if (!secret || secret.length < 32) {
+      // Fail-closed: never fall back to a hardcoded secret
+      return null;
+    }
     const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), {
       issuer: "siaga-tiara",
       audience: "siaga-tiara",

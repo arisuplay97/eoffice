@@ -34,7 +34,8 @@ async function main() {
   await prisma.cabang.deleteMany();
   await prisma.systemSetting.deleteMany();
 
-  const passwordHash = await bcrypt.hash("password123", 10);
+  const passwordHash = await bcrypt.hash(process.env.SEED_DEFAULT_PASSWORD || "password123", 12);
+  const pinHash = await bcrypt.hash(process.env.SEED_DEFAULT_PIN || "123456", 12);
 
   // 1. Seed Cabang
   console.log("Seeding data cabang...");
@@ -56,7 +57,7 @@ async function main() {
       nama: "Administrator Pusat",
       email: "admin@tiara.co.id",
       role: Role.ADMIN_PUSAT,
-      pin: "123456",
+      pin: pinHash,
       aktif: true,
     },
   });
@@ -69,7 +70,7 @@ async function main() {
       nama: "Direksi Operasional",
       email: "direksi@tiara.co.id",
       role: Role.DIREKSI,
-      pin: "123456",
+      pin: pinHash,
       aktif: true,
     },
   });
@@ -85,7 +86,7 @@ async function main() {
         email: `${uname}@tiara.co.id`,
         role: Role.ADMIN_CABANG,
         cabangId: cabangMap[c.kode],
-        pin: "123456",
+        pin: pinHash,
         aktif: true,
       },
     });

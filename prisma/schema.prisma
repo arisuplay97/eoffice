@@ -54,6 +54,9 @@ enum JenisGangguan {
 
 enum SumberAduan {
   WHATSAPP
+  APLIKASI
+  FACEBOOK
+  INSTAGRAM
   DASHBOARD
   TELEPON
   LANGSUNG
@@ -155,6 +158,7 @@ model Aduan {
   lokasiDetail    String?
   idAduanLama     String?
   alasanAlih      String?
+  rating          Int?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
@@ -179,6 +183,7 @@ model StatusLog {
   userId           String?
   user             User?       @relation(fields: [userId], references: [id])
   actorNama        String
+  source           String?
   keterangan       String?
 
   @@index([aduanId])
@@ -236,7 +241,10 @@ model ChatAdminQueue {
   phone                String        @unique
   nama                 String
   aduanId              String?
+  channel              String        @default("WHATSAPP")
   status               String        @default("OPEN")
+  assignedTo           String?
+  unreadCount          Int           @default(0)
   context              String?
   lastCustomerMessage  String?
   lastCustomerAt       DateTime?
@@ -249,6 +257,7 @@ model ChatAdminQueue {
   messages             CrmMessage[]
 
   @@index([status])
+  @@index([channel])
   @@index([updatedAt])
 }
 
@@ -284,4 +293,51 @@ model SystemSetting {
   value       String
   description String?
   updatedAt   DateTime @updatedAt
+}
+
+model DeviceToken {
+  id        String   @id @default(cuid())
+  phone     String   @unique
+  fcmToken  String
+  platform  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([phone])
+}
+
+model WhatsAppSession {
+  id        String   @id @default(cuid())
+  phone     String   @unique
+  state     String   @default("MAIN")
+  dataJson  String   @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([state])
+  @@index([updatedAt])
+}
+
+model RateLimitBucket {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  count     Int      @default(1)
+  expiresAt DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([expiresAt])
+}
+
+model ExportReportLog {
+  id           String   @id @default(cuid())
+  reportCode   String   @unique
+  period       String
+  cabangLabel  String
+  totalAduan   Int      @default(0)
+  createdBy    String
+  snapshotJson String
+  createdAt    DateTime @default(now())
+
+  @@index([reportCode])
+  @@index([createdAt])
 }

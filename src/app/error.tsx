@@ -1,48 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { AlertTriangle, RotateCcw } from "lucide-react";
 
-export default function ErrorPage({
+export default function GlobalError({
   error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  useEffect(() => {
-    console.error(error);
-  }, [error]);
-
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-ink-50 px-4">
-      <div className="max-w-md text-center">
-        <div className="mx-auto h-16 w-16 rounded-2xl bg-red-50 text-red-700 flex items-center justify-center mb-4">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.75}
-            className="h-8 w-8"
-          >
-            <path d="M10.3 3.7L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.7a2 2 0 00-3.4 0z" />
-            <path d="M12 9v4M12 17h.01" />
-          </svg>
+    <div className="min-h-screen bg-[#0D0E11] text-[#F3F4F6] flex items-center justify-center p-6">
+      <div className="w-full max-w-md rounded-lg bg-[#17181D] border border-[#252730] p-6 text-center space-y-4">
+        <div className="w-10 h-10 rounded-full bg-red-500/15 border border-red-500/25 text-red-400 flex items-center justify-center mx-auto">
+          <AlertTriangle className="w-5 h-5" />
         </div>
-        <h1 className="text-xl font-semibold text-ink-900">Terjadi Kesalahan</h1>
-        <p className="text-sm text-ink-500 mt-2">
-          Sistem mengalami error saat memuat halaman.
-          {error.digest && process.env.NODE_ENV !== "production" && (
-            <span className="block font-mono text-xs text-ink-400 mt-2">
-              ID: {error.digest}
-            </span>
-          )}
-        </p>
-        <div className="mt-6 flex gap-2 justify-center">
-          <button onClick={reset} className="btn-primary">
-            Coba Lagi
+        <div>
+          <h1 className="text-base font-semibold text-[#F3F4F6]">Terjadi Kesalahan Sistem</h1>
+          <p className="mt-1 text-xs text-[#9CA3AF]">
+            {error?.message || "Halaman gagal dimuat. Silakan coba muat ulang."}
+          </p>
+        </div>
+        <div className="flex items-center justify-center gap-2 pt-2">
+          <button
+            type="button"
+            onClick={reset}
+            className="h-8 px-3.5 rounded-md bg-[#F3F4F6] hover:bg-white text-[#0D0E11] text-xs font-semibold flex items-center gap-1.5"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Muat Ulang
           </button>
-          <Link href="/dashboard" className="btn-secondary">
+          <Link
+            href="/dashboard"
+            className="h-8 px-3.5 rounded-md bg-[#1E2027] hover:bg-[#262933] border border-[#2B2E3A] text-xs font-medium text-[#D1D5DB] flex items-center"
+          >
             Ke Dashboard
           </Link>
         </div>

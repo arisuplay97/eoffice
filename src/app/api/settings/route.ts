@@ -1,6 +1,24 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession, canManageSettings } from "@/lib/auth";
+import {
+  DEFAULT_RUNTIME_SETTINGS,
+  getAllRuntimeSettings,
+  upsertRuntimeSetting,
+} from "@/lib/settings";
+import { normalizePhone, phoneLookupVariants } from "@/lib/phone";
+import { isKiriminConfigured } from "@/lib/kirimin";
+import { isFcmConfigured } from "@/lib/fcm";
+import {
+  encryptSecret,
+  hashPasswordOrPin,
+  hashTokenSha256,
+  isSensitiveSettingKey,
+  stripSensitiveSettings,
+} from "@/lib/crypto";
+import { getMetaConfig } from "@/lib/meta-omnichannel";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
@@ -9,12 +27,17 @@ export async function GET() {
       return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
     }
 
-    const [settings, users, announcements, branches, petugas] = await Promise.all([
+    const isAdmin = canManageSettings(user.role);
+
+    const [runtimeMap, dbSettings, users, announcements, branches, petugas, metaCfg] = await Promise.all([
+      getAllRuntimeSettings(),
       prisma.systemSetting.findMany({ orderBy: { key: "asc" } }),
-      prisma.user.findMany({
-        include: { cabang: true },
-        orderBy: { username: "asc" },
-      }),
+      isAdmin
+        ? prisma.user.findMany({
+            include: { cabang: true },
+            orderBy: { username: "asc" },
+          })
+        : Promise.resolve([]),
       prisma.pengumumanLayanan.findMany({
         orderBy: { createdAt: "desc" },
         include: { cabang: true },
@@ -27,30 +50,48 @@ export async function GET() {
         include: { cabang: true },
         orderBy: [{ cabang: { kode: "asc" } }, { nama: "asc" }],
       }),
+      getMetaConfig(),
     ]);
+
+    // STRICT SECURITY: never expose encrypted tokens, secrets, or hashes in GET /api/settings
+    const safeDbSettings = dbSettings.filter((s) => !isSensitiveSettingKey(s.key));
+    const safeRuntimeMap = stripSensitiveSettings(runtimeMap);
 
     const sanitizedUsers = users.map((u) => ({
       id: u.id,
       username: u.username,
       nama: u.nama,
       role: u.role,
+      cabangId: u.cabangId,
       cabangNama: u.cabang?.nama || "Pusat",
       aktif: u.aktif,
-      pin: u.pin ? "Tersedia" : "-",
+      pin: u.pin ? "Terenkripsi (bcrypt)" : "-",
       lastLoginAt: u.lastLoginAt ? u.lastLoginAt.toLocaleString("id-ID") : "-",
     }));
 
     return NextResponse.json({
       ok: true,
-      settings,
+      settings: safeDbSettings,
+      runtimeSettings: safeRuntimeMap,
+      defaults: DEFAULT_RUNTIME_SETTINGS,
+      integrations: {
+        whatsappBotConfigured: isKiriminConfigured(),
+        fcmPushConfigured: isFcmConfigured(),
+        billingConfigured: Boolean(process.env.BILLING_API_TOKEN),
+        facebookConfigured: metaCfg.facebookConfigured,
+        instagramConfigured: metaCfg.instagramConfigured,
+      },
       users: sanitizedUsers,
       announcements,
       branches,
       petugas,
     });
-  } catch (err: any) {
-    console.error("Settings GET error:", err);
-    return NextResponse.json({ ok: false, error: err?.message || "Gagal memuat pengaturan." }, { status: 500 });
+  } catch (err: unknown) {
+    console.error("[api/settings] GET error:", err);
+    return NextResponse.json(
+      { ok: false, error: err instanceof Error ? err.message : "Gagal memuat pengaturan." },
+      { status: 500 }
+    );
   }
 }
 
@@ -59,81 +100,124 @@ export async function POST(req: NextRequest) {
     const user = await getSession();
     if (!user || !canManageSettings(user.role)) {
       return NextResponse.json(
-        { ok: false, error: "Hanya Administrator Pusat yang memiliki wewenang mengubah pengaturan." },
+        { ok: false, error: "Hanya Administrator Pusat yang berhak mengubah pengaturan." },
         { status: 403 }
       );
     }
 
-    const body = await req.json();
-    const { action } = body;
+    const body = (await req.json()) as Record<string, unknown>;
+    const action = String(body.action || "");
 
     if (action === "update_setting") {
-      const { key, value } = body;
-      await prisma.systemSetting.upsert({
-        where: { key },
-        update: { value, updatedAt: new Date() },
-        create: { key, value, updatedAt: new Date() },
-      });
+      const key = String(body.key || "").trim();
+      const rawValue = String(body.value ?? "").trim();
+      if (!key) {
+        return NextResponse.json({ ok: false, error: "Key pengaturan wajib diisi." }, { status: 400 });
+      }
+      const valueToStore = isSensitiveSettingKey(key)
+        ? key.endsWith("_HASH")
+          ? hashTokenSha256(rawValue)
+          : encryptSecret(rawValue)
+        : rawValue;
+      await upsertRuntimeSetting(key, valueToStore);
       return NextResponse.json({ ok: true, message: `Pengaturan ${key} berhasil diperbarui.` });
     }
 
-    if (action === "reset_pin") {
-      const { userId, newPin } = body;
-      if (!/^\d{4,8}$/.test(String(newPin).trim())) {
-        return NextResponse.json({ ok: false, error: "PIN baru harus berupa 4-8 digit angka." }, { status: 400 });
+    if (action === "update_settings" && body.settings && typeof body.settings === "object") {
+      const entries = Object.entries(body.settings as Record<string, unknown>);
+      for (const [k, v] of entries) {
+        if (!k || isSensitiveSettingKey(k)) continue; // Protect secrets from accidental overwrite
+        await upsertRuntimeSetting(k, String(v ?? "").trim());
       }
+      return NextResponse.json({ ok: true, message: "Pengaturan sistem berhasil disimpan." });
+    }
 
-      await prisma.user.update({
-        where: { id: userId },
-        data: { pin: String(newPin).trim() },
-      });
-      return NextResponse.json({ ok: true, message: "PIN akun berhasil diubah." });
+    if (action === "reset_pin") {
+      const userId = String(body.userId || "");
+      const newPin = String(body.newPin || "").trim();
+      if (!/^\d{4,12}$/.test(newPin)) {
+        return NextResponse.json({ ok: false, error: "PIN baru harus berupa 4–12 digit angka." }, { status: 400 });
+      }
+      // Hash PIN with bcrypt cost 12 — never store plaintext PIN!
+      const hashedPin = await hashPasswordOrPin(newPin);
+      await prisma.user.update({ where: { id: userId }, data: { pin: hashedPin } });
+      return NextResponse.json({ ok: true, message: "PIN akun berhasil diubah & di-hash dengan bcrypt." });
     }
 
     if (action === "toggle_user") {
-      const { userId, aktif } = body;
-      await prisma.user.update({
-        where: { id: userId },
-        data: { aktif: Boolean(aktif) },
-      });
+      const userId = String(body.userId || "");
+      const target = await prisma.user.findUnique({ where: { id: userId } });
+      if (target && target.username === "admin" && !body.aktif) {
+        return NextResponse.json({ ok: false, error: "Akun Admin Pusat utama tidak dapat dinonaktifkan." }, { status: 400 });
+      }
+      await prisma.user.update({ where: { id: userId }, data: { aktif: Boolean(body.aktif) } });
       return NextResponse.json({ ok: true, message: "Status akun berhasil diperbarui." });
     }
 
+    // PENGUMUMAN LAYANAN (accepts both mulai/selesai AND waktuMulai/waktuSelesai!)
     if (action === "create_announcement") {
-      const { judul, isi, mulai, selesai, cabangId, wilayahTerdampak, jenisDicegah, cegahAduan } = body;
+      const judul = String(body.judul || "").trim();
+      const isi = String(body.isi || "").trim();
+      const rawMulai = body.mulai || body.waktuMulai;
+      const rawSelesai = body.selesai || body.waktuSelesai;
+
+      if (!judul || !isi) {
+        return NextResponse.json({ ok: false, error: "Judul dan isi pengumuman wajib diisi." }, { status: 400 });
+      }
+      const mulai = rawMulai ? new Date(String(rawMulai)) : new Date();
+      const selesai = rawSelesai ? new Date(String(rawSelesai)) : new Date(Date.now() + 24 * 3600 * 1000);
+      if (isNaN(mulai.getTime()) || isNaN(selesai.getTime())) {
+        return NextResponse.json({ ok: false, error: "Format tanggal mulai/selesai tidak valid." }, { status: 400 });
+      }
+
       const created = await prisma.pengumumanLayanan.create({
         data: {
           judul,
           isi,
           status: "AKTIF",
-          mulai: new Date(mulai),
-          selesai: new Date(selesai),
-          cabangId: cabangId || null,
-          wilayahTerdampak: wilayahTerdampak || null,
-          jenisDicegah: jenisDicegah || null,
-          cegahAduan: Boolean(cegahAduan),
+          mulai,
+          selesai,
+          cabangId: body.cabangId ? String(body.cabangId) : null,
+          wilayahTerdampak: body.wilayahTerdampak ? String(body.wilayahTerdampak).trim() : null,
+          jenisDicegah: body.jenisDicegah ? String(body.jenisDicegah).trim() : null,
+          cegahAduan: Boolean(body.cegahAduan),
         },
+        include: { cabang: true },
       });
       return NextResponse.json({ ok: true, announcement: created, message: "Pengumuman berhasil diterbitkan." });
     }
 
+    if (action === "toggle_announcement") {
+      const id = String(body.announcementId || body.id || "");
+      const status = String(body.status || "NONAKTIF").toUpperCase();
+      await prisma.pengumumanLayanan.update({ where: { id }, data: { status } });
+      return NextResponse.json({ ok: true, message: `Status pengumuman diubah menjadi ${status}.` });
+    }
+
+    if (action === "delete_announcement") {
+      const id = String(body.announcementId || body.id || "");
+      await prisma.pengumumanLayanan.delete({ where: { id } });
+      return NextResponse.json({ ok: true, message: "Pengumuman berhasil dihapus." });
+    }
+
     // PETUGAS WHATSAPP MANAGEMENT
     if (action === "create_petugas") {
-      const { nama, noHp, role, cabangId, notifAduanBaru, notifDarurat } = body;
-      if (!nama || !noHp || !cabangId) {
-        return NextResponse.json({ ok: false, error: "Nama, No WhatsApp, dan Cabang penugasan wajib diisi." }, { status: 400 });
+      const nama = String(body.nama || "").trim();
+      const noHpRaw = String(body.noHp || "").trim();
+      const cabangId = String(body.cabangId || "").trim();
+      if (!nama || !noHpRaw || !cabangId) {
+        return NextResponse.json(
+          { ok: false, error: "Nama, No WhatsApp, dan Cabang penugasan wajib diisi." },
+          { status: 400 }
+        );
       }
 
-      const cleanPhone = String(noHp).replace(/[^0-9+]/g, "").trim();
+      const v = phoneLookupVariants(noHpRaw);
+      const cleanPhone = normalizePhone(noHpRaw) || noHpRaw.replace(/[^0-9]/g, "");
 
-      // Check duplicate phone
       const existing = await prisma.petugas.findFirst({
         where: {
-          OR: [
-            { noHp: cleanPhone },
-            { noHp: `0${cleanPhone.replace(/^62/, "")}` },
-            { noHp: `62${cleanPhone.replace(/^0/, "")}` },
-          ],
+          OR: [{ noHp: v.normalized }, { noHp: v.localZero }, { noHp: cleanPhone }],
         },
       });
       if (existing) {
@@ -145,12 +229,12 @@ export async function POST(req: NextRequest) {
 
       const created = await prisma.petugas.create({
         data: {
-          nama: String(nama).trim(),
+          nama,
           noHp: cleanPhone,
-          role: String(role || "Teknisi Lapangan").trim(),
+          role: String(body.role || "Teknisi Lapangan").trim(),
           cabangId,
-          notifAduanBaru: notifAduanBaru !== undefined ? Boolean(notifAduanBaru) : true,
-          notifDarurat: notifDarurat !== undefined ? Boolean(notifDarurat) : true,
+          notifAduanBaru: body.notifAduanBaru !== undefined ? Boolean(body.notifAduanBaru) : true,
+          notifDarurat: body.notifDarurat !== undefined ? Boolean(body.notifDarurat) : true,
           aktif: true,
         },
         include: { cabang: true },
@@ -164,19 +248,18 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "update_petugas") {
-      const { petugasId, nama, noHp, role, cabangId, notifAduanBaru, notifDarurat, aktif } = body;
+      const petugasId = String(body.petugasId || "");
       if (!petugasId) {
         return NextResponse.json({ ok: false, error: "ID Petugas tidak valid." }, { status: 400 });
       }
-
-      const dataToUpdate: any = {};
-      if (nama) dataToUpdate.nama = String(nama).trim();
-      if (noHp) dataToUpdate.noHp = String(noHp).replace(/[^0-9+]/g, "").trim();
-      if (role) dataToUpdate.role = String(role).trim();
-      if (cabangId) dataToUpdate.cabangId = cabangId;
-      if (notifAduanBaru !== undefined) dataToUpdate.notifAduanBaru = Boolean(notifAduanBaru);
-      if (notifDarurat !== undefined) dataToUpdate.notifDarurat = Boolean(notifDarurat);
-      if (aktif !== undefined) dataToUpdate.aktif = Boolean(aktif);
+      const dataToUpdate: Record<string, unknown> = {};
+      if (body.nama) dataToUpdate.nama = String(body.nama).trim();
+      if (body.noHp) dataToUpdate.noHp = normalizePhone(String(body.noHp)) || String(body.noHp).replace(/[^0-9]/g, "");
+      if (body.role) dataToUpdate.role = String(body.role).trim();
+      if (body.cabangId) dataToUpdate.cabangId = String(body.cabangId);
+      if (body.notifAduanBaru !== undefined) dataToUpdate.notifAduanBaru = Boolean(body.notifAduanBaru);
+      if (body.notifDarurat !== undefined) dataToUpdate.notifDarurat = Boolean(body.notifDarurat);
+      if (body.aktif !== undefined) dataToUpdate.aktif = Boolean(body.aktif);
 
       const updated = await prisma.petugas.update({
         where: { id: petugasId },
@@ -192,33 +275,33 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "toggle_petugas") {
-      const { petugasId, aktif } = body;
+      const petugasId = String(body.petugasId || "");
       const updated = await prisma.petugas.update({
         where: { id: petugasId },
-        data: { aktif: Boolean(aktif) },
+        data: { aktif: Boolean(body.aktif) },
       });
       return NextResponse.json({
         ok: true,
-        message: `Status WhatsApp petugas ${updated.nama} berhasil diubah ke ${updated.aktif ? "Aktif" : "Nonaktif"}.`,
+        message: `Status WhatsApp petugas ${updated.nama} diubah ke ${updated.aktif ? "Aktif" : "Nonaktif"}.`,
       });
     }
 
     if (action === "delete_petugas") {
-      const { petugasId } = body;
+      const petugasId = String(body.petugasId || "");
       const target = await prisma.petugas.findUnique({ where: { id: petugasId } });
       if (!target) {
         return NextResponse.json({ ok: false, error: "Petugas tidak ditemukan." }, { status: 404 });
       }
-
-      await prisma.petugas.delete({
-        where: { id: petugasId },
-      });
-      return NextResponse.json({ ok: true, message: `Akun petugas ${target.nama} berhasil dihapus dari WhatsApp.` });
+      await prisma.petugas.delete({ where: { id: petugasId } });
+      return NextResponse.json({ ok: true, message: `Akun petugas ${target.nama} berhasil dihapus.` });
     }
 
     return NextResponse.json({ ok: false, error: "Aksi tidak dikenali." }, { status: 400 });
-  } catch (err: any) {
-    console.error("Settings POST error:", err);
-    return NextResponse.json({ ok: false, error: err?.message || "Gagal memproses pengaturan." }, { status: 500 });
+  } catch (err: unknown) {
+    console.error("[api/settings] POST error:", err);
+    return NextResponse.json(
+      { ok: false, error: err instanceof Error ? err.message : "Gagal memproses pengaturan." },
+      { status: 500 }
+    );
   }
 }

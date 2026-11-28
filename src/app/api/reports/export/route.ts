@@ -1,54 +1,14 @@
+import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import { calculateSlaInfo } from "@/lib/sla";
+import { calculateSlaInfo, formatDurasi } from "@/lib/sla";
+import { formatWitaDateTime } from "@/lib/phone";
+import { JENIS_GANGGUAN_LABELS, STATUS_LABELS, SUMBER_ADUAN_LABELS } from "@/lib/constants";
 import QRCode from "qrcode";
 import { StatusAduan } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
-
-const JENIS_MAP: Record<string, string> = {
-  AIR_MATI: "Air Mati",
-  PIPA_BOCOR: "Pipa Bocor",
-  AIR_KERUH: "Air Keruh",
-  TEKANAN_RENDAH: "Tekanan Rendah",
-  METER_BERMASALAH: "Meter Bermasalah",
-  TAGIHAN: "Tagihan",
-  SAMBUNGAN_BARU: "Sambungan Baru",
-  LAINNYA: "Lainnya",
-};
-
-const STATUS_MAP: Record<string, string> = {
-  BARU: "Baru",
-  DIRESPONS: "Direspons",
-  PROSES: "Proses",
-  DALAM_PENGERJAAN: "Dalam Pengerjaan",
-  KENDALA: "Kendala",
-  SELESAI: "Selesai",
-  DITUNDA: "Ditunda",
-  BATAL: "Batal",
-};
-
-function formatSumberAduan(sumber: string): string {
-  if (!sumber) return "Call Center";
-  const s = String(sumber).toUpperCase();
-  if (s === "TELEPON") return "Call Center";
-  if (s === "LANGSUNG") return "Langsung";
-  if (s === "WHATSAPP") return "WhatsApp";
-  if (s === "APLIKASI" || s === "MOBILE") return "Aplikasi Mobile";
-  if (s === "DASHBOARD") return "Input Manual";
-  return sumber;
-}
-
-function formatAduanTime(date: Date): string {
-  const d = new Date(date);
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const yyyy = d.getFullYear();
-  const hh = String(d.getHours()).padStart(2, "0");
-  const min = String(d.getMinutes()).padStart(2, "0");
-  return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
-}
 
 export async function GET(req: NextRequest) {
   try {
@@ -60,6 +20,8 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const cabangParam = searchParams.get("cabangId");
     const period = searchParams.get("period") || "this_month";
+    const customStart = searchParams.get("startDate");
+    const customEnd = searchParams.get("endDate");
 
     const now = new Date();
     let startDate: Date | undefined;
@@ -67,16 +29,33 @@ export async function GET(req: NextRequest) {
 
     if (period === "today") {
       startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-      endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+      endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    } else if (period === "last_7_days") {
+      startDate = new Date(now.getTime() - 6 * 86400000);
+      startDate.setHours(0, 0, 0, 0);
+      endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    } else if (period === "last_30_days") {
+      startDate = new Date(now.getTime() - 29 * 86400000);
+      startDate.setHours(0, 0, 0, 0);
+      endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
     } else if (period === "this_month") {
       startDate = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
-      endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+      endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
     } else if (period === "last_month") {
       startDate = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0);
-      endDate = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
+      endDate = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+    } else if (period === "custom" && customStart && customEnd) {
+      const s = new Date(customStart);
+      const e = new Date(customEnd);
+      if (!isNaN(s.getTime()) && !isNaN(e.getTime())) {
+        s.setHours(0, 0, 0, 0);
+        e.setHours(23, 59, 59, 999);
+        startDate = s;
+        endDate = e;
+      }
     }
 
-    const where: any = {};
+    const where: Record<string, unknown> = {};
     let resolvedCabangName: string | null = null;
 
     if (!user.canSeeAll && user.cabangId) {
@@ -109,18 +88,18 @@ export async function GET(req: NextRequest) {
         penugasan: {
           include: { petugas: true },
           orderBy: { assignedAt: "desc" },
-          take: 1,
         },
         dokumentasi: {
           where: { isValid: true },
-          take: 1,
           orderBy: { createdAt: "desc" },
+          take: 1,
         },
       },
-      orderBy: { waktuMasuk: "asc" },
+      orderBy: [{ cabang: { nama: "asc" } }, { waktuMasuk: "desc" }],
+      take: 1000,
     });
 
-    let totalAduan = aduanList.length;
+    const totalAduan = aduanList.length;
     let totalSelesai = 0;
     let totalTelatRespon = 0;
     let selesaiTepatWaktu = 0;
@@ -131,34 +110,33 @@ export async function GET(req: NextRequest) {
       const isBatal = a.status === StatusAduan.BATAL;
 
       if (isSelesai) totalSelesai++;
-      if (sla.lateHours > 0) totalTelatRespon++;
+      if (sla.statusCode === "RESPONDED_LATE" || sla.statusCode === "ACTIVE_LATE") totalTelatRespon++;
       if (isSelesai && sla.lateHours === 0) selesaiTepatWaktu++;
 
-      let slaStatus = "Tepat waktu";
-      if (isBatal) {
-        slaStatus = "Batal";
-      } else if (sla.lateHours > 0) {
-        slaStatus = "Terlambat";
-      }
+      let slaStatus = "Menunggu";
+      if (isBatal) slaStatus = "Batal";
+      else if (sla.statusCode === "RESPONDED_ONTIME") slaStatus = "Tepat waktu";
+      else if (sla.statusCode === "RESPONDED_LATE") slaStatus = "Terlambat";
+      else if (sla.statusCode === "ACTIVE_LATE") slaStatus = `Lewat ${formatDurasi(sla.lateHours)}`;
 
       const cleanCabang = a.cabang.nama.replace(/^Cabang\s*/i, "");
-      const namaPetugas = a.penugasan?.[0]?.petugas?.nama || `Cabang ${cleanCabang}`;
+      const assignedNames = a.penugasan.map((p) => p.petugas.nama).filter(Boolean);
+      const namaPetugas = assignedNames.length > 0 ? assignedNames.join(", ") : `Tim ${cleanCabang}`;
 
       return {
         no: idx + 1,
         id: a.id,
-        waktu: formatAduanTime(a.waktuMasuk),
+        waktu: formatWitaDateTime(a.waktuMasuk),
         cabang: cleanCabang,
         pelanggan: a.namaPelanggan,
         noHp: a.noHp,
-        jenis: JENIS_MAP[a.jenisGangguan] || a.jenisGangguan,
-        sumberAduan: formatSumberAduan(a.sumberAduan),
+        jenis: JENIS_GANGGUAN_LABELS[a.jenisGangguan] || a.jenisGangguan,
+        sumberAduan: SUMBER_ADUAN_LABELS[a.sumberAduan] || a.sumberAduan,
         noPelanggan: a.noPelanggan || "-",
-        status: STATUS_MAP[a.status] || a.status,
+        status: STATUS_LABELS[a.status] || a.status,
         petugas: namaPetugas,
         sla: slaStatus,
-        keterangan: a.keterangan || "-",
-        // Detailed SLA fields for system/preview
+        keterangan: (a.keterangan || "-").slice(0, 220),
         rawStatus: a.status,
         waktuRespons: sla.waktuResponsText,
         waktuSelesai: sla.waktuSelesaiText,
@@ -166,34 +144,52 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    // Format Period Label e.g. "Bulan Lalu (08/2026)" or "Bulan Ini (09/2026)"
     let periodLabel = "Semua Periode";
     if (period === "today") {
-      const d = String(now.getDate()).padStart(2, "0");
-      const m = String(now.getMonth() + 1).padStart(2, "0");
-      periodLabel = `Hari Ini (${d}/${m}/${now.getFullYear()})`;
+      periodLabel = `Hari Ini (${formatWitaDateTime(now).slice(0, 10)})`;
+    } else if (period === "last_7_days") {
+      periodLabel = "7 Hari Terakhir";
+    } else if (period === "last_30_days") {
+      periodLabel = "30 Hari Terakhir";
     } else if (period === "this_month") {
-      const m = String(now.getMonth() + 1).padStart(2, "0");
-      periodLabel = `Bulan Ini (${m}/${now.getFullYear()})`;
+      periodLabel = `Bulan Ini (${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()})`;
     } else if (period === "last_month") {
       const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const m = String(prevDate.getMonth() + 1).padStart(2, "0");
-      periodLabel = `Bulan Lalu (${m}/${prevDate.getFullYear()})`;
+      periodLabel = `Bulan Lalu (${String(prevDate.getMonth() + 1).padStart(2, "0")}/${prevDate.getFullYear()})`;
+    } else if (period === "custom" && customStart && customEnd) {
+      periodLabel = `Periode ${customStart} s/d ${customEnd}`;
     }
 
-    const dd = String(now.getDate()).padStart(2, "0");
-    const mm = String(now.getMonth() + 1).padStart(2, "0");
     const yyyy = now.getFullYear();
-    const hh = String(now.getHours()).padStart(2, "0");
-    const min = String(now.getMinutes()).padStart(2, "0");
-    const ss = String(now.getSeconds()).padStart(2, "0");
-    const tanggalCetak = `${dd}/${mm}/${yyyy} ${hh}:${min}:${ss}`;
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const dd = String(now.getDate()).padStart(2, "0");
+    const reportCode = `LAP-${yyyy}${mm}${dd}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+    const cabangLabel =
+      resolvedCabangName ||
+      (user.canSeeAll ? "Semua Cabang" : user.cabangNama?.replace(/^Cabang\s*/i, "") || "Semua Cabang");
 
-    const cabangLabel = resolvedCabangName || (user.canSeeAll ? "Semua Cabang" : (user.cabangNama ? user.cabangNama.replace(/^Cabang\s*/i, "") : "Semua Cabang"));
-
-    const reportCode = `LAP-${yyyy}${mm}-${Math.floor(1000 + Math.random() * 9000)}`;
     const verificationUrl = `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/verify?code=${reportCode}`;
     const qrDataUrl = await QRCode.toDataURL(verificationUrl, { margin: 1, width: 140 });
+
+    // Persist immutable snapshot for QR verification (matching LOG_EXPORT_PDF)
+    await prisma.exportReportLog
+      .create({
+        data: {
+          reportCode,
+          period: periodLabel,
+          cabangLabel,
+          totalAduan,
+          createdBy: user.nama,
+          snapshotJson: JSON.stringify({
+            totalAduan,
+            totalSelesai,
+            totalTelatRespon,
+            selesaiTepatWaktu,
+            generatedAt: now.toISOString(),
+          }),
+        },
+      })
+      .catch(() => {});
 
     return NextResponse.json({
       ok: true,
@@ -201,7 +197,7 @@ export async function GET(req: NextRequest) {
         reportCode,
         verificationUrl,
         qrDataUrl,
-        tanggalCetak,
+        tanggalCetak: formatWitaDateTime(now),
         generatedAt: now.toLocaleString("id-ID"),
         generatedBy: user.nama,
         periodLabel,
@@ -216,8 +212,11 @@ export async function GET(req: NextRequest) {
       },
       rows,
     });
-  } catch (err: any) {
-    console.error("Export report error:", err);
-    return NextResponse.json({ ok: false, error: err?.message || "Gagal menyiapkan laporan." }, { status: 500 });
+  } catch (err: unknown) {
+    console.error("[api/reports/export] GET error:", err);
+    return NextResponse.json(
+      { ok: false, error: err instanceof Error ? err.message : "Gagal menyiapkan laporan." },
+      { status: 500 }
+    );
   }
 }

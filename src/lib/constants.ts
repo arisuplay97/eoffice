@@ -78,10 +78,12 @@ export const JENIS_GANGGUAN_LABELS: Record<JenisGangguan, string> = {
 
 export const SUMBER_ADUAN_LABELS: Record<string, string> = {
   [SumberAduan.WHATSAPP]: "WhatsApp",
+  [SumberAduan.APLIKASI]: "Aplikasi Mobile",
+  [SumberAduan.FACEBOOK]: "Facebook Messenger",
+  [SumberAduan.INSTAGRAM]: "Instagram",
   [SumberAduan.DASHBOARD]: "Input Manual",
-  [SumberAduan.TELEPON]: "Telepon",
+  [SumberAduan.TELEPON]: "Call Center",
   [SumberAduan.LANGSUNG]: "Datang Langsung",
-  APLIKASI: "Aplikasi Mobile",
   MOBILE: "Aplikasi Mobile",
 };
 

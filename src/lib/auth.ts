@@ -1,13 +1,13 @@
 import { SignJWT, jwtVerify, type JWTPayload } from "jose";
 import { cookies } from "next/headers";
 import { Role } from "@prisma/client";
+import { getRequiredJwtSecret } from "@/lib/crypto";
 
 const COOKIE_NAME = "tiara_session";
 const ALG = "HS256";
 
 function getSecret(): Uint8Array {
-  const secret = process.env.JWT_SECRET || "siaga_tiara_perumdam_lombok_tengah_super_secret_jwt_key_9482750172348912";
-  return new TextEncoder().encode(secret);
+  return new TextEncoder().encode(getRequiredJwtSecret());
 }
 
 export type SessionUser = {

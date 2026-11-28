@@ -1,287 +1,419 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
-import Header from "@/components/Header";
-import Sidebar from "@/components/Sidebar";
-import HeroSection from "@/components/HeroSection";
-import TablesSection from "@/components/TablesSection";
-import BottomAnalyticsSection from "@/components/BottomAnalyticsSection";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
+import { AlertCircle, Building2, RefreshCw } from "lucide-react";
+import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
+import { DashboardTopbar } from "@/components/dashboard/DashboardTopbar";
+import { KpiGrid } from "@/components/dashboard/KpiGrid";
+import { WorkloadSection } from "@/components/dashboard/WorkloadSection";
+import { AnalyticsSection } from "@/components/dashboard/AnalyticsSection";
+import { AgentPerformanceSection } from "@/components/dashboard/AgentPerformanceSection";
+import { RecentActivitySection } from "@/components/dashboard/RecentActivitySection";
+import { RightInfoPanel } from "@/components/dashboard/RightInfoPanel";
+import { OperationalViews } from "@/components/dashboard/OperationalViews";
+import type {
+  DashboardPayload,
+  DashboardSectionKey,
+  DashboardTicketRow,
+} from "@/components/dashboard/types";
 import ModalInputAduan from "@/components/ModalInputAduan";
 import ModalAksiAduan from "@/components/ModalAksiAduan";
-import ModalAlihkanCabang from "@/components/ModalAlihkanCabang";
 import ModalDetailAduan from "@/components/ModalDetailAduan";
+import ModalAlihkanCabang from "@/components/ModalAlihkanCabang";
 import ModalExportLaporan from "@/components/ModalExportLaporan";
 import ModalPengaturan from "@/components/ModalPengaturan";
 import AnnouncementPopup from "@/components/AnnouncementPopup";
 import { useAduanBaru } from "@/hooks/useAduanBaru";
-import { MessageSquare } from "lucide-react";
-import Link from "next/link";
+import { formatRelative } from "@/lib/utils";
 
 export default function DashboardPage() {
-  const [data, setData] = useState<any | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+
+  // Navigation & Responsive Shell State
+  const [activeSection, setActiveSection] = useState<DashboardSectionKey>("dashboard");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [rightDrawerOpen, setRightDrawerOpen] = useState(false);
 
   // Filters
+  const [period, setPeriod] = useState("all");
+  const [customStart, setCustomStart] = useState("");
+  const [customEnd, setCustomEnd] = useState("");
   const [filterCabang, setFilterCabang] = useState("Semua");
-  const [filterWilayah, setFilterWilayah] = useState("Semua");
-  const [filterPeriod, setFilterPeriod] = useState("this_month");
-  const [filterSelesaiPeriod, setFilterSelesaiPeriod] = useState("bulan_ini");
-
-  // UI state
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [refreshCountdown, setRefreshCountdown] = useState(60);
+  const [selesaiPeriod, setSelesaiPeriod] = useState("bulan_ini");
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusDrilldown, setStatusDrilldown] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (typeof window !== "undefined" && window.innerWidth < 1024) {
-      setSidebarOpen(false);
-    }
-  }, []);
+  // Data State
+  const [data, setData] = useState<DashboardPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  // Modals
-  const [modalInputOpen, setModalInputOpen] = useState(false);
-  const [selectedAksiAduan, setSelectedAksiAduan] = useState<any | null>(null);
-  const [selectedAlihkanAduan, setSelectedAlihkanAduan] = useState<any | null>(null);
+  // Modals State
+  const [inputModalOpen, setInputModalOpen] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [detailAduanId, setDetailAduanId] = useState<string | null>(null);
-  const [modalExportOpen, setModalExportOpen] = useState(false);
-  const [modalSettingsOpen, setModalSettingsOpen] = useState(false);
+  const [aksiAduan, setAksiAduan] = useState<DashboardTicketRow | null>(null);
+  const [alihkanAduan, setAlihkanAduan] = useState<DashboardTicketRow | null>(null);
 
-  // Announcement popup for new aduan
-  const { pendingAduan, dismiss: dismissAduan, dismissAll: dismissAllAduan } = useAduanBaru(data?.user?.role);
-
-  const fetchDashboardData = useCallback(async (isBackground = false) => {
-    if (!isBackground) setLoading(true);
-    try {
-      const params = new URLSearchParams({
-        cabang: filterCabang,
-        wilayah: filterWilayah,
-        period: filterPeriod,
-        selesaiPeriod: filterSelesaiPeriod,
-      });
-      const res = await fetch(`/api/dashboard?${params.toString()}`);
-      if (res.status === 401) {
-        window.location.href = "/login";
-        return;
-      }
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
-        throw new Error(json.error || "Gagal memuat data dashboard.");
-      }
-      setData(json);
-      setRefreshCountdown(60);
+  const fetchDashboard = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading((prev) => (data ? prev : true));
+      setRefreshing(true);
       setError(null);
-    } catch (err: any) {
-      console.error(err);
-      setError(err.message || "Terjadi kesalahan jaringan.");
-    } finally {
-      setLoading(false);
-    }
-  }, [filterCabang, filterWilayah, filterPeriod, filterSelesaiPeriod]);
 
-  useEffect(() => {
-    fetchDashboardData();
-  }, [fetchDashboardData]);
-
-  // Refresh Countdown Timer
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setRefreshCountdown((prev) => {
-        if (prev <= 1) {
-          fetchDashboardData(true);
-          return 60;
+      try {
+        const qs = new URLSearchParams({
+          period,
+          cabang: filterCabang,
+          selesaiPeriod,
+        });
+        if (period === "custom" && customStart && customEnd) {
+          qs.set("startDate", customStart);
+          qs.set("endDate", customEnd);
         }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [fetchDashboardData]);
 
-  const handleResetFilter = () => {
-    setFilterCabang("Semua");
-    setFilterWilayah("Semua");
-    setFilterPeriod("this_month");
+        const res = await fetch(`/api/dashboard?${qs.toString()}`, {
+          cache: "no-store",
+        });
+        if (res.status === 401) {
+          router.push("/login");
+          return;
+        }
+        const json = await res.json();
+        if (!res.ok || !json.ok) {
+          throw new Error(json.error || "Gagal memuat data dashboard.");
+        }
+        setData(json as DashboardPayload);
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Gagal terhubung ke server.");
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [period, filterCabang, selesaiPeriod, customStart, customEnd, router]
+  );
+
+  useEffect(() => {
+    fetchDashboard(false);
+  }, [fetchDashboard]);
+
+  // Auto-refresh every 45 seconds
+  useEffect(() => {
+    const id = setInterval(() => fetchDashboard(true), 45_000);
+    return () => clearInterval(id);
+  }, [fetchDashboard]);
+
+  // Smart new-ticket notification hook (baseline diffed)
+  const { allBaruAduan, pendingAduan, dismiss, dismissAll } = useAduanBaru(data?.user?.role);
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    router.push("/login");
+    router.refresh();
   };
 
+  // Global search automatically switches to Ticketing view if user types while on Overview
+  const handleSearchChange = (q: string) => {
+    setSearchQuery(q);
+    if (q.trim().length >= 2 && activeSection === "dashboard") {
+      setActiveSection("ticketing");
+    }
+  };
+
+  const overviewTabs: Array<{ key: DashboardSectionKey; label: string }> = [
+    { key: "dashboard", label: "Overview" },
+    { key: "ticketing", label: "Tickets & Queue" },
+    { key: "agents", label: "Branch Performance" },
+    { key: "integrations", label: "API Integrations" },
+  ];
+
+  const canRejectPhoto =
+    data?.user?.canSeeAll ||
+    data?.user?.role === "ADMIN_PUSAT" ||
+    data?.user?.role === "SUPER_ADMIN" ||
+    data?.user?.role === "DIREKSI";
+
   return (
-    <div className="flex h-screen overflow-hidden bg-[var(--bg-app)] text-neutral-900 dark:text-neutral-100 transition-colors duration-150">
-      {/* Sidebar Navigation */}
-      <Sidebar
-        isOpen={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
-        canSeeAll={data?.user?.canSeeAll ?? true}
-        filterCabang={filterCabang}
-        setFilterCabang={setFilterCabang}
-        filterWilayah={filterWilayah}
-        setFilterWilayah={setFilterWilayah}
-        filterPeriod={filterPeriod}
-        setFilterPeriod={setFilterPeriod}
-        onApplyFilter={() => fetchDashboardData()}
-        onResetFilter={handleResetFilter}
-        onOpenInputAduan={() => setModalInputOpen(true)}
-        summary={{
-          aduanBulanIni: data?.cards?.aduanMasuk || 0,
-          prioritasTinggi: data?.cards?.prioritasTinggi || 0,
-          lewatSLA: data?.cards?.lewatSLA || 0,
-        }}
-        crmOpenCount={data?.chatAdmin?.openCount || 0}
+    <div className="min-h-screen w-full bg-[#0D0E11] text-[#F3F4F6] flex">
+      {/* 1. LEFT VERTICAL SIDEBAR */}
+      <DashboardSidebar
         user={data?.user}
+        activeSection={activeSection}
+        onSelectSection={(sec) => {
+          setStatusDrilldown(null);
+          setActiveSection(sec);
+        }}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+        openInboxCount={data?.chatAdmin?.openCount ?? 0}
+        activeTicketsCount={(data?.cards?.aduanAktif ?? 0) + (data?.cards?.aduanBaru ?? 0)}
+        overdueCount={data?.cards?.lewatSla ?? 0}
+        onOpenInputAduan={() => setInputModalOpen(true)}
+        onOpenExport={() => setExportModalOpen(true)}
+        onOpenSettings={() => setSettingsModalOpen(true)}
+        onLogout={handleLogout}
       />
 
-      {/* Main Content Area */}
-      <div className="flex flex-1 flex-col overflow-hidden">
-        {/* Top Header */}
-        <Header
-          user={
-            data?.user || {
-              nama: "Memuat...",
-              role: "Staf",
-              canSeeAll: false,
-            }
-          }
-          onRefresh={() => fetchDashboardData()}
-          onOpenInputAduan={() => setModalInputOpen(true)}
-          onOpenExport={() => setModalExportOpen(true)}
-          onOpenSettings={
-            data?.user?.canSeeAll ? () => setModalSettingsOpen(true) : undefined
-          }
-          onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
-          sidebarOpen={sidebarOpen}
-          refreshSeconds={refreshCountdown}
-          unreadCount={data?.chatAdmin?.openCount || 0}
+      {/* 2. CENTER WORKSPACE (Topbar + Main Content) */}
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
+        <DashboardTopbar
+          user={data?.user}
+          activeSection={activeSection}
           searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
+          onSearchChange={handleSearchChange}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          onToggleRightPanel={() => setRightDrawerOpen(true)}
+          onOpenExport={() => setExportModalOpen(true)}
+          onOpenInputAduan={() => setInputModalOpen(true)}
+          onRefresh={() => fetchDashboard(true)}
+          refreshing={refreshing}
+          notifications={allBaruAduan}
+          onSelectNotification={(id) => setDetailAduanId(id)}
         />
 
-        {/* Scrollable Dashboard View */}
-        <main className="flex-1 overflow-y-auto px-4 py-5 lg:px-7 space-y-6">
+        <main className="flex-1 px-4 sm:px-5 lg:px-6 py-4 space-y-5 max-w-[1440px] w-full mx-auto">
+          {/* Sub-Header Bar (matching Tessera "Your work" + horizontal underline tabs + Live metadata) */}
+          <div className="border-b border-[#24262F] pb-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+              <div>
+                <h1 className="text-base sm:text-lg font-semibold tracking-tight text-[#F3F4F6]">
+                  PDAM Omnichannel CRM Dashboard
+                </h1>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Branch filter for Admin Pusat / Direksi */}
+                {data?.user?.canSeeAll && data.branches?.length > 0 && (
+                  <div className="flex items-center gap-1.5 h-7 px-2 rounded-md bg-[#17181D] border border-[#252730]">
+                    <Building2 className="w-3.5 h-3.5 text-[#6B7280]" />
+                    <select
+                      value={filterCabang}
+                      onChange={(e) => setFilterCabang(e.target.value)}
+                      className="bg-transparent text-xs text-[#E5E7EB] outline-none cursor-pointer pr-1"
+                    >
+                      <option value="Semua" className="bg-[#17181D]">All Branches</option>
+                      {data.branches.map((b) => (
+                        <option key={b.id} value={b.id} className="bg-[#17181D]">
+                          {b.nama}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {data?.generatedAt && (
+                  <span className="hidden sm:inline text-[11px] text-[#6B7280]">
+                    Updated {formatRelative(data.generatedAt)}
+                  </span>
+                )}
+
+                <span className="inline-flex items-center gap-1.5 h-6 px-2 rounded-full bg-[#17181D] border border-[#252730] text-[11px] font-medium text-[#E5E7EB]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-live-dot" />
+                  Live
+                </span>
+              </div>
+            </div>
+
+            {/* Clean Underline Tabs */}
+            <div className="flex items-center gap-1 overflow-x-auto -mb-px">
+              {overviewTabs.map((t) => {
+                const isActive =
+                  activeSection === t.key ||
+                  (t.key === "ticketing" &&
+                    (activeSection === "conversations" || activeSection === "customers")) ||
+                  (t.key === "integrations" && activeSection === "automation");
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setActiveSection(t.key)}
+                    className={`relative px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                      isActive ? "text-[#F3F4F6]" : "text-[#6B7280] hover:text-[#D1D5DB]"
+                    }`}
+                  >
+                    {t.label}
+                    {isActive && (
+                      <motion.span
+                        layoutId="dashboard-main-tab"
+                        transition={{ type: "spring", stiffness: 500, damping: 38 }}
+                        className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#F3F4F6] rounded-full"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Error State */}
           {error && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-800 flex items-center justify-between">
-              <span>{error}</span>
+            <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/25 flex flex-wrap items-center justify-between gap-3 text-xs text-red-300">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <span>{error}</span>
+              </div>
               <button
                 type="button"
-                onClick={() => fetchDashboardData()}
-                className="underline hover:no-underline"
+                onClick={() => fetchDashboard(false)}
+                className="h-7 px-3 rounded-md bg-red-500/20 hover:bg-red-500/30 text-red-200 font-medium flex items-center gap-1.5"
               >
+                <RefreshCw className="w-3 h-3" />
                 Coba Lagi
               </button>
             </div>
           )}
 
-          {/* Active Live Alerts */}
-          {data?.chatAdmin?.openCount > 0 && (
-            <div className="flex items-center justify-between rounded-2xl border border-sky-500/20 bg-sky-500/10 p-3.5 text-xs text-sky-900 dark:text-sky-200 shadow-sm">
-              <div className="flex items-center gap-2.5">
-                <MessageSquare className="h-4 w-4 text-sky-600 dark:text-sky-400 animate-pulse" />
-                <span>
-                  Terdapat <strong>{data.chatAdmin.openCount} pesan WhatsApp pelanggan</strong> yang
-                  meminta bantuan admin dan belum ditanggapi.
-                </span>
-              </div>
-              <Link
-                href="/crm"
-                className="font-semibold text-sky-600 dark:text-sky-400 hover:underline shrink-0 ml-3"
-              >
-                Buka CRM Inbox &rarr;
-              </Link>
+          {/* MAIN DASHBOARD OVERVIEW (Tessera Visual Hierarchy) */}
+          {activeSection === "dashboard" ? (
+            <div className="space-y-5">
+              {/* 1. Six KPI Cards */}
+              <KpiGrid kpis={data?.kpis} loading={loading && !data} />
+
+              {/* 2. Workload Distribution (6 statuses) */}
+              <WorkloadSection
+                workload={data?.workload}
+                loading={loading && !data}
+                onSelectStatusFilter={(statusKey) => {
+                  setStatusDrilldown(statusKey);
+                  setActiveSection("ticketing");
+                }}
+              />
+
+              {/* 3. Analytics: Conversation Trends + Channel Distribution */}
+              <AnalyticsSection
+                trends={data?.conversationTrends}
+                channels={data?.channelDistribution}
+                period={period}
+                onPeriodChange={setPeriod}
+                customStart={customStart}
+                customEnd={customEnd}
+                onCustomDateChange={(s, e) => {
+                  setCustomStart(s);
+                  setCustomEnd(e);
+                }}
+                loading={loading && !data}
+              />
+
+              {/* 4. Agent Performance + Dominant Disturbance Categories */}
+              <AgentPerformanceSection
+                agents={data?.agentPerformance}
+                dominantDisturbances={data?.dominantDisturbances}
+                loading={loading && !data}
+              />
+
+              {/* 5. Recent Activity Feed */}
+              <RecentActivitySection
+                items={data?.recentActivity}
+                loading={loading && !data}
+                onSelectAduan={(id) => setDetailAduanId(id)}
+                onViewAll={() => setActiveSection("ticketing")}
+              />
             </div>
+          ) : data ? (
+            <OperationalViews
+              section={activeSection}
+              data={data}
+              searchQuery={searchQuery}
+              initialStatusFilter={statusDrilldown}
+              selesaiPeriod={selesaiPeriod}
+              onSelesaiPeriodChange={setSelesaiPeriod}
+              onOpenDetail={(row) => setDetailAduanId(row.id)}
+              onOpenAksi={(row) => setAksiAduan(row)}
+              onOpenAlihkan={(row) => setAlihkanAduan(row)}
+            />
+          ) : (
+            <div className="h-64 rounded-lg border border-[#24262F] skeleton-dark" />
           )}
-
-          {/* 1. TOP HERO: GREETING + 5 HORIZONTAL KPI METRIC CARDS + DUAL SPLINE WAVE CHART */}
-          <HeroSection
-            user={data?.user || { nama: "Administrator", role: "ADMIN_PUSAT" }}
-            cards={
-              data?.cards || {
-                aduanMasuk: 0,
-                aduanAktif: 0,
-                lewatSLA: 0,
-                selesai: 0,
-                prioritasTinggi: 0,
-                cabangTerbaik: { nama: "-", persen: "0%", durasi: "-", total: 0 },
-                responsAwal: 0,
-                responsTepatWaktu: 0,
-              }
-            }
-            trendData={data?.charts?.trend7Days || []}
-          />
-
-          {/* 2. CARD POSISI ADUAN (TABLES SECTION) */}
-          <TablesSection
-            tables={
-              data?.tables || {
-                fokus: [],
-                terbaru: [],
-                selesai: [],
-              }
-            }
-            canSeeAll={data?.user?.canSeeAll ?? true}
-            selesaiPeriod={filterSelesaiPeriod}
-            setSelesaiPeriod={setFilterSelesaiPeriod}
-            onOpenAksi={(aduan) => setSelectedAksiAduan(aduan)}
-            onOpenAlihkan={(aduan) => setSelectedAlihkanAduan(aduan)}
-            onOpenDetail={(id) => setDetailAduanId(id)}
-            externalSearchQuery={searchQuery}
-          />
-
-          {/* 3. BOTTOM ANALYTICS: DISTRIBUSI STATUS ADUAN (LIST) + AGING GANGGUAN + CABANG TERBANYAK + PERINGKAT CABANG */}
-          <BottomAnalyticsSection
-            statusCounts={data?.charts?.statusCounts || {}}
-            cabangRanking={data?.charts?.cabangRanking || []}
-          />
-
-          <div className="h-6" />
         </main>
       </div>
 
-      {/* MODALS */}
+      {/* 3. RIGHT INFORMATION PANEL (272px on xl+, drawer on <xl) */}
+      <RightInfoPanel
+        user={data?.user}
+        data={data?.rightPanel}
+        loading={loading && !data}
+        drawerOpen={rightDrawerOpen}
+        onCloseDrawer={() => setRightDrawerOpen(false)}
+        onSelectAduan={(id) => {
+          setRightDrawerOpen(false);
+          setDetailAduanId(id);
+        }}
+        onOpenInputAduan={() => {
+          setRightDrawerOpen(false);
+          setInputModalOpen(true);
+        }}
+        onOpenExport={() => {
+          setRightDrawerOpen(false);
+          setExportModalOpen(true);
+        }}
+        onRefresh={() => fetchDashboard(true)}
+      />
+
+      {/* MODALS & SMART INCOMING ADUAN POPUP */}
       <ModalInputAduan
-        isOpen={modalInputOpen}
-        onClose={() => setModalInputOpen(false)}
-        onSuccess={() => fetchDashboardData()}
+        isOpen={inputModalOpen}
+        onClose={() => setInputModalOpen(false)}
+        onSuccess={() => fetchDashboard(true)}
         userCabangId={data?.user?.cabangId}
+        userCabangNama={data?.user?.cabangNama}
         canSeeAll={data?.user?.canSeeAll ?? true}
       />
 
       <ModalAksiAduan
-        aduan={selectedAksiAduan}
-        isOpen={!!selectedAksiAduan}
-        onClose={() => setSelectedAksiAduan(null)}
-        onSuccess={() => fetchDashboardData()}
-      />
-
-      <ModalAlihkanCabang
-        aduan={selectedAlihkanAduan}
-        isOpen={!!selectedAlihkanAduan}
-        onClose={() => setSelectedAlihkanAduan(null)}
-        onSuccess={() => fetchDashboardData()}
+        isOpen={Boolean(aksiAduan)}
+        onClose={() => setAksiAduan(null)}
+        onSuccess={() => fetchDashboard(true)}
+        aduan={aksiAduan}
       />
 
       <ModalDetailAduan
-        aduanId={detailAduanId}
-        isOpen={!!detailAduanId}
+        isOpen={Boolean(detailAduanId)}
         onClose={() => setDetailAduanId(null)}
+        aduanId={detailAduanId}
+        canRejectPhoto={Boolean(canRejectPhoto)}
+        onOpenAksi={(row) => setAksiAduan(row)}
+        onChanged={() => fetchDashboard(true)}
+      />
+
+      <ModalAlihkanCabang
+        isOpen={Boolean(alihkanAduan)}
+        onClose={() => setAlihkanAduan(null)}
+        onSuccess={() => fetchDashboard(true)}
+        aduan={alihkanAduan}
       />
 
       <ModalExportLaporan
-        isOpen={modalExportOpen}
-        onClose={() => setModalExportOpen(false)}
+        isOpen={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
         user={data?.user}
       />
 
-      {data?.user?.canSeeAll && (
-        <ModalPengaturan
-          isOpen={modalSettingsOpen}
-          onClose={() => setModalSettingsOpen(false)}
-        />
-      )}
+      <ModalPengaturan
+        isOpen={settingsModalOpen}
+        onClose={() => {
+          setSettingsModalOpen(false);
+          fetchDashboard(true);
+        }}
+      />
 
-      {/* Announcement Popup for new aduan */}
       <AnnouncementPopup
         items={pendingAduan}
-        onDismiss={dismissAduan}
-        onDismissAll={dismissAllAduan}
-        onViewDetail={(id) => setDetailAduanId(id)}
-        onDashboardRefresh={() => fetchDashboardData()}
+        onDismiss={dismiss}
+        onDismissAll={dismissAll}
+        onViewDetail={(id) => {
+          dismiss(id);
+          setDetailAduanId(id);
+        }}
+        onDashboardRefresh={() => fetchDashboard(true)}
       />
     </div>
   );

@@ -1,164 +1,252 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Building2, Lock, AlertCircle, Eye, EyeOff } from "lucide-react";
-import { CABANG_LIST } from "@/lib/constants";
+import { motion } from "framer-motion";
+import {
+  AlertCircle,
+  ArrowRight,
+  Building2,
+  Droplets,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  Moon,
+  ShieldCheck,
+  Sun,
+} from "lucide-react";
+import { useTheme } from "@/components/ThemeProvider";
+
+const ACCOUNT_OPTIONS = [
+  { group: "Kantor Pusat", items: [
+    { value: "admin", label: "Admin Pusat — Command Center" },
+    { value: "direksi", label: "Direksi — Executive Monitoring" },
+  ]},
+  { group: "Unit Pelayanan Cabang", items: [
+    { value: "cabang_pry", label: "Cabang Praya" },
+    { value: "cabang_pte", label: "Cabang Praya Tengah" },
+    { value: "cabang_prb", label: "Cabang Praya Barat" },
+    { value: "cabang_pbd", label: "Cabang Praya Barat Daya" },
+    { value: "cabang_prt", label: "Cabang Praya Timur" },
+    { value: "cabang_pjt", label: "Cabang Pujut" },
+    { value: "cabang_jgt", label: "Cabang Jonggat" },
+    { value: "cabang_btk", label: "Cabang Batukliang" },
+    { value: "cabang_bku", label: "Cabang Batukliang Utara" },
+    { value: "cabang_kpg", label: "Cabang Kopang" },
+    { value: "cabang_jnp", label: "Cabang Janapria" },
+    { value: "cabang_pgr", label: "Cabang Pringgarata" },
+  ]},
+];
 
 export default function LoginClient() {
   const router = useRouter();
-  const params = useSearchParams();
-  const next = params.get("next") || "/dashboard";
+  const searchParams = useSearchParams();
+  const nextPath = searchParams.get("next") || "/dashboard";
+  const { theme, toggleTheme } = useTheme();
 
-  const [selectedCabang, setSelectedCabang] = useState("admin");
-  const [pinOrPass, setPinOrPass] = useState("");
-  const [showPass, setShowPass] = useState(false);
+  const [username, setUsername] = useState("admin");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
-    setLoading(true);
+    setError("");
+    if (!username.trim() || !password.trim()) {
+      setError("Pilih unit kerja dan masukkan PIN atau kata sandi.");
+      return;
+    }
 
+    setLoading(true);
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          username: selectedCabang,
-          pin: pinOrPass.trim(),
-          password: pinOrPass.trim(),
-        }),
+        body: JSON.stringify({ username, password }),
       });
-
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Autentikasi gagal. Periksa kembali PIN atau password Anda.");
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        setError(json.error || "Autentikasi gagal. Periksa kembali kredensial Anda.");
+        setLoading(false);
+        return;
       }
 
-      router.push(next);
+      const safeNext = nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/dashboard";
+      router.push(safeNext);
       router.refresh();
-    } catch (err: any) {
-      setError(err.message || "Terjadi kendala saat menghubungkan ke server.");
-    } finally {
+    } catch {
+      setError("Tidak dapat terhubung ke server. Periksa koneksi jaringan Anda.");
       setLoading(false);
     }
-  };
+  }
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#090b0e] px-4 py-12 text-slate-100 antialiased selection:bg-sky-500/30 selection:text-sky-200">
-      {/* Subtle Background Radial Glow (Restored from previous design) */}
-      <div className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 h-[550px] w-[750px] rounded-full bg-gradient-to-tr from-sky-600/10 via-cyan-500/10 to-indigo-600/5 blur-[120px]" />
-      <div className="pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 h-64 w-full max-w-4xl bg-gradient-to-t from-sky-950/20 to-transparent blur-3xl" />
+    <div className="min-h-screen w-full bg-[#0D0E11] text-[#F3F4F6] flex flex-col justify-between relative overflow-hidden">
+      {/* Subtle architectural hairline grid — flat, no neon glow */}
+      <div
+        className="pointer-events-none absolute inset-0 opacity-[0.035]"
+        style={{
+          backgroundImage:
+            "linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)",
+          backgroundSize: "48px 48px",
+        }}
+      />
 
-      {/* Main Container */}
-      <div className="relative z-10 w-full max-w-sm sm:max-w-md">
-        {/* Top Logo and Titles */}
-        <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-2xl bg-white p-2.5 shadow-2xl shadow-black/50 ring-1 ring-white/20">
-            <img
-              src="/logo.png"
-              alt="Logo PERUMDAM Tirta Ardhia Rinjani"
-              className="h-full w-auto object-contain"
-            />
+      {/* Minimal top strip */}
+      <header className="relative z-10 w-full max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-md bg-[#3B82F6] flex items-center justify-center">
+            <Droplets className="w-4 h-4 text-white" />
           </div>
-
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-            SIAGA TIARA
-          </h1>
-          <p className="mt-2 text-sm sm:text-base text-slate-300 font-medium leading-relaxed">
-            Perumdam Tirta Ardhia Rinjani Kabupaten Lombok Tengah
-          </p>
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-semibold tracking-tight text-[#F3F4F6]">SIAGA TIARA</span>
+            <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[#1E2027] text-[#9CA3AF] border border-[#252730]">
+              v2.5
+            </span>
+          </div>
         </div>
+        <div className="flex items-center gap-3 text-xs text-[#9CA3AF]">
+          <div className="flex items-center gap-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-live-dot" />
+            <span className="hidden sm:inline">PERUMDAM Tirta Ardhia Rinjani</span>
+            <span className="sm:hidden">Sistem Aktif</span>
+          </div>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            title={theme === "dark" ? "Beralih ke Light Mode" : "Beralih ke Dark Mode"}
+            className="h-7 w-7 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
+          >
+            {theme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      </header>
 
-        {/* Clean Login Card */}
-        <div className="rounded-2xl border border-white/20 bg-white p-6 sm:p-7 shadow-2xl shadow-black/60 text-slate-900">
-          <div className="mb-5">
-            <h2 className="text-base font-bold text-slate-900">
-              Masuk ke Sistem
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Masukkan kredensial akun Anda
+      {/* Main Centered Enterprise Auth Panel */}
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-8">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+          className="w-full max-w-[410px]"
+        >
+          <div className="mb-6 text-center sm:text-left">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F3F4F6]">
+              Masuk ke Workspace
+            </h1>
+            <p className="mt-1.5 text-sm text-[#9CA3AF]">
+              Omnichannel CRM &amp; Monitoring Layanan Gangguan PDAM Lombok Tengah.
             </p>
           </div>
 
-          {error && (
-            <div className="mb-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
-              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-            {/* Account Selector */}
-            <div>
-              <label className="mb-1.5 block font-semibold text-slate-700">
-                Pilih Akun Petugas / Cabang
-              </label>
-              <div className="relative">
-                <Building2 className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <select
-                  value={selectedCabang}
-                  onChange={(e) => setSelectedCabang(e.target.value)}
-                  className="w-full appearance-none rounded-lg border border-slate-200 bg-slate-50/50 pl-9 pr-8 py-2.5 text-xs font-medium text-slate-800 transition hover:bg-slate-50 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-600"
+          <div className="bg-[#17181D] border border-[#252730] rounded-lg p-5 sm:p-6">
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {error && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  className="flex items-start gap-2.5 p-3 rounded-md bg-red-500/10 border border-red-500/25 text-xs text-red-300"
                 >
-                  <option value="admin">Admin Pusat (Semua 12 Cabang)</option>
-                  <option value="direksi">Direksi Operasional</option>
-                  <optgroup label="Cabang Pelayanan (12 Unit)">
-                    {CABANG_LIST.map((c) => (
-                      <option key={c.kode} value={`cabang_${c.kode.toLowerCase()}`}>
-                        {c.nama.startsWith("Cabang ") ? c.nama : `Cabang ${c.nama}`} ({c.wilayah})
-                      </option>
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </motion.div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="login-account"
+                  className="block text-xs font-medium text-[#9CA3AF] mb-1.5"
+                >
+                  Unit Kerja / Akun Operator
+                </label>
+                <div className="relative">
+                  <Building2 className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <select
+                    id="login-account"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    disabled={loading}
+                    className="enterprise-input pl-9 pr-8 h-10 appearance-none cursor-pointer"
+                  >
+                    {ACCOUNT_OPTIONS.map((grp) => (
+                      <optgroup key={grp.group} label={grp.group} className="bg-[#17181D] text-[#9CA3AF]">
+                        {grp.items.map((opt) => (
+                          <option key={opt.value} value={opt.value} className="bg-[#17181D] text-[#F3F4F6]">
+                            {opt.label}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
-                  </optgroup>
-                </select>
+                  </select>
+                </div>
               </div>
-            </div>
 
-            {/* Password / PIN */}
-            <div>
-              <label className="mb-1.5 block font-semibold text-slate-700">
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <input
-                  type={showPass ? "text" : "password"}
-                  value={pinOrPass}
-                  onChange={(e) => setPinOrPass(e.target.value)}
-                  placeholder="Masukkan password atau PIN (123456)"
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50/50 pl-9 pr-10 py-2.5 font-mono text-xs text-slate-800 placeholder:text-slate-400 transition hover:bg-slate-50 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-blue-600"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPass(!showPass)}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 transition"
-                  title={showPass ? "Sembunyikan" : "Tampilkan"}
-                  tabIndex={-1}
+              <div>
+                <label
+                  htmlFor="login-secret"
+                  className="block text-xs font-medium text-[#9CA3AF] mb-1.5"
                 >
-                  {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
+                  PIN Akses atau Kata Sandi
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="login-secret"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Masukkan PIN atau kata sandi"
+                    autoComplete="current-password"
+                    disabled={loading}
+                    className="enterprise-input pl-9 pr-10 h-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    tabIndex={-1}
+                    aria-label={showPassword ? "Sembunyikan sandi" : "Tampilkan sandi"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#6B7280] hover:text-[#F3F4F6] transition-colors"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full h-10 mt-2 rounded-md bg-[#F3F4F6] hover:bg-white text-[#0D0E11] font-medium text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Memverifikasi...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Masuk Dashboard</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            </form>
+
+            <div className="mt-5 pt-4 border-t border-[#252730] flex items-center justify-between text-[11px] text-[#6B7280]">
+              <span className="flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                Sesi terenkripsi HTTP-Only
+              </span>
+              <span>12 Unit Cabang</span>
             </div>
+          </div>
+        </motion.div>
+      </main>
 
-            {/* Submit Button */}
-            <button
-              type="submit"
-              disabled={loading}
-              className="mt-2 w-full rounded-lg bg-[#0d1527] hover:bg-[#1e293b] text-white py-2.5 text-xs font-semibold shadow-sm transition active:scale-[0.99] disabled:opacity-50"
-            >
-              {loading ? "Memvalidasi Akses..." : "Masuk"}
-            </button>
-          </form>
-        </div>
-
-        {/* Footer Note */}
-        <div className="mt-8 text-center text-xs text-slate-500 font-medium">
-          &copy; 2026 PERUMDAM Tirta Ardhia Rinjani
-        </div>
-      </div>
+      <footer className="relative z-10 w-full py-4 text-center text-[11px] text-[#6B7280]">
+        © {new Date().getFullYear()} PERUMDAM Tirta Ardhia Rinjani — SIAGA TIARA Enterprise
+      </footer>
     </div>
   );
 }

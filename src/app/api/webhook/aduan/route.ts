@@ -1,57 +1,25 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { StatusAduan, Prioritas, JenisGangguan, SumberAduan, TipeDokumentasi } from "@prisma/client";
-import { generateAduanId } from "@/lib/utils";
+import { buildMobileCorsHeaders, isMobileApiAction, routeMobileApiRequest } from "@/lib/mobile-api";
+import { AduanDomainError, createAduan } from "@/lib/aduan-service";
+import { normalizePhone, phoneLookupVariants } from "@/lib/phone";
+import { saveUpload } from "@/lib/storage";
+import { verifyHashedToken } from "@/lib/crypto";
 
 export const dynamic = "force-dynamic";
 
-function normalizeJenisGangguan(input?: string): JenisGangguan {
-  if (!input) return JenisGangguan.LAINNYA;
-  const str = input.toUpperCase().replace(/\s+/g, "_");
-  if (str.includes("AIR_MATI") || str.includes("MATI")) return JenisGangguan.AIR_MATI;
-  if (str.includes("BOCOR") || str.includes("PIPA")) return JenisGangguan.PIPA_BOCOR;
-  if (str.includes("KERUH") || str.includes("KOTOR")) return JenisGangguan.AIR_KERUH;
-  if (str.includes("KECIL") || str.includes("RENDAH") || str.includes("TEKANAN"))
-    return JenisGangguan.TEKANAN_RENDAH;
-  if (str.includes("METER") || str.includes("RUSAK")) return JenisGangguan.METER_BERMASALAH;
-  if (str.includes("TAGIHAN") || str.includes("REKENING") || str.includes("BIAYA"))
-    return JenisGangguan.TAGIHAN;
-  if (str.includes("SAMBUNGAN") || str.includes("PASANG") || str.includes("BARU"))
-    return JenisGangguan.SAMBUNGAN_BARU;
-  return JenisGangguan.LAINNYA;
+export async function OPTIONS(req: NextRequest) {
+  return new NextResponse(null, { status: 204, headers: buildMobileCorsHeaders(req.headers.get("origin")) });
 }
 
-function normalizePrioritas(input?: string, keteranganText?: string): Prioritas {
-  if (input) {
-    const p = input.toUpperCase().trim();
-    if (p === "DARURAT" || p === "EMERGENCY" || p === "CRITICAL") return Prioritas.DARURAT;
-    if (p === "TINGGI" || p === "HIGH") return Prioritas.TINGGI;
-    if (p === "SEDANG" || p === "MEDIUM") return Prioritas.SEDANG;
-    if (p === "RENDAH" || p === "LOW") return Prioritas.RENDAH;
-  }
-  // Auto-detect high priority keywords in text
-  const text = (keteranganText || "").toLowerCase();
-  if (
-    text.includes("darurat") ||
-    text.includes("bocor besar") ||
-    text.includes("pipa induk") ||
-    text.includes("banjir")
-  ) {
-    return Prioritas.DARURAT;
-  }
-  if (
-    text.includes("segera") ||
-    text.includes("urgent") ||
-    text.includes("mati total") ||
-    text.includes("rumah sakit")
-  ) {
-    return Prioritas.TINGGI;
-  }
-  return Prioritas.SEDANG;
-}
-
-// GET: Healthcheck OR Check Aduan Status (Mobile Tracking) OR Check WhatsApp Phone Role
+/**
+ * GET /api/webhook/aduan
+ * - ?phone=... / ?checkRole=1&noHp=... -> Cek role WhatsApp (PETUGAS vs PELANGGAN)
+ * - ?id=... / ?noHp=... / ?noPelanggan=... -> Tracking status aduan (kompatibel V2.1.0)
+ * - default -> Healthcheck & dokumentasi
+ */
 export async function GET(req: NextRequest) {
+  const headers = buildMobileCorsHeaders(req.headers.get("origin"));
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
@@ -59,19 +27,17 @@ export async function GET(req: NextRequest) {
     const noPelanggan = searchParams.get("noPelanggan");
     const phoneToCheck = searchParams.get("phone") || (searchParams.get("checkRole") ? noHp : null);
 
-    // 1. WhatsApp Bot Role Check: Is this phone number a Petugas or a Pelanggan?
+    // 1. WhatsApp Bot Role Check
     if (phoneToCheck) {
-      const cleanPhone = phoneToCheck.replace(/[^0-9]/g, "").trim();
-      const last8 = cleanPhone.slice(-8);
-
+      const v = phoneLookupVariants(phoneToCheck);
       const petugas = await prisma.petugas.findFirst({
         where: {
           aktif: true,
           OR: [
-            { noHp: cleanPhone },
-            { noHp: `0${cleanPhone.replace(/^62/, "")}` },
-            { noHp: `62${cleanPhone.replace(/^0/, "")}` },
-            { noHp: { contains: last8 } },
+            { noHp: v.normalized },
+            { noHp: v.localZero },
+            { noHp: v.plus62 },
+            ...(v.last8.length >= 8 ? [{ noHp: { endsWith: v.last8 } }] : []),
           ],
         },
         include: {
@@ -80,349 +46,258 @@ export async function GET(req: NextRequest) {
       });
 
       if (petugas) {
-        return NextResponse.json({
-          ok: true,
-          isPetugas: true,
-          role: "PETUGAS",
-          petugas: {
-            id: petugas.id,
-            nama: petugas.nama,
-            noHp: petugas.noHp,
-            role: petugas.role,
-            cabang: petugas.cabang,
-            notifAduanBaru: petugas.notifAduanBaru,
-            notifDarurat: petugas.notifDarurat,
-          },
-        });
-      }
-
-      return NextResponse.json({
-        ok: true,
-        isPetugas: false,
-        role: "PELANGGAN",
-        phone: cleanPhone,
-      });
-    }
-
-    // 2. Mobile Tracking / Complaint Status Lookup
-    if (id || noHp || noPelanggan) {
-      const where: any = {};
-      if (id) where.id = id.trim();
-      else if (noHp) where.noHp = { contains: noHp.replace(/[^0-9]/g, "").trim() };
-      else if (noPelanggan) where.noPelanggan = noPelanggan.trim();
-
-      const aduanList = await prisma.aduan.findMany({
-        where,
-        include: {
-          cabang: { select: { nama: true, kode: true, kontak: true } },
-          statusLogs: {
-            orderBy: { waktu: "desc" },
-            take: 5,
-            select: { statusBaru: true, waktu: true, actorNama: true, keterangan: true },
-          },
-          penugasan: {
-            include: {
-              petugas: { select: { nama: true, role: true, noHp: true } },
+        return NextResponse.json(
+          {
+            ok: true,
+            isPetugas: true,
+            role: "PETUGAS",
+            petugas: {
+              id: petugas.id,
+              nama: petugas.nama,
+              noHp: petugas.noHp,
+              jabatan: petugas.role,
+              cabangId: petugas.cabangId,
+              cabangKode: petugas.cabang.kode,
+              cabangNama: petugas.cabang.nama,
+              notifAduanBaru: petugas.notifAduanBaru,
+              notifDarurat: petugas.notifDarurat,
             },
           },
+          { headers }
+        );
+      }
+
+      return NextResponse.json(
+        {
+          ok: true,
+          isPetugas: false,
+          role: "PELANGGAN",
+          phone: v.normalized,
+          message: "Nomor tidak terdaftar sebagai Petugas aktif. Perlakukan sebagai Pelanggan.",
+        },
+        { headers }
+      );
+    }
+
+    // 2. Tracking Lookup
+    if (id || noHp || noPelanggan) {
+      const where: Record<string, unknown> = {};
+      if (id) {
+        where.id = { equals: id.trim().toUpperCase(), mode: "insensitive" };
+      } else if (noHp) {
+        const v = phoneLookupVariants(noHp);
+        where.OR = [
+          { noHp: { contains: v.last8 || v.normalized } },
+          { noHp: v.normalized },
+          { noHp: v.localZero },
+        ];
+      } else if (noPelanggan) {
+        where.noPelanggan = { contains: noPelanggan.trim(), mode: "insensitive" };
+      }
+
+      const list = await prisma.aduan.findMany({
+        where,
+        include: {
+          cabang: { select: { id: true, kode: true, nama: true, kontak: true } },
+          penugasan: { include: { petugas: { select: { nama: true, role: true } } } },
+          statusLogs: {
+            orderBy: { waktu: "desc" },
+            take: 10,
+            select: { statusBaru: true, waktu: true, actorNama: true, keterangan: true },
+          },
           dokumentasi: {
-            select: { id: true, fotoUrl: true, tipeFoto: true, caption: true, createdAt: true },
+            where: { isValid: true },
+            select: { id: true, tipeFoto: true, fotoUrl: true, caption: true, createdAt: true },
           },
         },
         orderBy: { waktuMasuk: "desc" },
         take: 10,
       });
 
-      return NextResponse.json({
-        ok: true,
-        count: aduanList.length,
-        items: aduanList,
-      });
+      return NextResponse.json({ ok: true, count: list.length, items: list }, { headers });
     }
 
-    // Default: Healthcheck & Mobile Webhook documentation
-    return NextResponse.json({
-      ok: true,
-      service: "SIAGA TIARA Webhook & Mobile Gateway",
-      name: "SIAGA_TIARA_GATEWAY",
-      status: "active",
-      endpoint: "/api/webhook/aduan",
-      description: "Endpoint webhook & REST API untuk menerima aduan masuk dari Aplikasi Mobile, WhatsApp, Call Center",
-      supported_methods: ["GET", "POST"],
-      payload_documentation: {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: {
-          namaPelanggan: "Nama Pengadu / Warga (wajib)",
-          noHp: "Nomor WhatsApp / HP (wajib)",
-          noPelanggan: "Nomor ID Pelanggan / Meter (opsional)",
-          jenisGangguan: "AIR_MATI | PIPA_BOCOR | AIR_KERUH | TEKANAN_RENDAH | METER_BERMASALAH | TAGIHAN | LAINNYA",
-          prioritas: "DARURAT | TINGGI | SEDANG | RENDAH",
-          keterangan: "Deskripsi detail keluhan / laporan warga",
-          cabang: "Kode/Nama cabang (cth: Praya, Jonggat, PRY, dll) (opsional)",
-          wilayah: "Nama dusun/desa/kecamatan atau alamat (opsional)",
-          lokasiDetail: "Patokan lokasi / RT / RW (opsional)",
-          latitude: -8.7042, // GPS mobile (opsional)
-          longitude: 116.2731, // GPS mobile (opsional)
-          fotoUrl: "URL foto aduan dari kamera HP (opsional)",
-          sumber: "APLIKASI" // Sumber: APLIKASI | WHATSAPP | TELEPON
-        }
+    // 3. Healthcheck & Docs
+    return NextResponse.json(
+      {
+        ok: true,
+        service: "SIAGA TIARA Webhook & Mobile Gateway",
+        status: "active",
+        version: "12.13",
+        endpoints: {
+          restWebhook: "POST /api/webhook/aduan",
+          whatsappBot: "POST /api/webhook/whatsapp",
+          mobileRpc: "POST /api/mobile (actions: getCabangList, submitAduan, trackAduan, registerDevice)",
+        },
       },
-      version: "2.1.0",
-    });
-  } catch (err: any) {
-    return NextResponse.json({ ok: false, error: err?.message || "Gagal memproses permintaan." }, { status: 500 });
+      { headers }
+    );
+  } catch (err: unknown) {
+    console.error("[webhook/aduan] GET error:", err);
+    return NextResponse.json(
+      { ok: false, error: err instanceof Error ? err.message : "Gagal memeriksa data." },
+      { status: 500, headers }
+    );
   }
 }
 
-// POST: Process incoming complaint webhook (Mobile App / WhatsApp / Webhook)
+/**
+ * POST /api/webhook/aduan
+ * Mendukung:
+ * 1. GAS Mobile API V12.13 action envelope ({ action: "submitAduan"|"getCabangList"|... })
+ * 2. REST JSON / Form / Multipart (termasuk file foto upload langsung & Base64)
+ */
 export async function POST(req: NextRequest) {
+  const headers = buildMobileCorsHeaders(req.headers.get("origin"));
   try {
-    let body: any = {};
-    const contentType = req.headers.get("content-type") || "";
-
-    if (contentType.includes("application/json")) {
-      body = await req.json();
-    } else if (
-      contentType.includes("application/x-www-form-urlencoded") ||
-      contentType.includes("multipart/form-data")
-    ) {
-      const formData = await req.formData();
-      formData.forEach((val, key) => {
-        body[key] = val.toString();
-      });
-    } else {
-      const raw = await req.text();
-      try {
-        body = JSON.parse(raw);
-      } catch {
-        body = { message: raw };
+    // Optional API Key enforcement (constant-time SHA-256 check when WEBHOOK_API_KEY is set)
+    const configuredApiKey = (process.env.WEBHOOK_API_KEY || "").trim();
+    if (configuredApiKey) {
+      const providedKey =
+        req.headers.get("x-api-key") ||
+        req.headers.get("x-webhook-secret") ||
+        req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ||
+        "";
+      if (!verifyHashedToken(providedKey, configuredApiKey)) {
+        return NextResponse.json(
+          { ok: false, error: "Unauthorized: X-API-Key tidak valid." },
+          { status: 401, headers }
+        );
       }
     }
 
-    // Extract fields flexibly
-    const rawNama =
-      body.namaPelanggan ||
-      body.nama ||
-      body.name ||
-      body.senderName ||
-      body.pushName ||
-      body.sender ||
-      "Pelanggan Mobile";
+    const contentType = req.headers.get("content-type") || "";
+    let body: Record<string, unknown> = {};
+    const uploadedFileUrls: string[] = [];
 
-    const rawNoHp =
-      body.noHp ||
-      body.telepon ||
-      body.phone ||
-      body.sender ||
-      body.nomor_hp ||
-      body.from ||
-      "-";
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await req.formData();
+      for (const [key, val] of formData.entries()) {
+        if (val instanceof File && val.size > 0) {
+          const saved = await saveUpload(val);
+          uploadedFileUrls.push(saved.url);
+        } else if (typeof val === "string") {
+          body[key] = val;
+        }
+      }
+    } else if (contentType.includes("application/x-www-form-urlencoded")) {
+      const formData = await req.formData();
+      formData.forEach((val, key) => {
+        if (typeof val === "string") body[key] = val;
+      });
+    } else {
+      const rawText = await req.text();
+      try {
+        body = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
+      } catch {
+        body = { keterangan: rawText };
+      }
+    }
 
-    const cleanNoHp = String(rawNoHp).replace(/[^0-9+]/g, "").trim();
+    // Auto-route GAS Mobile API V12.13 actions if sent here
+    if (isMobileApiAction(body.action)) {
+      const res = await routeMobileApiRequest(body);
+      return NextResponse.json(res, { status: 200, headers });
+    }
 
-    const cleanNoPelanggan = String(
+    const namaPelanggan = String(
+      body.namaPelanggan || body.nama || body.name || body.senderName || body.pushName || body.sender || "Pelanggan Mobile"
+    ).trim();
+
+    const noHp = String(
+      body.noHp || body.telepon || body.phone || body.sender || body.nomor_hp || body.from || "-"
+    ).trim();
+
+    const noPelanggan = String(
       body.noPelanggan || body.nomor_pelanggan || body.no_meter || body.idPelanggan || "-"
     ).trim();
 
-    const rawKeterangan =
-      body.keterangan ||
-      body.keluhan ||
-      body.pesan ||
-      body.message ||
-      body.deskripsi ||
-      body.text ||
-      "";
+    const keterangan = String(
+      body.keterangan || body.keluhan || body.pesan || body.message || body.deskripsi || body.text || ""
+    ).trim();
 
-    const rawCabang = String(body.cabangId || body.cabang || body.unit || "").trim();
-    const rawWilayah = String(body.wilayah || body.lokasi || body.alamat || "").trim();
+    const cabangInput = String(body.cabangId || body.cabang || body.unit || "").trim();
+    const wilayahInput = String(body.wilayah || body.lokasi || body.alamat || "").trim();
+    const lokasiDetail = String(body.lokasiDetail || body.alamat || "").trim();
+    const sumberRaw = String(body.sumber || body.sumberAduan || body.source || "WHATSAPP").toUpperCase().trim();
 
-    // Find target cabang
-    let cabang = null;
-    if (rawCabang) {
-      const cleanCabang = rawCabang.replace(/^cabang\s*/i, "").trim();
-      cabang = await prisma.cabang.findFirst({
-        where: {
-          OR: [
-            { id: rawCabang },
-            { kode: { equals: rawCabang.toUpperCase() } },
-            { nama: { contains: cleanCabang, mode: "insensitive" } },
-          ],
-        },
-      });
-    }
-
-    // Fallback: match by wilayah
-    if (!cabang && rawWilayah) {
-      cabang = await prisma.cabang.findFirst({
-        where: {
-          wilayah: { contains: rawWilayah, mode: "insensitive" },
-        },
-      });
-    }
-
-    // Default to Cabang Praya or first active cabang if not resolved
-    if (!cabang) {
-      cabang = await prisma.cabang.findFirst({
-        where: {
-          OR: [{ kode: "PRY" }, { nama: { contains: "Praya", mode: "insensitive" } }],
-        },
-      });
-      if (!cabang) {
-        cabang = await prisma.cabang.findFirst({ where: { aktif: true } });
-      }
-    }
-
-    if (!cabang) {
+    if (!keterangan && !body.jenisGangguan) {
       return NextResponse.json(
-        { ok: false, error: "Tidak ada cabang operasional aktif di sistem." },
-        { status: 500 }
+        { ok: false, error: "Payload tidak valid: field keterangan/keluhan atau jenisGangguan wajib diisi." },
+        { status: 400, headers }
       );
     }
 
-    const jenisGangguan = normalizeJenisGangguan(body.jenisGangguan || rawKeterangan);
-    const prioritas = normalizePrioritas(body.prioritas, rawKeterangan);
-
-    // Parse GPS Coordinates from Mobile App if provided
-    const rawLat = body.latitude ?? body.lat;
-    const rawLng = body.longitude ?? body.lng ?? body.long;
-    const parsedLat = rawLat !== undefined && rawLat !== null && rawLat !== "" ? parseFloat(String(rawLat)) : null;
-    const parsedLng = rawLng !== undefined && rawLng !== null && rawLng !== "" ? parseFloat(String(rawLng)) : null;
-    const latitude = parsedLat !== null && !isNaN(parsedLat) ? parsedLat : null;
-    const longitude = parsedLng !== null && !isNaN(parsedLng) ? parsedLng : null;
-
-    let linkMaps = body.linkMaps || null;
-    if (!linkMaps && latitude !== null && longitude !== null) {
-      linkMaps = `https://www.google.com/maps?q=${latitude},${longitude}`;
+    // Collect photo URLs
+    const photoUrls: string[] = [...uploadedFileUrls];
+    const singlePhoto = body.fotoUrl || body.foto || body.gambar || body.image || body.fotoBase64;
+    if (typeof singlePhoto === "string" && singlePhoto.trim()) {
+      photoUrls.push(singlePhoto.trim());
     }
-
-    // Detect Source (Mobile App / WhatsApp / Call Center)
-    const rawSumber = String(body.sumber || body.sumberAduan || body.source || "").toUpperCase();
-    const isMobile = rawSumber.includes("MOBILE") || rawSumber.includes("APLIKASI") || rawSumber.includes("APP");
-    const isTelepon = rawSumber.includes("TELEPON") || rawSumber.includes("PHONE") || rawSumber.includes("CALL");
-    const isLangsung = rawSumber.includes("LANGSUNG") || rawSumber.includes("WALKIN");
-
-    let sumberAduanEnum: SumberAduan = SumberAduan.WHATSAPP;
-    if (isTelepon) sumberAduanEnum = SumberAduan.TELEPON;
-    else if (isLangsung) sumberAduanEnum = SumberAduan.LANGSUNG;
-    else if (rawSumber.includes("DASHBOARD")) sumberAduanEnum = SumberAduan.DASHBOARD;
-
-    // Generate unique ID (e.g. BKU123C, PRY7K2A)
-    let newId = generateAduanId(cabang.kode);
-    let attempts = 0;
-    while (attempts < 10) {
-      const exists = await prisma.aduan.findUnique({ where: { id: newId } });
-      if (!exists) break;
-      newId = generateAduanId(cabang.kode);
-      attempts++;
-    }
-
-    const now = new Date();
-
-    const aduan = await prisma.aduan.create({
-      data: {
-        id: newId,
-        cabangId: cabang.id,
-        wilayah: rawWilayah || cabang.wilayah,
-        desa: body.desa || null,
-        noPelanggan: cleanNoPelanggan,
-        namaPelanggan: String(rawNama).trim(),
-        noHp: cleanNoHp || "-",
-        jenisGangguan,
-        prioritas,
-        status: StatusAduan.BARU,
-        sumberAduan: sumberAduanEnum,
-        unit: isMobile ? "Aplikasi Mobile" : (body.unit || "Cabang"),
-        keterangan: rawKeterangan
-          ? String(rawKeterangan).trim()
-          : (isMobile ? "Laporan masuk via Aplikasi Mobile Pelanggan." : "Laporan aduan via Webhook WhatsApp API."),
-        catatan: body.catatan
-          ? String(body.catatan).trim()
-          : (isMobile ? "Dilaporkan via Aplikasi Mobile Pelanggan" : null),
-        lokasiDetail: body.lokasiDetail || body.alamat || null,
-        latitude,
-        longitude,
-        linkMaps,
-        waktuMasuk: now,
-        slaJam: 24,
-      },
-      include: {
-        cabang: { select: { nama: true, kode: true } },
-      },
-    });
-
-    // Save photo documentation if provided by mobile app
-    const photoUrls: string[] = [];
-    if (typeof body.fotoUrl === "string" && body.fotoUrl.trim()) photoUrls.push(body.fotoUrl.trim());
-    if (typeof body.foto === "string" && body.foto.trim()) photoUrls.push(body.foto.trim());
-    if (typeof body.gambar === "string" && body.gambar.trim()) photoUrls.push(body.gambar.trim());
-    if (typeof body.image === "string" && body.image.trim()) photoUrls.push(body.image.trim());
     if (Array.isArray(body.dokumentasi)) {
-      body.dokumentasi.forEach((p: any) => {
-        if (typeof p === "string" && p.trim()) photoUrls.push(p.trim());
-        else if (p && typeof p.fotoUrl === "string" && p.fotoUrl.trim()) photoUrls.push(p.fotoUrl.trim());
-        else if (p && typeof p.url === "string" && p.url.trim()) photoUrls.push(p.url.trim());
-      });
-    }
-
-    if (photoUrls.length > 0) {
-      for (const pUrl of photoUrls) {
-        try {
-          await prisma.dokumentasiAduan.create({
-            data: {
-              aduanId: newId,
-              tipeFoto: TipeDokumentasi.FOTO_SEBELUM,
-              fotoUrl: pUrl,
-              caption: isMobile ? "Foto keluhan dari Aplikasi Mobile" : "Foto aduan masuk",
-              uploadedBy: String(rawNama).trim() || "Pelanggan",
-              isValid: true,
-            },
-          });
-        } catch (photoErr) {
-          console.warn("Gagal menyimpan foto dokumentasi:", photoErr);
+      for (const item of body.dokumentasi) {
+        if (typeof item === "string" && item.trim()) photoUrls.push(item.trim());
+        else if (item && typeof item === "object") {
+          const u = (item as Record<string, unknown>).fotoUrl || (item as Record<string, unknown>).url;
+          if (typeof u === "string" && u.trim()) photoUrls.push(u.trim());
         }
       }
     }
 
-    // Create audit status log
-    const actor = isMobile ? "Aplikasi Mobile" : "Sistem Webhook";
-    const logDesc = isMobile
-      ? "Aduan otomatis diterima dari Aplikasi Mobile Pelanggan"
-      : `Aduan otomatis diterima dari Webhook ${body.sumber || "WhatsApp/Call Center"}`;
+    const isMobile = sumberRaw.includes("APLIKASI") || sumberRaw.includes("MOBILE") || sumberRaw === "APP";
 
-    await prisma.statusLog.create({
-      data: {
-        aduanId: newId,
-        statusBaru: StatusAduan.BARU,
-        actorNama: actor,
-        keterangan: logDesc,
-        waktu: now,
-      },
+    const result = await createAduan({
+      cabang: cabangInput || undefined,
+      wilayah: wilayahInput || undefined,
+      namaPelanggan,
+      noPelanggan,
+      noHp: normalizePhone(noHp) || noHp,
+      jenisGangguan: String(body.jenisGangguan || keterangan),
+      prioritas: body.prioritas ? String(body.prioritas) : undefined,
+      sumberAduan: isMobile ? "APLIKASI" : sumberRaw,
+      keterangan: keterangan || `Laporan ${body.jenisGangguan || "gangguan"} via ${sumberRaw}`,
+      lokasiDetail: lokasiDetail || undefined,
+      latitude: (body.latitude ?? body.lat) as number | string | undefined,
+      longitude: (body.longitude ?? body.lng ?? body.long) as number | string | undefined,
+      linkMaps: body.linkMaps ? String(body.linkMaps) : undefined,
+      photoUrls,
+      source: isMobile ? "APP_PELANGGAN" : "WEBHOOK_ADUAN",
+      actorNama: isMobile ? `Aplikasi Mobile (${namaPelanggan})` : `Webhook ${sumberRaw}`,
+      enforceBusinessHours: false,
+      enforceActiveLimit: false,
     });
 
-    return NextResponse.json({
-      ok: true,
-      message: "Aduan berhasil diterima dan dicatat ke SIAGA TIARA.",
-      id: newId,
-      aduan: {
-        id: aduan.id,
-        namaPelanggan: aduan.namaPelanggan,
-        noHp: aduan.noHp,
-        cabangNama: aduan.cabang?.nama,
-        jenisGangguan: aduan.jenisGangguan,
-        prioritas: aduan.prioritas,
-        status: aduan.status,
-        latitude: aduan.latitude,
-        longitude: aduan.longitude,
-        linkMaps: aduan.linkMaps,
-        waktuMasuk: aduan.waktuMasuk.toISOString(),
-      },
-    });
-  } catch (err: any) {
-    console.error("Webhook Aduan Error:", err);
     return NextResponse.json(
-      { ok: false, error: err?.message || "Gagal memproses webhook aduan." },
-      { status: 500 }
+      {
+        ok: true,
+        message: "Aduan berhasil masuk ke sistem SIAGA TIARA.",
+        id: result.aduan.id,
+        petugasNotified: result.petugasNotif.sent,
+        aduan: {
+          id: result.aduan.id,
+          namaPelanggan: result.aduan.namaPelanggan,
+          noHp: result.aduan.noHp,
+          cabangNama: result.aduan.cabang.nama,
+          jenisGangguan: result.aduan.jenisGangguan,
+          prioritas: result.aduan.prioritas,
+          status: result.aduan.status,
+          sumberAduan: result.aduan.sumberAduan,
+          latitude: result.aduan.latitude,
+          longitude: result.aduan.longitude,
+          linkMaps: result.aduan.linkMaps,
+          waktuMasuk: result.aduan.waktuMasuk,
+        },
+      },
+      { status: 201, headers }
+    );
+  } catch (err: unknown) {
+    if (err instanceof AduanDomainError) {
+      return NextResponse.json({ ok: false, code: err.code, error: err.message }, { status: err.httpStatus, headers });
+    }
+    console.error("[webhook/aduan] POST error:", err);
+    return NextResponse.json(
+      { ok: false, error: err instanceof Error ? err.message : "Gagal memproses webhook aduan." },
+      { status: 500, headers }
     );
   }
 }

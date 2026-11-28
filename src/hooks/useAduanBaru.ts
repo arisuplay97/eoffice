@@ -16,41 +16,37 @@ export interface AduanBaru {
   keterangan: string;
 }
 
-const POLL_INTERVAL = 5_000; // 5 seconds
+const POLL_INTERVAL = 10_000; // 10 seconds
 const CHANNEL_NAME = "siaga-aduan-baru";
-
 const ELIGIBLE_ROLES = ["ADMIN_PUSAT", "SUPER_ADMIN", "ADMIN_CABANG"];
 
+/**
+ * Smart Polling Hook (sesuai PRD V12 baseline diffing):
+ * - `allBaruAduan`: seluruh tiket berstatus BARU saat ini (untuk Notification Center Bell)
+ * - `pendingAduan`: HANYA tiket BARU yang masuk SETELAH halaman dibuka / broadcast tab lain
+ *   sehingga sirine/popup tidak mengganggu setiap kali user refresh halaman!
+ */
 export function useAduanBaru(userRole?: string) {
+  const [allBaruAduan, setAllBaruAduan] = useState<AduanBaru[]>([]);
   const [pendingAduan, setPendingAduan] = useState<AduanBaru[]>([]);
+  const knownIdsRef = useRef<Set<string>>(new Set());
   const dismissedRef = useRef<Set<string>>(new Set());
-  const channelRef = useRef<BroadcastChannel | null>(null);
-  const isEligible = userRole && ELIGIBLE_ROLES.includes(userRole);
+  const initializedRef = useRef(false);
+  const isEligible = Boolean(userRole && ELIGIBLE_ROLES.includes(userRole));
 
-  // Filter out already dismissed items
-  const filterDismissed = useCallback((items: AduanBaru[]): AduanBaru[] => {
-    return items.filter((item) => !dismissedRef.current.has(item.id));
+  const mergePopupItems = useCallback((incoming: AduanBaru[]) => {
+    setPendingAduan((prev) => {
+      const existingIds = new Set(prev.map((a) => a.id));
+      const fresh = incoming.filter(
+        (a) => !existingIds.has(a.id) && !dismissedRef.current.has(a.id)
+      );
+      if (fresh.length === 0) return prev;
+      return [...fresh, ...prev];
+    });
   }, []);
 
-  // Merge new items into pending list, avoiding duplicates
-  const mergeItems = useCallback(
-    (incoming: AduanBaru[]) => {
-      setPendingAduan((prev) => {
-        const existingIds = new Set(prev.map((a) => a.id));
-        const newItems = incoming.filter(
-          (a) => !existingIds.has(a.id) && !dismissedRef.current.has(a.id)
-        );
-        if (newItems.length === 0) return prev;
-        return [...newItems, ...prev];
-      });
-    },
-    []
-  );
-
-  // Polling
   useEffect(() => {
     if (!isEligible) return;
-
     let active = true;
 
     const poll = async () => {
@@ -58,64 +54,67 @@ export function useAduanBaru(userRole?: string) {
         const res = await fetch("/api/aduan/terbaru");
         if (!res.ok) return;
         const json = await res.json();
-        if (!json.ok || !Array.isArray(json.items)) return;
+        if (!json.ok || !Array.isArray(json.items) || !active) return;
 
-        if (!active) return;
+        const items = json.items as AduanBaru[];
+        setAllBaruAduan(items);
 
-        const filtered = filterDismissed(json.items);
-        if (filtered.length > 0) {
-          mergeItems(filtered);
+        if (!initializedRef.current) {
+          // Establish baseline on first load — do NOT blast alarm for already-existing tickets
+          items.forEach((a) => knownIdsRef.current.add(a.id));
+          initializedRef.current = true;
+          return;
         }
 
-        // Also clean up pending items that are no longer in the API response
-        // (e.g., status changed from BARU)
-        setPendingAduan((prev) => {
-          const apiIds = new Set(json.items.map((a: AduanBaru) => a.id));
-          return prev.filter(
-            (a) => apiIds.has(a.id) && !dismissedRef.current.has(a.id)
-          );
-        });
+        // Only trigger urgent popup for truly newly arrived tickets
+        const newlyArrived = items.filter(
+          (a) => !knownIdsRef.current.has(a.id) && !dismissedRef.current.has(a.id)
+        );
+        items.forEach((a) => knownIdsRef.current.add(a.id));
+
+        if (newlyArrived.length > 0) {
+          mergePopupItems(newlyArrived);
+        }
+
+        // Remove popup items whose status is no longer BARU
+        const activeIdSet = new Set(items.map((a) => a.id));
+        setPendingAduan((prev) =>
+          prev.filter((a) => activeIdSet.has(a.id) && !dismissedRef.current.has(a.id))
+        );
       } catch {
-        // Silently ignore network errors
+        // Ignore transient network errors
       }
     };
 
-    // Initial poll
     poll();
-
     const timer = setInterval(poll, POLL_INTERVAL);
     return () => {
       active = false;
       clearInterval(timer);
     };
-  }, [isEligible, filterDismissed, mergeItems]);
+  }, [isEligible, mergePopupItems]);
 
-  // BroadcastChannel for instant cross-tab notification
   useEffect(() => {
-    if (!isEligible) return;
-    if (typeof BroadcastChannel === "undefined") return;
-
+    if (!isEligible || typeof BroadcastChannel === "undefined") return;
     try {
       const channel = new BroadcastChannel(CHANNEL_NAME);
-      channelRef.current = channel;
-
       channel.onmessage = (event) => {
         if (event.data?.type === "ADUAN_BARU" && event.data?.aduan) {
           const aduan = event.data.aduan as AduanBaru;
+          knownIdsRef.current.add(aduan.id);
+          setAllBaruAduan((prev) =>
+            prev.some((x) => x.id === aduan.id) ? prev : [aduan, ...prev]
+          );
           if (!dismissedRef.current.has(aduan.id)) {
-            mergeItems([aduan]);
+            mergePopupItems([aduan]);
           }
         }
       };
-
-      return () => {
-        channel.close();
-        channelRef.current = null;
-      };
+      return () => channel.close();
     } catch {
-      // BroadcastChannel not supported
+      // BroadcastChannel unsupported
     }
-  }, [isEligible, mergeItems]);
+  }, [isEligible, mergePopupItems]);
 
   const dismiss = useCallback((id: string) => {
     dismissedRef.current.add(id);
@@ -129,13 +128,9 @@ export function useAduanBaru(userRole?: string) {
     });
   }, []);
 
-  return { pendingAduan, dismiss, dismissAll };
+  return { allBaruAduan, pendingAduan, dismiss, dismissAll };
 }
 
-/**
- * Broadcast a new aduan to other tabs via BroadcastChannel.
- * Call this after successfully creating an aduan in ModalInputAduan.
- */
 export function broadcastAduanBaru(aduan: AduanBaru) {
   if (typeof BroadcastChannel === "undefined") return;
   try {
@@ -143,6 +138,6 @@ export function broadcastAduanBaru(aduan: AduanBaru) {
     channel.postMessage({ type: "ADUAN_BARU", aduan });
     channel.close();
   } catch {
-    // Silently ignore
+    // Ignore
   }
 }

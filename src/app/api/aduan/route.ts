@@ -1,38 +1,35 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
-import { StatusAduan, Prioritas, JenisGangguan, SumberAduan } from "@prisma/client";
-import { generateAduanId } from "@/lib/utils";
+import { StatusAduan } from "@prisma/client";
+import { AduanDomainError, createAduan } from "@/lib/aduan-service";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
     const user = await getSession();
-    if (!user) {
-      return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-    }
+    if (!user) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
 
     const { searchParams } = new URL(req.url);
-    const query = searchParams.get("q") || "";
+    const q = (searchParams.get("q") || "").trim();
     const cabangId = searchParams.get("cabangId");
     const status = searchParams.get("status");
-    const page = parseInt(searchParams.get("page") || "1", 10);
-    const limit = parseInt(searchParams.get("limit") || "20", 10);
-    const skip = (page - 1) * limit;
+    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
+    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
 
-    const where: any = {};
-
+    const where: Record<string, unknown> = {};
     if (!user.canSeeAll && user.cabangId) {
       where.cabangId = user.cabangId;
     } else if (cabangId && cabangId !== "Semua") {
       where.cabangId = cabangId;
     }
 
-    if (status && status !== "Semua") {
+    if (status && status !== "Semua" && status in StatusAduan) {
       where.status = status as StatusAduan;
     }
 
-    if (query.trim()) {
-      const q = query.trim();
+    if (q) {
       where.OR = [
         { id: { contains: q, mode: "insensitive" } },
         { namaPelanggan: { contains: q, mode: "insensitive" } },
@@ -43,22 +40,19 @@ export async function GET(req: NextRequest) {
       ];
     }
 
-    const [items, total] = await Promise.all([
+    const [total, items] = await Promise.all([
+      prisma.aduan.count({ where }),
       prisma.aduan.findMany({
         where,
         include: {
-          cabang: true,
-          dokumentasi: {
-            where: { isValid: true },
-            take: 1,
-            orderBy: { createdAt: "desc" },
-          },
+          cabang: { select: { id: true, kode: true, nama: true } },
+          penugasan: { include: { petugas: { select: { id: true, nama: true } } } },
+          _count: { select: { dokumentasi: true, statusLogs: true } },
         },
         orderBy: { waktuMasuk: "desc" },
-        skip,
+        skip: (page - 1) * limit,
         take: limit,
       }),
-      prisma.aduan.count({ where }),
     ]);
 
     return NextResponse.json({
@@ -68,124 +62,78 @@ export async function GET(req: NextRequest) {
       page,
       totalPages: Math.ceil(total / limit),
     });
-  } catch (err: any) {
-    console.error("Get aduan error:", err);
-    return NextResponse.json({ ok: false, error: err?.message || "Gagal memuat aduan." }, { status: 500 });
+  } catch (err: unknown) {
+    console.error("[api/aduan] GET error:", err);
+    return NextResponse.json(
+      { ok: false, error: err instanceof Error ? err.message : "Gagal memuat aduan." },
+      { status: 500 }
+    );
   }
 }
 
+/**
+ * POST /api/aduan — Input Aduan Manual dari Dashboard (V12.13)
+ * Memakai unified createAduan() dengan auto-priority, auto-unit, locked branch untuk cabang,
+ * notifikasi WA petugas + notifikasi WA pelanggan (jika 24h window aktif).
+ */
 export async function POST(req: NextRequest) {
   try {
     const user = await getSession();
-    if (!user) {
-      return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-    }
+    if (!user) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
 
-    const body = await req.json();
-    const {
-      cabangId,
-      namaPelanggan,
-      noPelanggan,
-      noHp,
-      jenisGangguan,
-      prioritas,
-      unit,
-      keterangan,
-      catatan,
-      wilayah,
-      desa,
-      lokasiDetail,
-      linkMaps,
-      sumberAduan,
-    } = body;
+    const body = (await req.json()) as Record<string, unknown>;
+    const keterangan = String(body.keterangan || "").trim();
+    const namaPelanggan = String(body.namaPelanggan || "").trim();
 
-    if (!cabangId || !namaPelanggan || !noHp || !jenisGangguan) {
+    if (!namaPelanggan || keterangan.length < 5) {
       return NextResponse.json(
-        { ok: false, error: "Cabang, nama pelanggan, no telepon/WA, dan jenis gangguan wajib diisi." },
+        { ok: false, error: "Nama pelanggan dan keterangan gangguan (minimal 5 karakter) wajib diisi." },
         { status: 400 }
       );
     }
 
-    // Determine target cabang flexibly by ID, kode, or name
-    const targetCabangId = !user.canSeeAll && user.cabangId ? user.cabangId : String(cabangId || "").trim();
-    const normalizedKode = targetCabangId.replace(/^cabang_/i, "").toUpperCase();
-    const cleanCabangName = targetCabangId.replace(/^cabang\s*/i, "").trim();
-
-    const cabang = await prisma.cabang.findFirst({
-      where: {
-        OR: [
-          { id: targetCabangId },
-          { kode: targetCabangId.toUpperCase() },
-          { kode: normalizedKode },
-          { nama: { equals: targetCabangId, mode: "insensitive" } },
-          { nama: { equals: cleanCabangName, mode: "insensitive" } },
-          { nama: { contains: cleanCabangName, mode: "insensitive" } },
-        ],
-      },
+    const result = await createAduan({
+      cabangId: body.cabangId ? String(body.cabangId) : undefined,
+      cabang: body.cabang ? String(body.cabang) : undefined,
+      wilayah: body.wilayah ? String(body.wilayah) : undefined,
+      desa: body.desa ? String(body.desa) : undefined,
+      noPelanggan: body.noPelanggan ? String(body.noPelanggan) : "-",
+      namaPelanggan,
+      noHp: body.noHp ? String(body.noHp) : "-",
+      jenisGangguan: body.jenisGangguan ? String(body.jenisGangguan) : "LAINNYA",
+      prioritas: body.prioritas ? String(body.prioritas) : "OTOMATIS",
+      unit: body.unit ? String(body.unit) : undefined,
+      sumberAduan: body.sumberAduan ? String(body.sumberAduan) : "LANGSUNG",
+      keterangan,
+      lokasiDetail: body.lokasiDetail ? String(body.lokasiDetail) : undefined,
+      latitude: body.latitude as number | string | undefined,
+      longitude: body.longitude as number | string | undefined,
+      linkMaps: body.linkMaps ? String(body.linkMaps) : undefined,
+      source: "DASHBOARD_MANUAL",
+      actorNama: user.nama,
+      actorUserId: user.id,
+      lockedCabangId: !user.canSeeAll ? user.cabangId : null,
+      enforceBusinessHours: false,
+      enforceActiveLimit: false,
+      strictNoPelanggan: false,
     });
 
-    if (!cabang) {
-      return NextResponse.json({ ok: false, error: "Cabang yang dipilih tidak valid." }, { status: 400 });
-    }
-
-    // Format noPelanggan as string to preserve leading zeros
-    const cleanNoPelanggan = String(noPelanggan || "").trim();
-
-    let newId = generateAduanId(cabang.kode);
-    let attempts = 0;
-    while (attempts < 10) {
-      const exists = await prisma.aduan.findUnique({ where: { id: newId } });
-      if (!exists) break;
-      newId = generateAduanId(cabang.kode);
-      attempts++;
-    }
-
-    const aduan = await prisma.aduan.create({
-      data: {
-        id: newId,
-        cabangId: cabang.id,
-        wilayah: wilayah || cabang.wilayah,
-        desa: desa || null,
-        noPelanggan: cleanNoPelanggan,
-        namaPelanggan: String(namaPelanggan).trim(),
-        noHp: String(noHp).trim(),
-        jenisGangguan: (jenisGangguan as JenisGangguan) || JenisGangguan.LAINNYA,
-        prioritas: (prioritas as Prioritas) || Prioritas.SEDANG,
-        status: StatusAduan.BARU,
-        sumberAduan: (sumberAduan as SumberAduan) || SumberAduan.DASHBOARD,
-        unit: unit || "Cabang",
-        keterangan: keterangan || null,
-        catatan: catatan || null,
-        lokasiDetail: lokasiDetail || null,
-        linkMaps: linkMaps || null,
-        waktuMasuk: new Date(),
-        slaJam: 24,
-      },
-      include: { cabang: true },
-    });
-
-    // Create initial StatusLog
-    await prisma.statusLog.create({
-      data: {
-        aduanId: aduan.id,
-        statusSebelumnya: null,
-        statusBaru: StatusAduan.BARU,
-        waktu: new Date(),
-        userId: user.id,
-        actorNama: `${user.nama} (${user.role === "ADMIN_PUSAT" || user.role === "SUPER_ADMIN" ? "Admin Pusat" : cabang.nama})`,
-        keterangan: `Aduan manual dibuat melalui dashboard web (${aduan.sumberAduan})`,
-      },
-    });
-
-    return NextResponse.json({
-      ok: true,
-      aduan,
-      message: `Aduan ${aduan.id} berhasil dicatat.`,
-    });
-  } catch (err: any) {
-    console.error("Create aduan error:", err);
     return NextResponse.json(
-      { ok: false, error: err?.message || "Gagal membuat aduan." },
+      {
+        ok: true,
+        aduan: result.aduan,
+        petugasNotif: result.petugasNotif,
+        notifikasiPelangganStatus: result.customerNotifStatus,
+      },
+      { status: 201 }
+    );
+  } catch (err: unknown) {
+    if (err instanceof AduanDomainError) {
+      return NextResponse.json({ ok: false, code: err.code, error: err.message }, { status: err.httpStatus });
+    }
+    console.error("[api/aduan] POST error:", err);
+    return NextResponse.json(
+      { ok: false, error: err instanceof Error ? err.message : "Gagal membuat aduan." },
       { status: 500 }
     );
   }

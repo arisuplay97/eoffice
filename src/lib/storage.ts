@@ -27,6 +27,7 @@ export const ALLOWED_MIME = new Set<string>([
   "image/jpeg",
   "image/jpg",
   "image/png",
+  "image/webp",
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ]);
@@ -35,10 +36,11 @@ const MIME_TO_EXT: Record<string, string> = {
   "image/jpeg": ".jpg",
   "image/jpg": ".jpg",
   "image/png": ".png",
+  "image/webp": ".webp",
   "application/msword": ".doc",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
 };
-const ALLOWED_EXT = new Set<string>([".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx"]);
+const ALLOWED_EXT = new Set<string>([".pdf", ".jpg", ".jpeg", ".png", ".webp", ".doc", ".docx"]);
 const FORBIDDEN_EXT = new Set<string>([
   ".js",
   ".mjs",
@@ -89,10 +91,19 @@ function sniffDocx(buf: Buffer) {
   );
 }
 
+function sniffWebp(buf: Buffer) {
+  return (
+    buf.length >= 12 &&
+    buf.slice(0, 4).toString("ascii") === "RIFF" &&
+    buf.slice(8, 12).toString("ascii") === "WEBP"
+  );
+}
+
 function validateMagicBytes(buf: Buffer, mime: string) {
   if (mime === "application/pdf") return sniffPdf(buf);
   if (mime === "image/png") return sniffPng(buf);
   if (mime === "image/jpeg" || mime === "image/jpg") return sniffJpg(buf);
+  if (mime === "image/webp") return sniffWebp(buf);
   if (mime === "application/msword") return sniffDoc(buf);
   if (mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") return sniffDocx(buf);
   return false;
@@ -144,7 +155,76 @@ async function saveLocal(buf: Buffer, ext: string): Promise<{ storageKey: string
   const key = `${Date.now()}_${crypto.randomBytes(12).toString("hex")}${ext}`;
   const filePath = path.join(dir, key);
   await fs.writeFile(filePath, buf, { mode: 0o600 });
-  return { storageKey: key, url: `/uploads/${key}` };
+  return { storageKey: key, url: `/api/files/${key}` };
+}
+
+/**
+ * Simpan Base64 Data URL (data:image/jpeg;base64,...) dari Dashboard / Mobile App
+ * Sesuai batas 8 MB di 01_Dashboard_WebApp_Auth_Manual.gs
+ */
+export async function saveBase64Image(
+  dataUrl: string,
+  displayName = "dokumentasi.jpg"
+): Promise<StoredFile> {
+  const match = String(dataUrl || "").trim().match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) {
+    throw new Error("Format gambar base64 tidak valid. Hanya JPEG, PNG, atau WebP yang didukung.");
+  }
+  const mime = match[1].toLowerCase();
+  const buf = Buffer.from(match[2].replace(/\s+/g, ""), "base64");
+  if (buf.length === 0) throw new Error("Data gambar kosong.");
+  if (buf.length > 8 * 1024 * 1024) {
+    throw new Error("Ukuran gambar melebihi batas maksimum 8 MB.");
+  }
+  if (!validateMagicBytes(buf, mime)) {
+    throw new Error("Isi file gambar tidak sesuai format yang diklaim.");
+  }
+  const ext = MIME_TO_EXT[mime] || ".jpg";
+  const checksum = crypto.createHash("sha256").update(buf).digest("hex");
+  const useBlob = !!process.env.BLOB_READ_WRITE_TOKEN;
+  const { storageKey, url } = useBlob
+    ? await saveBlob(buf, ext, mime)
+    : await saveLocal(buf, ext);
+
+  return {
+    nama: sanitizeDisplayName(displayName),
+    storageKey,
+    url,
+    mime,
+    ukuran: buf.length,
+    checksum,
+  };
+}
+
+/**
+ * Download gambar dari URL eksternal (misal media_url WhatsApp Kirimin) lalu simpan lokal/Blob
+ */
+export async function saveRemoteImage(remoteUrl: string, displayName = "wa_foto.jpg"): Promise<StoredFile | null> {
+  try {
+    const res = await fetch(remoteUrl, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) return null;
+    const rawMime = (res.headers.get("content-type") || "image/jpeg").split(";")[0].trim().toLowerCase();
+    const mime = ALLOWED_MIME.has(rawMime) && rawMime.startsWith("image/") ? rawMime : "image/jpeg";
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) return null;
+    const ext = MIME_TO_EXT[mime] || ".jpg";
+    const checksum = crypto.createHash("sha256").update(buf).digest("hex");
+    const useBlob = !!process.env.BLOB_READ_WRITE_TOKEN;
+    const { storageKey, url } = useBlob
+      ? await saveBlob(buf, ext, mime)
+      : await saveLocal(buf, ext);
+    return {
+      nama: sanitizeDisplayName(displayName),
+      storageKey,
+      url,
+      mime,
+      ukuran: buf.length,
+      checksum,
+    };
+  } catch (err) {
+    console.warn("[storage] saveRemoteImage failed:", err);
+    return null;
+  }
 }
 
 async function saveBlob(buf: Buffer, ext: string, mime: string): Promise<{ storageKey: string; url: string }> {

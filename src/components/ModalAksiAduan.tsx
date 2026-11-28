@@ -1,43 +1,103 @@
 "use client";
 
-import React, { useState } from "react";
-import { X, CheckCircle, Camera } from "lucide-react";
-import { STATUS_LABELS, PRIORITAS_LABELS, UNIT_LIST } from "@/lib/constants";
-import { StatusAduan, Prioritas, TipeDokumentasi } from "@prisma/client";
+import React, { useEffect, useState } from "react";
+import { ImagePlus, Loader2, Users, X } from "lucide-react";
+import { UNIT_LIST } from "@/lib/constants";
 
 interface ModalAksiAduanProps {
-  aduan: any | null;
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  aduan: {
+    id: string;
+    namaPelanggan?: string;
+    status?: string;
+    prioritas?: string;
+    unit?: string;
+    noHp?: string;
+    cabangNama?: string;
+  } | null;
 }
 
 export default function ModalAksiAduan({
-  aduan,
   isOpen,
   onClose,
   onSuccess,
+  aduan,
 }: ModalAksiAduanProps) {
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("DALAM_PENGERJAAN");
+  const [prioritas, setPrioritas] = useState("SEDANG");
+  const [unit, setUnit] = useState("Teknik");
+  const [noHp, setNoHp] = useState("");
+  const [catatan, setCatatan] = useState("");
+  const [tipeFoto, setTipeFoto] = useState("FOTO_PROSES");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [availablePetugas, setAvailablePetugas] = useState<
+    Array<{ id: string; nama: string; role: string }>
+  >([]);
+  const [selectedPetugasIds, setSelectedPetugasIds] = useState<string[]>([]);
 
-  const [status, setStatus] = useState<StatusAduan>(aduan?.status || StatusAduan.PROSES);
-  const [prioritas, setPrioritas] = useState<Prioritas>(aduan?.prioritas || Prioritas.SEDANG);
-  const [unit, setUnit] = useState(aduan?.unit || "Cabang");
-  const [catatan, setCatatan] = useState(aduan?.catatan !== "-" ? aduan?.catatan || "" : "");
-  const [keteranganAksi, setKeteranganAksi] = useState("");
-  const [fotoUrl, setFotoUrl] = useState("");
-  const [fotoCaption, setFotoCaption] = useState("");
-  const [tipeFoto, setTipeFoto] = useState<TipeDokumentasi>(TipeDokumentasi.FOTO_PROSES);
+  // Fix stale state bug: sync whenever modal opens or aduan changes + load branch petugas
+  useEffect(() => {
+    if (!isOpen || !aduan) return;
+    setError("");
+    setStatus(aduan.status || "DALAM_PENGERJAAN");
+    setPrioritas(aduan.prioritas || "SEDANG");
+    setUnit(aduan.unit || "Teknik");
+    setNoHp(aduan.noHp || "");
+    setCatatan("");
+    setSelectedFile(null);
+
+    fetch(`/api/aduan/${aduan.id}`)
+      .then((r) => r.json())
+      .then((json) => {
+        if (json.ok && json.aduan) {
+          setAvailablePetugas(json.aduan.availablePetugas || []);
+          const assigned = (json.aduan.penugasan || []).map(
+            (p: { petugasId: string }) => p.petugasId
+          );
+          setSelectedPetugasIds(assigned);
+        }
+      })
+      .catch(() => {});
+  }, [isOpen, aduan]);
 
   if (!isOpen || !aduan) return null;
 
+  const togglePetugas = (id: string) => {
+    setSelectedPetugasIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
     setLoading(true);
+    setError("");
 
     try {
+      // 1. If a documentation photo file was selected, upload it first via /api/aduan/[id]/dokumentasi
+      if (selectedFile) {
+        setUploadingPhoto(true);
+        const fd = new FormData();
+        fd.append("file", selectedFile);
+        fd.append("tipeFoto", tipeFoto);
+        fd.append("caption", catatan || `Dokumentasi ${tipeFoto}`);
+        const upRes = await fetch(`/api/aduan/${aduan.id}/dokumentasi`, {
+          method: "POST",
+          body: fd,
+        });
+        const upJson = await upRes.json();
+        setUploadingPhoto(false);
+        if (!upRes.ok || !upJson.ok) {
+          throw new Error(upJson.error || "Gagal mengunggah foto dokumentasi.");
+        }
+      }
+
+      // 2. Update status, priority, unit, noHp, catatan, and multi-petugas assignments
       const res = await fetch(`/api/aduan/${aduan.id}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -45,193 +105,210 @@ export default function ModalAksiAduan({
           status,
           prioritas,
           unit,
+          noHp,
           catatan,
-          keteranganAksi: keteranganAksi || `Status diperbarui menjadi ${STATUS_LABELS[status]}`,
-          fotoUrl: fotoUrl.trim() || undefined,
-          fotoCaption: fotoCaption.trim() || undefined,
-          tipeFoto: status === StatusAduan.SELESAI ? TipeDokumentasi.FOTO_SELESAI : tipeFoto,
+          petugasIds: selectedPetugasIds,
         }),
       });
-
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Gagal memperbarui status.");
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || "Gagal memperbarui tiket aduan.");
       }
 
       onSuccess();
       onClose();
-    } catch (err: any) {
-      setError(err.message || "Terjadi kesalahan.");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Gagal menyimpan perubahan.");
     } finally {
       setLoading(false);
+      setUploadingPhoto(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="relative w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl my-8">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/75 p-4 overflow-y-auto">
+      <div className="w-full max-w-lg my-4 rounded-lg bg-[#17181D] border border-[#2B2E3A] shadow-float overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#24262F]">
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-slate-900">Tindak Lanjut Aduan</h2>
-              <span className="font-mono text-xs font-bold text-sky-800 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
-                {aduan.id}
-              </span>
-            </div>
-            <p className="text-xs text-slate-500">
-              Pelanggan: {aduan.namaPelanggan} ({aduan.cabangNama})
+            <h3 className="text-sm font-semibold text-[#F3F4F6]">
+              Tindak Lanjut Tiket <span className="font-mono text-[#3B82F6]">{aduan.id}</span>
+            </h3>
+            <p className="text-[11px] text-[#6B7280] mt-0.5">
+              {aduan.namaPelanggan} • {aduan.cabangNama || "PDAM"}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="p-1.5 rounded-md text-[#6B7280] hover:text-[#F3F4F6] hover:bg-[#1E2027]"
           >
-            <X className="h-4 w-4" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {error && (
-          <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs font-semibold text-rose-800">
-            {error}
-          </div>
-        )}
+        <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
+          {error && (
+            <div className="p-3 rounded-md bg-red-500/10 border border-red-500/25 text-xs text-red-300">
+              {error}
+            </div>
+          )}
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3.5 text-xs">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block font-semibold text-slate-700">Perbarui Status</label>
+              <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+                Status Penanganan
+              </label>
               <select
                 value={status}
-                onChange={(e) => setStatus(e.target.value as StatusAduan)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-semibold text-slate-800 focus:border-sky-600 focus:outline-none"
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setStatus(next);
+                  if (next === "DIRESPONS") setTipeFoto("FOTO_RESPONS");
+                  else if (next === "SELESAI") setTipeFoto("FOTO_SELESAI");
+                }}
+                className="enterprise-input"
               >
-                <option value={StatusAduan.DIRESPONS}>Direspons</option>
-                <option value={StatusAduan.PROSES}>Proses</option>
-                <option value={StatusAduan.DALAM_PENGERJAAN}>Dalam Pengerjaan</option>
-                <option value={StatusAduan.KENDALA}>Kendala Lapangan</option>
-                <option value={StatusAduan.DITUNDA}>Ditunda</option>
-                <option value={StatusAduan.SELESAI}>Selesai</option>
-                <option value={StatusAduan.BATAL}>Batal</option>
+                <option value="BARU" className="bg-[#17181D]">Baru</option>
+                <option value="DIRESPONS" className="bg-[#17181D]">Direspons (Cek Awal)</option>
+                <option value="PROSES" className="bg-[#17181D]">Proses</option>
+                <option value="DALAM_PENGERJAAN" className="bg-[#17181D]">Dalam Pengerjaan</option>
+                <option value="KENDALA" className="bg-[#17181D]">Kendala Lapangan</option>
+                <option value="DITUNDA" className="bg-[#17181D]">Ditunda</option>
+                <option value="SELESAI" className="bg-[#17181D]">Selesai</option>
+                <option value="BATAL" className="bg-[#17181D]">Batal</option>
               </select>
             </div>
 
             <div>
-              <label className="mb-1 block font-semibold text-slate-700">Prioritas</label>
+              <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">Prioritas</label>
               <select
                 value={prioritas}
-                onChange={(e) => setPrioritas(e.target.value as Prioritas)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-800 focus:border-sky-600 focus:outline-none"
+                onChange={(e) => setPrioritas(e.target.value)}
+                className="enterprise-input"
               >
-                <option value={Prioritas.RENDAH}>Rendah</option>
-                <option value={Prioritas.SEDANG}>Sedang</option>
-                <option value={Prioritas.TINGGI}>Tinggi</option>
-                <option value={Prioritas.DARURAT}>Darurat</option>
+                <option value="DARURAT" className="bg-[#17181D]">Darurat</option>
+                <option value="TINGGI" className="bg-[#17181D]">Tinggi</option>
+                <option value="SEDANG" className="bg-[#17181D]">Sedang</option>
+                <option value="RENDAH" className="bg-[#17181D]">Rendah</option>
               </select>
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block font-semibold text-slate-700">Unit Penanggung Jawab</label>
-            <select
-              value={unit}
-              onChange={(e) => setUnit(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-800 focus:border-sky-600 focus:outline-none"
-            >
-              {UNIT_LIST.map((u) => (
-                <option key={u} value={u}>
-                  {u}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1 block font-semibold text-slate-700">
-              Keterangan Tindak Lanjut / Log Aktivitas
-            </label>
-            <input
-              type="text"
-              value={keteranganAksi}
-              onChange={(e) => setKeteranganAksi(e.target.value)}
-              placeholder="Contoh: Petugas telah mengganti kran meteran pipa diameter 0.5 inch"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-800 focus:border-sky-600 focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block font-semibold text-slate-700">Catatan Internal</label>
-            <textarea
-              rows={2}
-              value={catatan}
-              onChange={(e) => setCatatan(e.target.value)}
-              placeholder="Catatan teknis khusus internal cabang..."
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-800 focus:border-sky-600 focus:outline-none"
-            />
-          </div>
-
-          {/* Bagian Bukti Foto Dokumentasi */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
-            <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-              <Camera className="h-4 w-4 text-slate-500" />
-              <span>Dokumentasi Foto Pengerjaan</span>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-slate-600">Tipe Foto</label>
-                <select
-                  value={status === StatusAduan.SELESAI ? TipeDokumentasi.FOTO_SELESAI : tipeFoto}
-                  onChange={(e) => setTipeFoto(e.target.value as TipeDokumentasi)}
-                  disabled={status === StatusAduan.SELESAI}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-slate-800 focus:border-sky-600 focus:outline-none disabled:bg-slate-100"
-                >
-                  <option value={TipeDokumentasi.FOTO_PROSES}>Foto Saat Pengerjaan</option>
-                  <option value={TipeDokumentasi.FOTO_SELESAI}>Foto Hasil Selesai</option>
-                  <option value={TipeDokumentasi.FOTO_RESPONS}>Foto Cek Awal / Respons</option>
-                  <option value={TipeDokumentasi.FOTO_SEBELUM}>Foto Kondisi Sebelum</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-slate-600">Keterangan Foto (Caption)</label>
-                <input
-                  type="text"
-                  value={fotoCaption}
-                  onChange={(e) => setFotoCaption(e.target.value)}
-                  placeholder="Contoh: Air mengalir lancar setelah diganti"
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-slate-800 focus:border-sky-600 focus:outline-none"
-                />
-              </div>
-            </div>
-
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-slate-600">URL Foto / Link Cloud Drive</label>
+              <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">Unit Pelaksana</label>
+              <select
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                className="enterprise-input"
+              >
+                {UNIT_LIST.map((u) => (
+                  <option key={u} value={u} className="bg-[#17181D]">
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+                No. HP Pelanggan
+              </label>
               <input
-                type="url"
-                value={fotoUrl}
-                onChange={(e) => setFotoUrl(e.target.value)}
-                placeholder="https://images.unsplash.com/... atau link foto bukti"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-slate-800 focus:border-sky-600 focus:outline-none"
+                type="text"
+                value={noHp}
+                onChange={(e) => setNoHp(e.target.value)}
+                className="enterprise-input font-mono"
               />
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          {/* Multi-Petugas Assignment */}
+          {availablePetugas.length > 0 && (
+            <div>
+              <label className="flex items-center gap-1.5 text-[11px] font-medium text-[#9CA3AF] mb-1.5">
+                <Users className="w-3.5 h-3.5" />
+                Tugaskan Petugas Cabang ({selectedPetugasIds.length} dipilih)
+              </label>
+              <div className="grid grid-cols-2 gap-1.5 max-h-28 overflow-y-auto p-2 rounded-md bg-[#111216] border border-[#24262F]">
+                {availablePetugas.map((p) => {
+                  const checked = selectedPetugasIds.includes(p.id);
+                  return (
+                    <label
+                      key={p.id}
+                      className={`flex items-center gap-2 px-2 py-1.5 rounded text-xs cursor-pointer transition-colors ${
+                        checked
+                          ? "bg-blue-500/15 text-blue-300 border border-blue-500/30"
+                          : "hover:bg-[#1A1C23] text-[#D1D5DB] border border-transparent"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => togglePetugas(p.id)}
+                        className="rounded accent-blue-500"
+                      />
+                      <span className="truncate">{p.nama}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Direct File Photo Upload (replacing URL-only input) */}
+          <div className="p-3 rounded-md bg-[#111216] border border-[#24262F] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[11px] font-medium text-[#D1D5DB] flex items-center gap-1.5">
+                <ImagePlus className="w-3.5 h-3.5 text-[#3B82F6]" />
+                Unggah Foto Dokumentasi (Opsional)
+              </label>
+              <select
+                value={tipeFoto}
+                onChange={(e) => setTipeFoto(e.target.value)}
+                className="h-7 px-2 rounded bg-[#17181D] border border-[#2B2E3A] text-[11px] text-[#F3F4F6] outline-none"
+              >
+                <option value="FOTO_RESPONS">Foto Respons</option>
+                <option value="FOTO_SEBELUM">Foto Sebelum</option>
+                <option value="FOTO_PROSES">Foto Proses</option>
+                <option value="FOTO_SELESAI">Foto Selesai</option>
+              </select>
+            </div>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+              className="block w-full text-xs text-[#9CA3AF] file:mr-3 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-xs file:font-medium file:bg-[#23252E] file:text-[#F3F4F6] hover:file:bg-[#2C2F3B]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-medium text-[#9CA3AF] mb-1">
+              Catatan Tindak Lanjut
+            </label>
+            <textarea
+              rows={2}
+              value={catatan}
+              onChange={(e) => setCatatan(e.target.value)}
+              placeholder="Catatan hasil pengecekan / perbaikan lapangan..."
+              className="enterprise-input resize-none"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#24262F]">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="h-8 px-3.5 rounded-md bg-[#1E2027] hover:bg-[#262933] border border-[#2B2E3A] text-xs font-medium text-[#D1D5DB]"
             >
-              Tutup
+              Batal
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+              className="h-8 px-4 rounded-md bg-[#F3F4F6] hover:bg-white text-[#0D0E11] text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
             >
-              <CheckCircle className="h-4 w-4" />
-              <span>{loading ? "Menyimpan..." : "Simpan Perubahan"}</span>
+              {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {uploadingPhoto ? "Mengunggah Foto..." : loading ? "Menyimpan..." : "Simpan Update"}
             </button>
           </div>
         </form>

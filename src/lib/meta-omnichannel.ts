@@ -1,0 +1,405 @@
+import crypto from "node:crypto";
+import { SumberAduan } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { getAllRuntimeSettings, upsertRuntimeSetting } from "@/lib/settings";
+import {
+  decryptSecret,
+  encryptSecret,
+  hashTokenSha256,
+  verifyHashedToken,
+} from "@/lib/crypto";
+import { checkAndMarkDedup } from "@/lib/rate-limit";
+import { createAduan } from "@/lib/aduan-service";
+
+/**
+ * Meta Graph API v21.0 Connector — Facebook Messenger & Instagram DM Omnichannel
+ * Security Hardened:
+ * - ZERO hardcoded verify tokens or access tokens
+ * - META_VERIFY_TOKEN disimpan sebagai hash SHA-256 satu arah (timingSafeEqual)
+ * - FACEBOOK_PAGE_TOKEN, INSTAGRAM_ACCESS_TOKEN, META_APP_SECRET dienkripsi AES-256-GCM at rest
+ * - X-Hub-Signature-256 HMAC-SHA256 validation pada webhook inbound
+ */
+
+const GRAPH_API_BASE = "https://graph.facebook.com/v21.0";
+
+export interface MetaOmnichannelConfig {
+  verifyTokenHashOrEnv: string;
+  hasVerifyToken: boolean;
+  appSecret: string;
+  facebookPageId: string;
+  facebookPageToken: string;
+  instagramAccountId: string;
+  instagramAccessToken: string;
+  autoReplyEnabled: boolean;
+  facebookConfigured: boolean;
+  instagramConfigured: boolean;
+}
+
+export async function getMetaConfig(): Promise<MetaOmnichannelConfig> {
+  const rt = await getAllRuntimeSettings();
+
+  // Verify token: stored hashed (sha256:...) in DB, or from process.env (NO hardcoded default!)
+  const verifyTokenHashOrEnv = (
+    rt.META_VERIFY_TOKEN_HASH ||
+    rt.META_VERIFY_TOKEN ||
+    process.env.META_VERIFY_TOKEN ||
+    ""
+  ).trim();
+
+  // Decrypt AES-256-GCM tokens strictly server-side in memory
+  const appSecret = decryptSecret(rt.META_APP_SECRET) || (process.env.META_APP_SECRET || "").trim();
+  const facebookPageId = (rt.FACEBOOK_PAGE_ID || process.env.FACEBOOK_PAGE_ID || "").trim();
+  const facebookPageToken =
+    decryptSecret(rt.FACEBOOK_PAGE_TOKEN) || (process.env.FACEBOOK_PAGE_TOKEN || "").trim();
+  const instagramAccountId = (
+    rt.INSTAGRAM_ACCOUNT_ID ||
+    process.env.INSTAGRAM_ACCOUNT_ID ||
+    ""
+  ).trim();
+  const explicitIgToken =
+    decryptSecret(rt.INSTAGRAM_ACCESS_TOKEN) || (process.env.INSTAGRAM_ACCESS_TOKEN || "").trim();
+  const instagramAccessToken = explicitIgToken || facebookPageToken;
+  const autoReplyEnabled = (rt.META_AUTO_REPLY_ENABLED || "YA").toUpperCase() !== "TIDAK";
+
+  return {
+    verifyTokenHashOrEnv,
+    hasVerifyToken: Boolean(verifyTokenHashOrEnv),
+    appSecret,
+    facebookPageId,
+    facebookPageToken,
+    instagramAccountId,
+    instagramAccessToken,
+    autoReplyEnabled,
+    facebookConfigured: Boolean(facebookPageToken),
+    instagramConfigured: Boolean(explicitIgToken || (instagramAccountId && facebookPageToken)),
+  };
+}
+
+export async function verifyMetaWebhookChallengeToken(candidate: string | null): Promise<boolean> {
+  if (!candidate) return false;
+  const cfg = await getMetaConfig();
+  if (!cfg.verifyTokenHashOrEnv) return false; // Fail-closed if not configured
+  return verifyHashedToken(candidate, cfg.verifyTokenHashOrEnv);
+}
+
+export async function saveMetaConfig(input: Partial<{
+  verifyToken: string;
+  appSecret: string;
+  facebookPageId: string;
+  facebookPageToken: string;
+  instagramAccountId: string;
+  instagramAccessToken: string;
+  autoReplyEnabled: boolean;
+}>) {
+  // Store verifyToken as ONE-WAY SHA-256 hash
+  if (input.verifyToken && input.verifyToken.trim()) {
+    await upsertRuntimeSetting(
+      "META_VERIFY_TOKEN_HASH",
+      hashTokenSha256(input.verifyToken.trim()),
+      "SHA-256 hash of Meta webhook verify token"
+    );
+  }
+
+  // Encrypt all outbound API tokens & app secret with AES-256-GCM before storing in PostgreSQL
+  if (input.appSecret && input.appSecret.trim()) {
+    await upsertRuntimeSetting(
+      "META_APP_SECRET",
+      encryptSecret(input.appSecret.trim()),
+      "AES-256-GCM encrypted Meta App Secret"
+    );
+  }
+  if (input.facebookPageToken && input.facebookPageToken.trim()) {
+    await upsertRuntimeSetting(
+      "FACEBOOK_PAGE_TOKEN",
+      encryptSecret(input.facebookPageToken.trim()),
+      "AES-256-GCM encrypted Facebook Page Access Token"
+    );
+  }
+  if (input.instagramAccessToken && input.instagramAccessToken.trim()) {
+    await upsertRuntimeSetting(
+      "INSTAGRAM_ACCESS_TOKEN",
+      encryptSecret(input.instagramAccessToken.trim()),
+      "AES-256-GCM encrypted Instagram Access Token"
+    );
+  }
+
+  // Non-secret identifiers
+  if (input.facebookPageId !== undefined) {
+    await upsertRuntimeSetting("FACEBOOK_PAGE_ID", input.facebookPageId.trim());
+  }
+  if (input.instagramAccountId !== undefined) {
+    await upsertRuntimeSetting("INSTAGRAM_ACCOUNT_ID", input.instagramAccountId.trim());
+  }
+  if (input.autoReplyEnabled !== undefined) {
+    await upsertRuntimeSetting(
+      "META_AUTO_REPLY_ENABLED",
+      input.autoReplyEnabled ? "YA" : "TIDAK"
+    );
+  }
+}
+
+export function verifyMetaSignature(
+  rawBody: string,
+  signatureHeader: string | null,
+  appSecret: string
+): boolean {
+  if (!appSecret) return true;
+  if (!signatureHeader || !signatureHeader.startsWith("sha256=")) return false;
+  const expected =
+    "sha256=" + crypto.createHmac("sha256", appSecret).update(rawBody, "utf8").digest("hex");
+  const a = Buffer.from(signatureHeader);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+export async function testMetaConnection(channel: "facebook" | "instagram"): Promise<{
+  ok: boolean;
+  channel: string;
+  accountId?: string;
+  accountName?: string;
+  error?: string;
+}> {
+  const cfg = await getMetaConfig();
+  const token = channel === "facebook" ? cfg.facebookPageToken : cfg.instagramAccessToken;
+  if (!token) {
+    return {
+      ok: false,
+      channel,
+      error:
+        channel === "facebook"
+          ? "Facebook Page Access Token belum dikonfigurasi."
+          : "Instagram Access Token belum dikonfigurasi.",
+    };
+  }
+
+  try {
+    const nodeId =
+      channel === "facebook" ? cfg.facebookPageId || "me" : cfg.instagramAccountId || "me";
+    const fields = channel === "facebook" ? "id,name" : "id,username,name";
+    // Send token via Authorization header (never leak token in query logs where possible)
+    const url = `${GRAPH_API_BASE}/${encodeURIComponent(nodeId)}?fields=${fields}`;
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+    const json = (await res.json()) as Record<string, any>;
+
+    if (!res.ok || json.error) {
+      return {
+        ok: false,
+        channel,
+        error: json?.error?.message || `Meta Graph HTTP ${res.status}`,
+      };
+    }
+
+    return {
+      ok: true,
+      channel,
+      accountId: String(json.id || nodeId),
+      accountName: String(json.name || json.username || "Connected"),
+    };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      channel,
+      error: err instanceof Error ? err.message : "Gagal menghubungi Meta Graph API",
+    };
+  }
+}
+
+export async function sendMetaMessage(params: {
+  channel: "FACEBOOK" | "INSTAGRAM";
+  recipientId: string;
+  text: string;
+}): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
+  const cfg = await getMetaConfig();
+  const token =
+    params.channel === "FACEBOOK" ? cfg.facebookPageToken : cfg.instagramAccessToken;
+  if (!token) {
+    return { ok: false, skipped: true, error: `Token ${params.channel} belum dikonfigurasi.` };
+  }
+
+  const cleanRecipient = params.recipientId.replace(/^(fb|ig):/i, "").trim();
+  const endpointNode =
+    params.channel === "FACEBOOK" ? cfg.facebookPageId || "me" : cfg.instagramAccountId || "me";
+
+  try {
+    const res = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(endpointNode)}/messages`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        messaging_type: "RESPONSE",
+        recipient: { id: cleanRecipient },
+        message: { text: params.text.slice(0, 1900) },
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const json = (await res.json()) as Record<string, any>;
+    if (!res.ok || json.error) {
+      return { ok: false, error: json?.error?.message || `HTTP ${res.status}` };
+    }
+    return { ok: true };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Network error" };
+  }
+}
+
+async function fetchMetaSenderName(
+  channel: "FACEBOOK" | "INSTAGRAM",
+  senderId: string,
+  token: string
+): Promise<string> {
+  if (!token) {
+    return channel === "FACEBOOK"
+      ? `FB User ${senderId.slice(-4)}`
+      : `IG User ${senderId.slice(-4)}`;
+  }
+  try {
+    const fields = channel === "FACEBOOK" ? "name,first_name,last_name" : "name,username";
+    const res = await fetch(
+      `${GRAPH_API_BASE}/${encodeURIComponent(senderId)}?fields=${fields}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(5_000),
+      }
+    );
+    if (!res.ok) throw new Error("profile fetch failed");
+    const json = (await res.json()) as Record<string, string>;
+    return (
+      json.name ||
+      [json.first_name, json.last_name].filter(Boolean).join(" ") ||
+      (json.username ? `@${json.username}` : "") ||
+      `${channel === "FACEBOOK" ? "FB" : "IG"} ${senderId.slice(-4)}`
+    );
+  } catch {
+    return `${channel === "FACEBOOK" ? "FB" : "IG"} User ${senderId.slice(-4)}`;
+  }
+}
+
+export async function processMetaWebhook(body: Record<string, any>): Promise<{
+  ok: boolean;
+  channel: string;
+  processed: number;
+  ticketsCreated: string[];
+}> {
+  const objectType = String(body.object || "").toLowerCase();
+  const channel: "FACEBOOK" | "INSTAGRAM" =
+    objectType === "instagram" ? "INSTAGRAM" : "FACEBOOK";
+  const prefix = channel === "INSTAGRAM" ? "ig" : "fb";
+  const cfg = await getMetaConfig();
+  const token = channel === "FACEBOOK" ? cfg.facebookPageToken : cfg.instagramAccessToken;
+
+  const entries = Array.isArray(body.entry) ? body.entry : [];
+  let processed = 0;
+  const ticketsCreated: string[] = [];
+
+  for (const entry of entries) {
+    const messagingEvents = Array.isArray(entry.messaging) ? entry.messaging : [];
+    for (const ev of messagingEvents) {
+      const msg = ev.message;
+      if (!msg || msg.is_echo) continue;
+
+      const senderId = String(ev.sender?.id || "").trim();
+      if (!senderId) continue;
+
+      const mid = String(msg.mid || `${senderId}_${ev.timestamp || Date.now()}`);
+      const isDup = await checkAndMarkDedup(`META_DEDUP_${mid}`, 600);
+      if (isDup) continue;
+
+      const text = String(msg.text || "").trim();
+      const attachments = Array.isArray(msg.attachments) ? msg.attachments : [];
+      const firstMediaUrl =
+        attachments.find((a: any) => a?.payload?.url)?.payload?.url || null;
+
+      if (!text && !firstMediaUrl) continue;
+
+      const queueKey = `${prefix}:${senderId}`;
+      const senderName = await fetchMetaSenderName(channel, senderId, token);
+      const now = new Date();
+      const windowExpiresAt = new Date(now.getTime() + 24 * 3600 * 1000);
+
+      let createdTicketId: string | undefined;
+      const looksLikeComplaint =
+        text.length >= 12 &&
+        /(#lapor|lapor|aduan|air mati|pipa bocor|air keruh|tekanan rendah|meter rusak|tidak mengalir)/i.test(
+          text
+        );
+
+      if (looksLikeComplaint) {
+        try {
+          const nopelMatch = text.match(/\b\d{5,20}\b/);
+          const created = await createAduan({
+            namaPelanggan: senderName,
+            noPelanggan: nopelMatch ? nopelMatch[0] : "-",
+            noHp: queueKey,
+            jenisGangguan: text,
+            keterangan: text,
+            sumberAduan:
+              channel === "FACEBOOK" ? SumberAduan.FACEBOOK : SumberAduan.INSTAGRAM,
+            photoUrls: firstMediaUrl ? [firstMediaUrl] : [],
+            source: "WEBHOOK_ADUAN",
+            actorNama: `${channel === "FACEBOOK" ? "Facebook Messenger" : "Instagram DM"} (${senderName})`,
+            enforceBusinessHours: false,
+            enforceActiveLimit: false,
+          });
+          createdTicketId = created.aduan.id;
+          ticketsCreated.push(createdTicketId);
+
+          if (cfg.autoReplyEnabled && token) {
+            await sendMetaMessage({
+              channel,
+              recipientId: senderId,
+              text: `Halo ${senderName}, laporan gangguan Anda telah tercatat di SIAGA TIARA PERUMDAM Tirta Ardhia Rinjani dengan ID Tiket: ${createdTicketId}. Tim kami akan segera menindaklanjuti.`,
+            });
+          }
+        } catch (err) {
+          console.warn("[meta] auto-ticket failed:", err);
+        }
+      }
+
+      const queue = await prisma.chatAdminQueue.upsert({
+        where: { phone: queueKey },
+        update: {
+          nama: senderName,
+          channel,
+          status: "OPEN",
+          aduanId: createdTicketId || undefined,
+          context: channel === "FACEBOOK" ? "Facebook Messenger" : "Instagram DM",
+          lastCustomerMessage: text || "[Lampiran Media]",
+          lastCustomerAt: now,
+          windowExpiresAt,
+          unreadCount: { increment: 1 },
+        },
+        create: {
+          phone: queueKey,
+          nama: senderName,
+          channel,
+          status: "OPEN",
+          aduanId: createdTicketId || null,
+          context: channel === "FACEBOOK" ? "Facebook Messenger" : "Instagram DM",
+          lastCustomerMessage: text || "[Lampiran Media]",
+          lastCustomerAt: now,
+          windowExpiresAt,
+          unreadCount: 1,
+        },
+      });
+
+      await prisma.crmMessage.create({
+        data: {
+          queueId: queue.id,
+          sender: "CUSTOMER",
+          message: text || "[Lampiran Media]",
+          mediaUrl: firstMediaUrl,
+        },
+      });
+
+      processed++;
+    }
+  }
+
+  return { ok: true, channel, processed, ticketsCreated };
+}

@@ -1,13 +1,27 @@
 "use client";
 
 import React, { useEffect, useRef, useCallback, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Building2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Phone,
+  Radio,
+  User,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
 import type { AduanBaru } from "@/hooks/useAduanBaru";
 import {
   JENIS_GANGGUAN_LABELS,
   SUMBER_ADUAN_LABELS,
   PRIORITAS_LABELS,
 } from "@/lib/constants";
-import WarningLottie from "@/components/WarningLottie";
 
 interface AnnouncementPopupProps {
   items: AduanBaru[];
@@ -17,61 +31,44 @@ interface AnnouncementPopupProps {
   onDashboardRefresh?: () => void;
 }
 
-// ── Time ago helper ──────────────────────────────────────────
-function timeAgo(isoStr: string): string {
+function formatTimeAgo(isoStr: string): string {
   const diff = Date.now() - new Date(isoStr).getTime();
-  const seconds = Math.floor(diff / 1000);
-  if (seconds < 10) return "Baru saja";
-  if (seconds < 60) return `${seconds} detik lalu`;
+  const seconds = Math.max(0, Math.floor(diff / 1000));
+  if (seconds < 10) return "Just now";
+  if (seconds < 60) return `${seconds}s ago`;
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} menit lalu`;
-  return `${Math.floor(minutes / 60)} jam lalu`;
+  if (minutes < 60) return `${minutes}m ago`;
+  return `${Math.floor(minutes / 60)}h ago`;
 }
 
-// ── Audio alarm via Web Audio API (repeats until dismissed) ───
-function createAlarmSound(): {
-  start: () => void;
-  stop: () => void;
-  isPlaying: () => boolean;
-} {
+// Clean subtle 2-tone enterprise chime via Web Audio API
+function createAlertChime() {
   let ctx: AudioContext | null = null;
   let intervalId: ReturnType<typeof setInterval> | null = null;
   let playing = false;
 
-  function playBeep() {
+  function playChime() {
     if (!ctx) return;
     try {
-      if (ctx.state === "suspended") {
-        ctx.resume().catch(() => {});
-      }
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
       const now = ctx.currentTime;
-
-      // 3-tone high alert pattern: 900Hz → 1200Hz → 900Hz
-      const frequencies = [900, 1200, 900];
-      const noteDuration = 0.12;
-      const noteGap = 0.04;
-
-      frequencies.forEach((freq, i) => {
-        const startTime = now + i * (noteDuration + noteGap);
+      const notes = [660, 880];
+      notes.forEach((freq, i) => {
+        const start = now + i * 0.14;
         const osc = ctx!.createOscillator();
         const gain = ctx!.createGain();
-
         osc.type = "sine";
-        osc.frequency.setValueAtTime(freq, startTime);
-
-        gain.gain.setValueAtTime(0, startTime);
-        gain.gain.linearRampToValueAtTime(0.35, startTime + 0.01);
-        gain.gain.setValueAtTime(0.35, startTime + noteDuration - 0.02);
-        gain.gain.linearRampToValueAtTime(0, startTime + noteDuration);
-
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.16, start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
         osc.connect(gain);
         gain.connect(ctx!.destination);
-
-        osc.start(startTime);
-        osc.stop(startTime + noteDuration + 0.01);
+        osc.start(start);
+        osc.stop(start + 0.24);
       });
     } catch {
-      // Audio error ignored
+      // Ignore audio errors
     }
   }
 
@@ -81,11 +78,10 @@ function createAlarmSound(): {
       try {
         ctx = new AudioContext();
         playing = true;
-        playBeep();
-        // Loop siren every 2.8 seconds
-        intervalId = setInterval(playBeep, 2800);
+        playChime();
+        intervalId = setInterval(playChime, 4500);
       } catch {
-        // AudioContext not available
+        // AudioContext unavailable
       }
     },
     stop: () => {
@@ -103,6 +99,29 @@ function createAlarmSound(): {
   };
 }
 
+const PRIORITY_STYLES: Record<string, { bar: string; pill: string; dot: string }> = {
+  DARURAT: {
+    bar: "bg-red-500",
+    pill: "bg-red-500/12 border-red-500/25 text-red-400",
+    dot: "bg-red-500",
+  },
+  TINGGI: {
+    bar: "bg-amber-500",
+    pill: "bg-amber-500/12 border-amber-500/25 text-amber-400",
+    dot: "bg-amber-500",
+  },
+  SEDANG: {
+    bar: "bg-blue-500",
+    pill: "bg-blue-500/12 border-blue-500/25 text-blue-400",
+    dot: "bg-blue-500",
+  },
+  RENDAH: {
+    bar: "bg-emerald-500",
+    pill: "bg-emerald-500/12 border-emerald-500/25 text-emerald-400",
+    dot: "bg-emerald-500",
+  },
+};
+
 export default function AnnouncementPopup({
   items,
   onDismiss,
@@ -110,315 +129,272 @@ export default function AnnouncementPopup({
   onViewDetail,
   onDashboardRefresh,
 }: AnnouncementPopupProps) {
-  const alarmRef = useRef<ReturnType<typeof createAlarmSound> | null>(null);
-  const [audioBlocked, setAudioBlocked] = useState(false);
+  const alarmRef = useRef<ReturnType<typeof createAlertChime> | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  // Auto-start alarm sound when items exist
   useEffect(() => {
     if (items.length === 0) {
-      if (alarmRef.current) {
-        alarmRef.current.stop();
-        alarmRef.current = null;
-      }
-      setAudioBlocked(false);
+      alarmRef.current?.stop();
+      alarmRef.current = null;
       return;
     }
-
     if (!isMuted && !alarmRef.current) {
-      const alarm = createAlarmSound();
-      alarmRef.current = alarm;
-
-      try {
-        alarm.start();
-        setTimeout(() => {
-          if (!alarm.isPlaying()) {
-            setAudioBlocked(true);
-          }
-        }, 150);
-      } catch {
-        setAudioBlocked(true);
-      }
+      const chime = createAlertChime();
+      alarmRef.current = chime;
+      chime.start();
     }
   }, [items.length, isMuted]);
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
-      if (alarmRef.current) {
-        alarmRef.current.stop();
-        alarmRef.current = null;
-      }
+      alarmRef.current?.stop();
+      alarmRef.current = null;
     };
   }, []);
 
-  // Sync index if items change
   useEffect(() => {
     if (currentIndex >= items.length) {
       setCurrentIndex(Math.max(0, items.length - 1));
     }
   }, [items.length, currentIndex]);
 
-  const handleUnblockAudio = useCallback(() => {
-    if (alarmRef.current) {
-      alarmRef.current.stop();
-    }
-    const alarm = createAlarmSound();
-    alarmRef.current = alarm;
-    alarm.start();
-    setIsMuted(false);
-    setAudioBlocked(false);
-  }, []);
-
   const toggleMute = useCallback(() => {
-    if (isMuted) {
-      setIsMuted(false);
-      if (!alarmRef.current) {
-        const alarm = createAlarmSound();
-        alarmRef.current = alarm;
-        alarm.start();
-      }
-    } else {
-      setIsMuted(true);
-      if (alarmRef.current) {
-        alarmRef.current.stop();
+    setIsMuted((prev) => {
+      const next = !prev;
+      if (next) {
+        alarmRef.current?.stop();
         alarmRef.current = null;
+      } else if (items.length > 0) {
+        const chime = createAlertChime();
+        alarmRef.current = chime;
+        chime.start();
       }
-    }
-  }, [isMuted]);
+      return next;
+    });
+  }, [items.length]);
 
-  const handleClose = useCallback(() => {
-    if (alarmRef.current) {
-      alarmRef.current.stop();
-      alarmRef.current = null;
-    }
+  const handleCloseAll = useCallback(() => {
+    alarmRef.current?.stop();
+    alarmRef.current = null;
     onDismissAll();
     onDashboardRefresh?.();
   }, [onDismissAll, onDashboardRefresh]);
 
-  const handleViewDetail = useCallback(() => {
-    const currentItem = items[currentIndex];
-    if (currentItem && onViewDetail) {
-      if (alarmRef.current) {
-        alarmRef.current.stop();
-        alarmRef.current = null;
-      }
-      onDismiss(currentItem.id);
-      onViewDetail(currentItem.id);
-    }
-  }, [items, currentIndex, onViewDetail, onDismiss]);
-
-  if (items.length === 0) return null;
+  const handleInspect = useCallback(() => {
+    const current = items[currentIndex] || items[0];
+    if (!current) return;
+    alarmRef.current?.stop();
+    alarmRef.current = null;
+    onDismiss(current.id);
+    onViewDetail?.(current.id);
+  }, [items, currentIndex, onDismiss, onViewDetail]);
 
   const aduan = items[currentIndex] || items[0];
-
-  const getPriorityStyle = (prioritas: string) => {
-    switch (prioritas) {
-      case "DARURAT":
-        return "bg-red-500/20 border-red-500/70 text-red-400";
-      case "TINGGI":
-        return "bg-amber-500/20 border-amber-500/70 text-amber-400";
-      case "SEDANG":
-        return "bg-blue-500/20 border-blue-500/70 text-blue-400";
-      case "RENDAH":
-      default:
-        return "bg-emerald-500/20 border-emerald-500/70 text-emerald-400";
-    }
-  };
+  const prio = aduan ? PRIORITY_STYLES[aduan.prioritas] || PRIORITY_STYLES.SEDANG : PRIORITY_STYLES.SEDANG;
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-3 md:p-6 announcement-overlay">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/80 backdrop-blur-md"
-        onClick={handleClose}
-      />
+    <AnimatePresence>
+      {items.length > 0 && aduan && (
+        <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-3 sm:p-5">
+          {/* Flat Minimal Backdrop */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            onClick={handleCloseAll}
+            className="absolute inset-0 bg-black/65"
+          />
 
-      {/* Wide Alert Modal Card */}
-      <div
-        className="relative w-full max-w-4xl rounded-2xl bg-[#0b0f17] text-slate-100 border-2 border-red-500/50 shadow-[0_0_80px_rgba(239,68,68,0.3)] overflow-hidden animate-slide-in-scale flex flex-col md:flex-row z-10"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="alert-dialog-title"
-      >
-        {/* Top glowing line */}
-        <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-red-600 via-amber-500 to-red-600 animate-pulse" />
+          {/* Crisp Enterprise Alert Modal (Tessera / Linear aesthetic, Dark + Light aware) */}
+          <motion.div
+            initial={{ opacity: 0, y: 16, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.98 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="incoming-ticket-title"
+            className="relative z-10 w-full max-w-lg rounded-lg bg-[#17181D] border border-[#2B2E3A] shadow-float overflow-hidden max-h-[90vh] flex flex-col"
+          >
+            {/* Subtle 2px priority indicator bar (no neon glow, no gradient) */}
+            <div className={`h-0.5 w-full ${prio.bar}`} />
 
-        {/* LEFT COLUMN: Warning Lottie Animation & Operational Signal */}
-        <div className="md:w-72 bg-gradient-to-b from-red-950/50 via-[#120e17] to-[#0b0f17] border-b md:border-b-0 md:border-r border-red-500/25 p-6 flex flex-col items-center justify-between text-center gap-4 shrink-0">
-          {/* Lottie Animation (Warning sign & blinking WARNING! text) */}
-          <div className="relative w-full flex items-center justify-center pt-2">
-            <WarningLottie size={150} />
-          </div>
+            {/* Top Header */}
+            <div className="px-4 py-3 border-b border-[#24262F] flex items-center justify-between gap-2 bg-[#121317]">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="relative flex h-2 w-2 shrink-0">
+                  <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-60 ${prio.dot}`} />
+                  <span className={`relative inline-flex rounded-full h-2 w-2 ${prio.dot}`} />
+                </span>
+                <h3
+                  id="incoming-ticket-title"
+                  className="text-xs font-semibold text-[#F3F4F6] truncate"
+                >
+                  Incoming Ticket Alert
+                </h3>
+                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#23252E] text-[#9CA3AF] tabular-nums">
+                  {currentIndex + 1} / {items.length}
+                </span>
+              </div>
 
-          <div className="space-y-1.5 w-full">
-            <span className="inline-block px-2.5 py-0.5 rounded bg-red-500/20 border border-red-500/40 text-red-400 font-mono text-[10px] font-bold tracking-widest uppercase">
-              SIAGA DARURAT
-            </span>
-            <h2 id="alert-dialog-title" className="text-base font-black tracking-tight text-white uppercase">
-              Aduan Baru Masuk
-            </h2>
-            <p className="text-xs text-slate-400 leading-snug">
-              Terdapat laporan gangguan yang memerlukan tindakan operasional.
-            </p>
-          </div>
-
-          {/* Sound Control Button */}
-          <div className="w-full">
-            {audioBlocked ? (
-              <button
-                type="button"
-                onClick={handleUnblockAudio}
-                className="w-full py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition shadow flex items-center justify-center gap-2"
-              >
-                <span>🔊</span>
-                <span>Aktifkan Suara Alarm</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={toggleMute}
-                className={`w-full py-2 px-3 rounded-xl border text-xs font-semibold transition flex items-center justify-center gap-2 ${
-                  isMuted
-                    ? "bg-slate-800/80 border-slate-700 text-slate-400 hover:text-white"
-                    : "bg-red-500/10 border-red-500/30 text-red-400 hover:bg-red-500/20"
-                }`}
-              >
-                <span>{isMuted ? "🔇" : "🔔"}</span>
-                <span>{isMuted ? "Alarm Disenyapkan" : "Sirine Aktif (Klik Senyap)"}</span>
-              </button>
-            )}
-          </div>
-
-          {/* Multi-aduan carousel navigation */}
-          {items.length > 1 && (
-            <div className="w-full pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
-              <button
-                type="button"
-                onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
-                disabled={currentIndex === 0}
-                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition disabled:opacity-30 disabled:pointer-events-none"
-              >
-                ← Prev
-              </button>
-              <span className="font-mono text-[11px] font-bold text-slate-300">
-                {currentIndex + 1} / {items.length}
-              </span>
-              <button
-                type="button"
-                onClick={() => setCurrentIndex((i) => Math.min(items.length - 1, i + 1))}
-                disabled={currentIndex === items.length - 1}
-                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium transition disabled:opacity-30 disabled:pointer-events-none"
-              >
-                Next →
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  title={isMuted ? "Unmute chime" : "Mute chime"}
+                  className="h-7 w-7 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
+                >
+                  {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCloseAll}
+                  title="Dismiss all"
+                  className="h-7 w-7 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
-          )}
+
+            {/* Body */}
+            <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
+              {/* Ticket Header Row */}
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-base font-semibold tracking-tight text-[#F3F4F6]">
+                      {aduan.id}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${prio.pill}`}
+                    >
+                      <AlertTriangle className="w-2.5 h-2.5" />
+                      {PRIORITAS_LABELS[aduan.prioritas as keyof typeof PRIORITAS_LABELS] || aduan.prioritas}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-xs font-medium text-[#D1D5DB]">
+                    {JENIS_GANGGUAN_LABELS[aduan.jenisGangguan as keyof typeof JENIS_GANGGUAN_LABELS] ||
+                      aduan.jenisGangguan}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 text-[11px] text-[#6B7280] bg-[#121317] border border-[#24262F] rounded px-2 py-1">
+                  <Clock className="w-3 h-3" />
+                  <span>{formatTimeAgo(aduan.waktuMasuk)}</span>
+                </div>
+              </div>
+
+              {/* Structured Metadata Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div className="p-2.5 rounded-md bg-[#121317] border border-[#24262F] flex items-center gap-2.5">
+                  <User className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-[#6B7280]">Customer</div>
+                    <div className="font-medium text-[#F3F4F6] truncate">
+                      {aduan.namaPelanggan}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-md bg-[#121317] border border-[#24262F] flex items-center gap-2.5">
+                  <Building2 className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-[#6B7280]">Branch / Area</div>
+                    <div className="font-medium text-[#F3F4F6] truncate">
+                      {aduan.cabangNama}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-md bg-[#121317] border border-[#24262F] flex items-center gap-2.5">
+                  <Phone className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-[#6B7280]">Phone / Account</div>
+                    <div className="font-mono text-[#E5E7EB] truncate">
+                      {aduan.noHp || "-"}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-md bg-[#121317] border border-[#24262F] flex items-center gap-2.5">
+                  <Radio className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-[10px] text-[#6B7280]">Channel</div>
+                    <div className="font-medium text-[#E5E7EB] truncate">
+                      {SUMBER_ADUAN_LABELS[aduan.sumberAduan] || aduan.sumberAduan}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Complaint Description */}
+              <div className="p-3 rounded-md bg-[#121317] border border-[#24262F]">
+                <div className="text-[10px] font-medium uppercase tracking-wider text-[#6B7280] mb-1">
+                  Report Summary
+                </div>
+                <p className="text-xs text-[#D1D5DB] leading-relaxed line-clamp-3">
+                  {aduan.keterangan || "No additional description provided."}
+                </p>
+              </div>
+            </div>
+
+            {/* Footer Controls */}
+            <div className="px-4 py-3 border-t border-[#24262F] bg-[#121317] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1">
+                {items.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCurrentIndex((i) => (i - 1 + items.length) % items.length)
+                      }
+                      className="h-8 w-8 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center"
+                      title="Previous ticket"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentIndex((i) => (i + 1) % items.length)}
+                      className="h-8 w-8 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center"
+                      title="Next ticket"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (items.length === 1) {
+                      handleCloseAll();
+                    } else {
+                      onDismiss(aduan.id);
+                    }
+                  }}
+                  className="h-8 px-3 rounded-md bg-[#1E2027] hover:bg-[#262933] border border-[#2B2E3A] text-xs font-medium text-[#D1D5DB] transition-colors"
+                >
+                  Dismiss
+                </button>
+                <button
+                  type="button"
+                  onClick={handleInspect}
+                  className="h-8 px-3.5 rounded-md bg-[#F3F4F6] hover:bg-white text-[#0D0E11] text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                >
+                  <span>Inspect Ticket</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </motion.div>
         </div>
-
-        {/* RIGHT COLUMN: Clean Dispatch Incident Data & Actions */}
-        <div className="flex-1 p-6 md:p-8 flex flex-col justify-between gap-5 bg-[#0b0f17]">
-          {/* Header Row: ID Tiket, Priority Badge, Time */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
-            <div>
-              <span className="block text-[10px] font-mono uppercase tracking-widest text-slate-400 font-semibold">
-                KODE TIKET
-              </span>
-              <span className="font-mono text-xl font-black text-white tracking-wide">
-                #{aduan.id}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span
-                className={`px-3 py-1 rounded-lg text-xs font-black tracking-wider uppercase border ${getPriorityStyle(
-                  aduan.prioritas
-                )}`}
-              >
-                {PRIORITAS_LABELS[aduan.prioritas as keyof typeof PRIORITAS_LABELS] || aduan.prioritas}
-              </span>
-              <span className="px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700 text-slate-300 text-xs font-mono">
-                {timeAgo(aduan.waktuMasuk)}
-              </span>
-            </div>
-          </div>
-
-          {/* Clean Structured Data Grid (NO AI SLOP, NO UNNECESSARY ICONS) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            <div className="bg-slate-900/60 border border-slate-800/80 rounded-xl p-3.5">
-              <span className="block text-[10px] font-mono font-bold tracking-wider text-slate-400 uppercase">
-                NAMA PELANGGAN
-              </span>
-              <span className="block text-sm font-semibold text-white mt-1 truncate">
-                {aduan.namaPelanggan}
-              </span>
-              <span className="block text-xs font-mono text-slate-400 mt-0.5">
-                {aduan.noHp && aduan.noHp !== "-" ? aduan.noHp : "No. HP tidak tertera"}
-              </span>
-            </div>
-
-            <div className="bg-slate-900/60 border border-slate-800/80 rounded-xl p-3.5">
-              <span className="block text-[10px] font-mono font-bold tracking-wider text-slate-400 uppercase">
-                JENIS GANGGUAN
-              </span>
-              <span className="block text-sm font-semibold text-amber-400 mt-1">
-                {JENIS_GANGGUAN_LABELS[aduan.jenisGangguan as keyof typeof JENIS_GANGGUAN_LABELS] ||
-                  aduan.jenisGangguan}
-              </span>
-              <span className="block text-xs text-slate-400 mt-0.5">
-                Sumber: {SUMBER_ADUAN_LABELS[aduan.sumberAduan as keyof typeof SUMBER_ADUAN_LABELS] || aduan.sumberAduan}
-              </span>
-            </div>
-
-            <div className="bg-slate-900/60 border border-slate-800/80 rounded-xl p-3.5 sm:col-span-2 lg:col-span-1">
-              <span className="block text-[10px] font-mono font-bold tracking-wider text-slate-400 uppercase">
-                CABANG & WILAYAH
-              </span>
-              <span className="block text-sm font-semibold text-white mt-1 truncate">
-                {aduan.cabangNama}
-              </span>
-              <span className="block text-xs text-slate-400 mt-0.5 truncate">
-                {aduan.wilayah || "Seluruh Wilayah"}
-              </span>
-            </div>
-          </div>
-
-          {/* Rincian Keterangan / Deskripsi */}
-          <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-4">
-            <span className="block text-[10px] font-mono font-bold tracking-wider text-slate-400 uppercase mb-1.5">
-              RINCIAN KETERANGAN PELAPOR
-            </span>
-            <p className="text-sm text-slate-200 leading-relaxed max-h-24 overflow-y-auto">
-              {aduan.keterangan && aduan.keterangan.trim().length > 0
-                ? aduan.keterangan
-                : "Tidak ada keterangan catatan tambahan dari pelapor."}
-            </p>
-          </div>
-
-          {/* Action Button Bar */}
-          <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-3 border-t border-slate-800/80">
-            <button
-              type="button"
-              onClick={handleClose}
-              className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-700 bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white text-sm font-semibold transition active:scale-[0.98]"
-            >
-              {items.length > 1 ? `Tutup Semua (${items.length} Aduan)` : "Tutup Notifikasi"}
-            </button>
-
-            {onViewDetail && (
-              <button
-                type="button"
-                onClick={handleViewDetail}
-                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-bold shadow-lg shadow-red-600/30 transition active:scale-[0.98] flex items-center justify-center gap-2"
-              >
-                <span>Buka Detail Aduan</span>
-                <span className="text-base leading-none font-bold">→</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+      )}
+    </AnimatePresence>
   );
 }
