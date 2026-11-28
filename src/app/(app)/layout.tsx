@@ -8,7 +8,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <div className="min-h-screen bg-[#0D0E11] text-[#F3F4F6] overflow-x-clip">
+    <div className="min-h-screen bg-canvas text-fg overflow-x-clip">
       {children}
     </div>
   );

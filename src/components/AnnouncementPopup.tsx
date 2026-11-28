@@ -34,14 +34,13 @@ interface AnnouncementPopupProps {
 function formatTimeAgo(isoStr: string): string {
   const diff = Date.now() - new Date(isoStr).getTime();
   const seconds = Math.max(0, Math.floor(diff / 1000));
-  if (seconds < 10) return "Just now";
-  if (seconds < 60) return `${seconds}s ago`;
+  if (seconds < 10) return "Baru saja";
+  if (seconds < 60) return `${seconds} dtk lalu`;
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  return `${Math.floor(minutes / 60)}h ago`;
+  if (minutes < 60) return `${minutes} mnt lalu`;
+  return `${Math.floor(minutes / 60)} jam lalu`;
 }
 
-// Clean subtle 2-tone enterprise chime via Web Audio API
 function createAlertChime() {
   let ctx: AudioContext | null = null;
   let intervalId: ReturnType<typeof setInterval> | null = null;
@@ -59,65 +58,70 @@ function createAlertChime() {
         const gain = ctx!.createGain();
         osc.type = "sine";
         osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(0, start);
-        gain.gain.linearRampToValueAtTime(0.16, start + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.14, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
         osc.connect(gain);
         gain.connect(ctx!.destination);
         osc.start(start);
-        osc.stop(start + 0.24);
+        osc.stop(start + 0.26);
       });
     } catch {
-      // Ignore audio errors
+      // ignore audio autoplay restrictions
     }
   }
 
   return {
-    start: () => {
+    start() {
       if (playing) return;
+      playing = true;
       try {
-        ctx = new AudioContext();
-        playing = true;
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!ctx) ctx = new AudioCtx();
         playChime();
-        intervalId = setInterval(playChime, 4500);
+        intervalId = setInterval(playChime, 8_000);
       } catch {
-        // AudioContext unavailable
+        // ignore
       }
     },
-    stop: () => {
+    stop() {
       playing = false;
       if (intervalId) {
         clearInterval(intervalId);
         intervalId = null;
       }
+    },
+    destroy() {
+      this.stop();
       if (ctx) {
         ctx.close().catch(() => {});
         ctx = null;
       }
     },
-    isPlaying: () => playing,
   };
 }
 
-const PRIORITY_STYLES: Record<string, { bar: string; pill: string; dot: string }> = {
+const PRIORITY_STYLE: Record<string, { bar: string; pill: string; dot: string }> = {
   DARURAT: {
-    bar: "bg-red-500",
-    pill: "bg-red-500/12 border-red-500/25 text-red-400",
-    dot: "bg-red-500",
+    bar: "bg-rose-500",
+    pill: "bg-rose-500/12 text-rose-600 dark:text-rose-400",
+    dot: "bg-rose-500",
   },
   TINGGI: {
     bar: "bg-amber-500",
-    pill: "bg-amber-500/12 border-amber-500/25 text-amber-400",
+    pill: "bg-amber-500/12 text-amber-600 dark:text-amber-400",
     dot: "bg-amber-500",
   },
   SEDANG: {
-    bar: "bg-blue-500",
-    pill: "bg-blue-500/12 border-blue-500/25 text-blue-400",
-    dot: "bg-blue-500",
+    bar: "bg-primary",
+    pill: "bg-primary/12 text-primary",
+    dot: "bg-primary",
   },
   RENDAH: {
     bar: "bg-emerald-500",
-    pill: "bg-emerald-500/12 border-emerald-500/25 text-emerald-400",
+    pill: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
     dot: "bg-emerald-500",
   },
 };
@@ -129,109 +133,109 @@ export default function AnnouncementPopup({
   onViewDetail,
   onDashboardRefresh,
 }: AnnouncementPopupProps) {
-  const alarmRef = useRef<ReturnType<typeof createAlertChime> | null>(null);
-  const [isMuted, setIsMuted] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [isMuted, setIsMuted] = useState(false);
+  const chimeRef = useRef<ReturnType<typeof createAlertChime> | null>(null);
+  const prevCountRef = useRef(0);
+
+  const isVisible = items.length > 0;
+  const aduan = items[currentIndex] || items[0];
 
   useEffect(() => {
-    if (items.length === 0) {
-      alarmRef.current?.stop();
-      alarmRef.current = null;
-      return;
+    if (currentIndex >= items.length && items.length > 0) {
+      setCurrentIndex(0);
     }
-    if (!isMuted && !alarmRef.current) {
-      const chime = createAlertChime();
-      alarmRef.current = chime;
-      chime.start();
+  }, [items.length, currentIndex]);
+
+  useEffect(() => {
+    if (!chimeRef.current) chimeRef.current = createAlertChime();
+
+    if (isVisible && !isMuted) {
+      chimeRef.current.start();
+    } else {
+      chimeRef.current.stop();
     }
-  }, [items.length, isMuted]);
+
+    if (items.length > prevCountRef.current && onDashboardRefresh) {
+      onDashboardRefresh();
+    }
+    prevCountRef.current = items.length;
+
+    return () => {
+      chimeRef.current?.stop();
+    };
+  }, [isVisible, isMuted, items.length, onDashboardRefresh]);
 
   useEffect(() => {
     return () => {
-      alarmRef.current?.stop();
-      alarmRef.current = null;
+      chimeRef.current?.destroy();
     };
   }, []);
 
-  useEffect(() => {
-    if (currentIndex >= items.length) {
-      setCurrentIndex(Math.max(0, items.length - 1));
-    }
-  }, [items.length, currentIndex]);
+  const handleCloseAll = useCallback(() => {
+    chimeRef.current?.stop();
+    onDismissAll();
+  }, [onDismissAll]);
+
+  const handleInspect = useCallback(() => {
+    if (!aduan) return;
+    chimeRef.current?.stop();
+    onViewDetail?.(aduan.id);
+  }, [aduan, onViewDetail]);
 
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => {
       const next = !prev;
-      if (next) {
-        alarmRef.current?.stop();
-        alarmRef.current = null;
-      } else if (items.length > 0) {
-        const chime = createAlertChime();
-        alarmRef.current = chime;
-        chime.start();
-      }
+      if (next) chimeRef.current?.stop();
+      else if (isVisible) chimeRef.current?.start();
       return next;
     });
-  }, [items.length]);
+  }, [isVisible]);
 
-  const handleCloseAll = useCallback(() => {
-    alarmRef.current?.stop();
-    alarmRef.current = null;
-    onDismissAll();
-    onDashboardRefresh?.();
-  }, [onDismissAll, onDashboardRefresh]);
+  useEffect(() => {
+    if (!isVisible) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") handleCloseAll();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isVisible, handleCloseAll]);
 
-  const handleInspect = useCallback(() => {
-    const current = items[currentIndex] || items[0];
-    if (!current) return;
-    alarmRef.current?.stop();
-    alarmRef.current = null;
-    onDismiss(current.id);
-    onViewDetail?.(current.id);
-  }, [items, currentIndex, onDismiss, onViewDetail]);
-
-  const aduan = items[currentIndex] || items[0];
-  const prio = aduan ? PRIORITY_STYLES[aduan.prioritas] || PRIORITY_STYLES.SEDANG : PRIORITY_STYLES.SEDANG;
+  const prio = aduan ? PRIORITY_STYLE[aduan.prioritas] || PRIORITY_STYLE.SEDANG : PRIORITY_STYLE.SEDANG;
 
   return (
     <AnimatePresence>
-      {items.length > 0 && aduan && (
-        <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-3 sm:p-5">
-          {/* Flat Minimal Backdrop */}
+      {isVisible && aduan && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
             onClick={handleCloseAll}
-            className="absolute inset-0 bg-black/65"
+            className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px]"
           />
 
-          {/* Crisp Enterprise Alert Modal (Tessera / Linear aesthetic, Dark + Light aware) */}
           <motion.div
-            initial={{ opacity: 0, y: 16, scale: 0.98 }}
+            initial={{ opacity: 0, y: 16, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.98 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            exit={{ opacity: 0, y: 10, scale: 0.97 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             role="dialog"
             aria-modal="true"
             aria-labelledby="incoming-ticket-title"
-            className="relative z-10 w-full max-w-lg rounded-lg bg-[#17181D] border border-[#2B2E3A] shadow-float overflow-hidden max-h-[90vh] flex flex-col"
+            className="relative z-10 w-full max-w-lg rounded-2xl bg-surface shadow-pop overflow-hidden max-h-[90vh] flex flex-col"
           >
-            {/* Subtle 2px priority indicator bar (no neon glow, no gradient) */}
-            <div className={`h-0.5 w-full ${prio.bar}`} />
+            <div className={`h-1 w-full ${prio.bar}`} />
 
             {/* Top Header */}
-            <div className="px-4 py-3 border-b border-[#24262F] flex items-center justify-between gap-2 bg-[#121317]">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="px-5 py-3.5 border-b border-line flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <span className={`inline-flex rounded-full h-2.5 w-2.5 shrink-0 ${prio.dot}`} />
-                <h3
-                  id="incoming-ticket-title"
-                  className="text-xs font-semibold text-[#F3F4F6] truncate"
-                >
+                <h3 id="incoming-ticket-title" className="text-sm font-semibold text-fg truncate">
                   Notifikasi Aduan Masuk
                 </h3>
-                <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-[#23252E] text-[#9CA3AF] tabular-nums">
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-surface-2 text-fg-2 tabular">
                   {currentIndex + 1} / {items.length}
                 </span>
               </div>
@@ -240,8 +244,8 @@ export default function AnnouncementPopup({
                 <button
                   type="button"
                   onClick={toggleMute}
-                  title={isMuted ? "Aktifkan suara notifikasi" : "Bisukan suara notifikasi"}
-                  className="h-8 w-8 rounded-lg bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
+                  title={isMuted ? "Aktifkan suara" : "Bisukan suara"}
+                  className="h-8 w-8 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center transition-colors"
                 >
                   {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                 </button>
@@ -249,7 +253,7 @@ export default function AnnouncementPopup({
                   type="button"
                   onClick={handleCloseAll}
                   title="Tutup semua"
-                  className="h-8 w-8 rounded-lg bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
+                  className="h-8 w-8 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -257,98 +261,91 @@ export default function AnnouncementPopup({
             </div>
 
             {/* Body */}
-            <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
-              {/* Ticket Header Row */}
+            <div className="p-5 space-y-4 overflow-y-auto">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-base font-semibold tracking-tight text-[#F3F4F6]">
+                    <span className="font-mono text-lg font-bold tracking-tight text-fg">
                       {aduan.id}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${prio.pill}`}
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${prio.pill}`}
                     >
-                      <AlertTriangle className="w-2.5 h-2.5" />
-                      {PRIORITAS_LABELS[aduan.prioritas as keyof typeof PRIORITAS_LABELS] || aduan.prioritas}
+                      <AlertTriangle className="w-3 h-3" />
+                      {PRIORITAS_LABELS[aduan.prioritas as keyof typeof PRIORITAS_LABELS] ||
+                        aduan.prioritas}
                     </span>
                   </div>
-                  <div className="mt-1 text-xs font-medium text-[#D1D5DB]">
-                    {JENIS_GANGGUAN_LABELS[aduan.jenisGangguan as keyof typeof JENIS_GANGGUAN_LABELS] ||
-                      aduan.jenisGangguan}
+                  <div className="mt-1 text-xs font-medium text-fg-2">
+                    {JENIS_GANGGUAN_LABELS[
+                      aduan.jenisGangguan as keyof typeof JENIS_GANGGUAN_LABELS
+                    ] || aduan.jenisGangguan}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 text-[11px] text-[#6B7280] bg-[#121317] border border-[#24262F] rounded px-2 py-1">
-                  <Clock className="w-3 h-3" />
+                <div className="flex items-center gap-1.5 text-xs text-fg-3 bg-surface-2 rounded-lg px-2.5 py-1">
+                  <Clock className="w-3.5 h-3.5" />
                   <span>{formatTimeAgo(aduan.waktuMasuk)}</span>
                 </div>
               </div>
 
-              {/* Structured Metadata Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <div className="p-2.5 rounded-md bg-[#121317] border border-[#24262F] flex items-center gap-2.5">
-                  <User className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div className="inset-panel p-3 flex items-center gap-2.5">
+                  <User className="w-4 h-4 text-fg-3 shrink-0" />
                   <div className="min-w-0">
-                    <div className="text-[10px] text-[#6B7280]">Pelanggan</div>
-                    <div className="font-medium text-[#F3F4F6] truncate">
-                      {aduan.namaPelanggan}
-                    </div>
+                    <div className="text-[10px] text-fg-3">Pelanggan</div>
+                    <div className="font-semibold text-fg truncate">{aduan.namaPelanggan}</div>
                   </div>
                 </div>
 
-                <div className="p-2.5 rounded-md bg-[#121317] border border-[#24262F] flex items-center gap-2.5">
-                  <Building2 className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
+                <div className="inset-panel p-3 flex items-center gap-2.5">
+                  <Building2 className="w-4 h-4 text-fg-3 shrink-0" />
                   <div className="min-w-0">
-                    <div className="text-[10px] text-[#6B7280]">Cabang / Wilayah</div>
-                    <div className="font-medium text-[#F3F4F6] truncate">
-                      {aduan.cabangNama}
-                    </div>
+                    <div className="text-[10px] text-fg-3">Cabang / Wilayah</div>
+                    <div className="font-semibold text-fg truncate">{aduan.cabangNama}</div>
                   </div>
                 </div>
 
-                <div className="p-2.5 rounded-md bg-[#121317] border border-[#24262F] flex items-center gap-2.5">
-                  <Phone className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
+                <div className="inset-panel p-3 flex items-center gap-2.5">
+                  <Phone className="w-4 h-4 text-fg-3 shrink-0" />
                   <div className="min-w-0">
-                    <div className="text-[10px] text-[#6B7280]">No. HP / Pelanggan</div>
-                    <div className="font-mono text-[#E5E7EB] truncate">
+                    <div className="text-[10px] text-fg-3">No. HP / Pelanggan</div>
+                    <div className="font-mono font-medium text-fg truncate">
                       {aduan.noHp || "-"}
                     </div>
                   </div>
                 </div>
 
-                <div className="p-2.5 rounded-md bg-[#121317] border border-[#24262F] flex items-center gap-2.5">
-                  <Radio className="w-3.5 h-3.5 text-[#6B7280] shrink-0" />
+                <div className="inset-panel p-3 flex items-center gap-2.5">
+                  <Radio className="w-4 h-4 text-fg-3 shrink-0" />
                   <div className="min-w-0">
-                    <div className="text-[10px] text-[#6B7280]">Sumber Aduan</div>
-                    <div className="font-medium text-[#E5E7EB] truncate">
+                    <div className="text-[10px] text-fg-3">Sumber Aduan</div>
+                    <div className="font-semibold text-fg truncate">
                       {SUMBER_ADUAN_LABELS[aduan.sumberAduan] || aduan.sumberAduan}
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Complaint Description */}
-              <div className="p-3 rounded-md bg-[#121317] border border-[#24262F]">
-                <div className="text-[10px] font-medium uppercase tracking-wider text-[#6B7280] mb-1">
+              <div className="inset-panel p-3.5">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-fg-3 mb-1">
                   Ringkasan Keluhan
                 </div>
-                <p className="text-xs text-[#D1D5DB] leading-relaxed line-clamp-3">
+                <p className="text-xs text-fg leading-relaxed line-clamp-3">
                   {aduan.keterangan || "Tidak ada keterangan tambahan."}
                 </p>
               </div>
             </div>
 
-            {/* Footer Controls */}
-            <div className="px-4 py-3 border-t border-[#24262F] bg-[#121317] flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1">
+            {/* Footer */}
+            <div className="px-5 py-3.5 border-t border-line flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
                 {items.length > 1 && (
                   <>
                     <button
                       type="button"
-                      onClick={() =>
-                        setCurrentIndex((i) => (i - 1 + items.length) % items.length)
-                      }
-                      className="h-8 w-8 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center"
+                      onClick={() => setCurrentIndex((i) => (i - 1 + items.length) % items.length)}
+                      className="h-9 w-9 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center"
                       title="Tiket sebelumnya"
                     >
                       <ChevronLeft className="w-4 h-4" />
@@ -356,7 +353,7 @@ export default function AnnouncementPopup({
                     <button
                       type="button"
                       onClick={() => setCurrentIndex((i) => (i + 1) % items.length)}
-                      className="h-8 w-8 rounded-md bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center"
+                      className="h-9 w-9 rounded-xl bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center"
                       title="Tiket berikutnya"
                     >
                       <ChevronRight className="w-4 h-4" />
@@ -369,20 +366,17 @@ export default function AnnouncementPopup({
                 <button
                   type="button"
                   onClick={() => {
-                    if (items.length === 1) {
-                      handleCloseAll();
-                    } else {
-                      onDismiss(aduan.id);
-                    }
+                    if (items.length === 1) handleCloseAll();
+                    else onDismiss(aduan.id);
                   }}
-                  className="h-8 px-3 rounded-md bg-[#1E2027] hover:bg-[#262933] border border-[#2B2E3A] text-xs font-medium text-[#D1D5DB] transition-colors"
+                  className="h-9 px-4 rounded-xl bg-surface-2 hover:bg-surface-3 text-xs font-semibold text-fg-2 hover:text-fg transition-colors"
                 >
                   Tutup
                 </button>
                 <button
                   type="button"
                   onClick={handleInspect}
-                  className="h-8 px-3.5 rounded-md bg-[#F3F4F6] hover:bg-white text-[#0D0E11] text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  className="h-9 px-4 rounded-xl bg-primary hover:bg-primary/90 text-primary-fg text-xs font-semibold flex items-center gap-1.5 transition-colors"
                 >
                   <span>Lihat Detail</span>
                   <ArrowRight className="w-3.5 h-3.5" />

@@ -28,7 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
-import ModalDetailAduan from "@/components/ModalDetailAduan";
+import { TicketDrawer } from "@/components/dashboard/TicketDrawer";
 
 type ChannelKey = "ALL" | "WHATSAPP" | "INSTAGRAM" | "FACEBOOK" | "MOBILE";
 type StatusFilterKey = "ALL" | "OPEN" | "IN_PROGRESS" | "RESOLVED";
@@ -543,13 +543,13 @@ export default function CrmPage() {
           </div>
         </div>
 
-        {/* Omnichannel Filter Pills: All, WhatsApp, Instagram, Facebook, Tiara Mobile */}
-        <div className="px-5 pb-3 shrink-0 space-y-2.5">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+        {/* Omnichannel Filter Pills: All, WhatsApp, Instagram, Facebook, Tiara Mobile (Zero Clipping) */}
+        <div className="px-4 pb-3 shrink-0 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
                 { key: "ALL", label: "Semua", count: channelCounts.ALL },
-                { key: "WHATSAPP", label: "WhatsApp", count: channelCounts.WHATSAPP },
+                { key: "WHATSAPP", label: "WA", count: channelCounts.WHATSAPP },
                 { key: "INSTAGRAM", label: "IG", count: channelCounts.INSTAGRAM },
                 { key: "FACEBOOK", label: "FB", count: channelCounts.FACEBOOK },
                 { key: "MOBILE", label: "Mobile", count: channelCounts.MOBILE },
@@ -561,7 +561,7 @@ export default function CrmPage() {
                   key={ch.key}
                   type="button"
                   onClick={() => setChannelFilter(ch.key)}
-                  className={`shrink-0 h-8 px-2.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-all ${
+                  className={`h-8 px-2.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-all ${
                     active
                       ? "bg-slate-900 text-white dark:bg-[#2176FF] dark:text-white shadow-sm"
                       : "bg-[#F4F6F9] text-slate-600 hover:bg-slate-200/70 dark:bg-[#1B1E26] dark:text-slate-400 dark:hover:text-slate-200"
@@ -774,7 +774,7 @@ export default function CrmPage() {
                 <select
                   value={selectedQueue.status}
                   onChange={(e) => handleUpdateStatus(e.target.value)}
-                  className="h-9 px-3 rounded-xl bg-[#F4F6F9] dark:bg-[#1B1E26] text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none cursor-pointer"
+                  className="field h-9 w-auto text-xs font-semibold"
                 >
                   <option value="OPEN" className="bg-white dark:bg-[#1B1E26]">Baru / Terbuka</option>
                   <option value="IN_PROGRESS" className="bg-white dark:bg-[#1B1E26]">Sedang Ditangani</option>
@@ -1184,12 +1184,12 @@ export default function CrmPage() {
         </aside>
       )}
 
-      {/* Linked Ticket Detail Modal */}
-      <ModalDetailAduan
-        isOpen={Boolean(detailAduanId)}
-        onClose={() => setDetailAduanId(null)}
+      {/* Linked Ticket Slide-Over Drawer */}
+      <TicketDrawer
         aduanId={detailAduanId}
+        onClose={() => setDetailAduanId(null)}
         canRejectPhoto
+        canReassign
       />
     </div>
   );

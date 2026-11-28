@@ -19,24 +19,30 @@ import {
 import { useTheme } from "@/components/ThemeProvider";
 
 const ACCOUNT_OPTIONS = [
-  { group: "Kantor Pusat", items: [
-    { value: "admin", label: "Admin Pusat — Command Center" },
-    { value: "direksi", label: "Direksi — Executive Monitoring" },
-  ]},
-  { group: "Unit Pelayanan Cabang", items: [
-    { value: "cabang_pry", label: "Cabang Praya" },
-    { value: "cabang_pte", label: "Cabang Praya Tengah" },
-    { value: "cabang_prb", label: "Cabang Praya Barat" },
-    { value: "cabang_pbd", label: "Cabang Praya Barat Daya" },
-    { value: "cabang_prt", label: "Cabang Praya Timur" },
-    { value: "cabang_pjt", label: "Cabang Pujut" },
-    { value: "cabang_jgt", label: "Cabang Jonggat" },
-    { value: "cabang_btk", label: "Cabang Batukliang" },
-    { value: "cabang_bku", label: "Cabang Batukliang Utara" },
-    { value: "cabang_kpg", label: "Cabang Kopang" },
-    { value: "cabang_jnp", label: "Cabang Janapria" },
-    { value: "cabang_pgr", label: "Cabang Pringgarata" },
-  ]},
+  {
+    group: "Kantor Pusat",
+    items: [
+      { value: "admin", label: "Admin Pusat — Command Center" },
+      { value: "direksi", label: "Direksi — Monitoring Eksekutif" },
+    ],
+  },
+  {
+    group: "Unit Pelayanan Cabang",
+    items: [
+      { value: "cabang_pry", label: "Cabang Praya" },
+      { value: "cabang_pte", label: "Cabang Praya Tengah" },
+      { value: "cabang_prb", label: "Cabang Praya Barat" },
+      { value: "cabang_pbd", label: "Cabang Praya Barat Daya" },
+      { value: "cabang_prt", label: "Cabang Praya Timur" },
+      { value: "cabang_pjt", label: "Cabang Pujut" },
+      { value: "cabang_jgt", label: "Cabang Jonggat" },
+      { value: "cabang_btk", label: "Cabang Batukliang" },
+      { value: "cabang_bku", label: "Cabang Batukliang Utara" },
+      { value: "cabang_kpg", label: "Cabang Kopang" },
+      { value: "cabang_jnp", label: "Cabang Janapria" },
+      { value: "cabang_pgr", label: "Cabang Pringgarata" },
+    ],
+  },
 ];
 
 export default function LoginClient() {
@@ -73,7 +79,8 @@ export default function LoginClient() {
         return;
       }
 
-      const safeNext = nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/dashboard";
+      const safeNext =
+        nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/dashboard";
       router.push(safeNext);
       router.refresh();
     } catch {
@@ -83,97 +90,86 @@ export default function LoginClient() {
   }
 
   return (
-    <div className="min-h-screen w-full bg-[#0D0E11] text-[#F3F4F6] flex flex-col justify-between relative overflow-hidden">
-      {/* Subtle architectural hairline grid — flat, no neon glow */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.035]"
-        style={{
-          backgroundImage:
-            "linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)",
-          backgroundSize: "48px 48px",
-        }}
-      />
+    <div className="min-h-screen w-full bg-canvas text-fg flex flex-col justify-between relative overflow-hidden">
+      {/* Subtle architectural dot backdrop */}
+      <div className="pointer-events-none absolute inset-0 dot-grid opacity-70" />
 
-      {/* Minimal top strip */}
+      {/* Top Strip */}
       <header className="relative z-10 w-full max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-md bg-[#3B82F6] flex items-center justify-center">
-            <Droplets className="w-4 h-4 text-white" />
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-primary text-primary-fg flex items-center justify-center shadow-card">
+            <Droplets className="w-5 h-5" />
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold tracking-tight text-[#F3F4F6]">SIAGA TIARA</span>
-            <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-[#1E2027] text-[#9CA3AF] border border-[#252730]">
+            <span className="text-sm font-bold tracking-tight text-fg">SIAGA TIARA</span>
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-surface text-fg-2 shadow-card">
               v2.5
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-3 text-xs text-[#9CA3AF]">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3 text-xs text-fg-2">
+          <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface shadow-card">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span className="hidden sm:inline">PERUMDAM Tirta Ardhia Rinjani</span>
-            <span className="sm:hidden">Sistem Aktif</span>
+            <span className="font-medium">PERUMDAM Tirta Ardhia Rinjani</span>
           </div>
           <button
             type="button"
             onClick={toggleTheme}
             title={theme === "dark" ? "Beralih ke Mode Terang" : "Beralih ke Mode Gelap"}
-            className="h-9 w-9 rounded-lg bg-[#17181D] hover:bg-[#1E2027] border border-[#252730] text-[#9CA3AF] hover:text-[#F3F4F6] flex items-center justify-center transition-colors"
+            className="h-9 w-9 rounded-xl bg-surface hover:bg-surface-2 text-fg-2 hover:text-fg flex items-center justify-center shadow-card transition-colors"
           >
             {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
         </div>
       </header>
 
-      {/* Main Centered Enterprise Auth Panel */}
+      {/* Main Centered Auth Panel */}
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-8">
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-[410px]"
+          className="w-full max-w-[420px]"
         >
-          <div className="mb-6 text-center sm:text-left">
-            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F3F4F6]">
-              Masuk ke Workspace
+          <div className="mb-6 text-center">
+            <h1 className="text-2xl font-bold tracking-tight text-fg">
+              Masuk ke SIAGA TIARA
             </h1>
-            <p className="mt-1.5 text-sm text-[#9CA3AF]">
-              Omnichannel CRM &amp; Monitoring Layanan Gangguan PDAM Lombok Tengah.
+            <p className="mt-1.5 text-sm text-fg-2">
+              Pusat Layanan Pengaduan &amp; Pemantauan Gangguan PDAM Lombok Tengah
             </p>
           </div>
 
-          <div className="bg-[#17181D] border border-[#252730] rounded-lg p-5 sm:p-6">
-            <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="card p-6 sm:p-7">
+            <form onSubmit={handleSubmit} className="space-y-5">
               {error && (
                 <motion.div
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: "auto" }}
-                  className="flex items-start gap-2.5 p-3 rounded-md bg-red-500/10 border border-red-500/25 text-xs text-red-300"
+                  className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-500/12 text-xs font-medium text-rose-600 dark:text-rose-400"
                 >
-                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{error}</span>
                 </motion.div>
               )}
 
               <div>
-                <label
-                  htmlFor="login-account"
-                  className="block text-xs font-medium text-[#9CA3AF] mb-1.5"
-                >
+                <label htmlFor="login-account" className="label">
                   Unit Kerja / Akun Operator
                 </label>
                 <div className="relative">
-                  <Building2 className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Building2 className="w-4 h-4 text-fg-3 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <select
                     id="login-account"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     disabled={loading}
-                    className="enterprise-input pl-9 pr-8 h-10 appearance-none cursor-pointer"
+                    className="field pl-10 h-11"
                   >
                     {ACCOUNT_OPTIONS.map((grp) => (
-                      <optgroup key={grp.group} label={grp.group} className="bg-[#17181D] text-[#9CA3AF]">
+                      <optgroup key={grp.group} label={grp.group}>
                         {grp.items.map((opt) => (
-                          <option key={opt.value} value={opt.value} className="bg-[#17181D] text-[#F3F4F6]">
+                          <option key={opt.value} value={opt.value}>
                             {opt.label}
                           </option>
                         ))}
@@ -184,14 +180,11 @@ export default function LoginClient() {
               </div>
 
               <div>
-                <label
-                  htmlFor="login-secret"
-                  className="block text-xs font-medium text-[#9CA3AF] mb-1.5"
-                >
+                <label htmlFor="login-secret" className="label">
                   PIN Akses atau Kata Sandi
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Lock className="w-4 h-4 text-fg-3 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="login-secret"
                     type={showPassword ? "text" : "password"}
@@ -200,14 +193,14 @@ export default function LoginClient() {
                     placeholder="Masukkan PIN atau kata sandi"
                     autoComplete="current-password"
                     disabled={loading}
-                    className="enterprise-input pl-9 pr-10 h-10"
+                    className="field pl-10 pr-10 h-11"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     tabIndex={-1}
                     aria-label={showPassword ? "Sembunyikan sandi" : "Tampilkan sandi"}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#6B7280] hover:text-[#F3F4F6] transition-colors"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-fg-3 hover:text-fg transition-colors"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -217,7 +210,7 @@ export default function LoginClient() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full h-10 mt-2 rounded-md bg-[#F3F4F6] hover:bg-white text-[#0D0E11] font-medium text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full h-11 rounded-xl bg-primary hover:bg-primary/90 text-primary-fg font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-card disabled:opacity-50"
               >
                 {loading ? (
                   <>
@@ -233,9 +226,9 @@ export default function LoginClient() {
               </button>
             </form>
 
-            <div className="mt-5 pt-4 border-t border-[#252730] flex items-center justify-between text-[11px] text-[#6B7280]">
+            <div className="mt-6 pt-4 border-t border-line flex items-center justify-between text-xs text-fg-3">
               <span className="flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                <ShieldCheck className="w-4 h-4 text-emerald-500" />
                 Sesi terenkripsi HTTP-Only
               </span>
               <span>12 Unit Cabang</span>
@@ -244,8 +237,8 @@ export default function LoginClient() {
         </motion.div>
       </main>
 
-      <footer className="relative z-10 w-full py-4 text-center text-[11px] text-[#6B7280]">
-        © {new Date().getFullYear()} PERUMDAM Tirta Ardhia Rinjani — SIAGA TIARA Enterprise
+      <footer className="relative z-10 w-full py-5 text-center text-xs text-fg-3">
+        © {new Date().getFullYear()} PERUMDAM Tirta Ardhia Rinjani — SIAGA TIARA
       </footer>
     </div>
   );

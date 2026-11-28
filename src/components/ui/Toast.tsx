@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useState } from "react";
+import { Check, AlertTriangle, Info, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { IconCheck, IconWarning, IconX } from "./Icons";
 
 type ToastType = "success" | "error" | "info";
 type Toast = { id: string; message: string; type: ToastType };
@@ -39,36 +39,32 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={cn(
-              "animate-fadeIn pointer-events-auto flex items-start gap-2.5 rounded-xl px-3.5 py-3 shadow-premium ring-1 text-sm min-w-[280px] max-w-[380px] bg-white",
-              t.type === "success" && "ring-emerald-200",
-              t.type === "error" && "ring-red-200",
-              t.type === "info" && "ring-ink-200"
-            )}
+            className="animate-fade-up pointer-events-auto flex items-start gap-3 rounded-2xl px-4 py-3 shadow-pop bg-surface text-fg text-sm min-w-[280px] max-w-[380px]"
           >
             <div
               className={cn(
-                "h-6 w-6 flex items-center justify-center rounded-full shrink-0",
-                t.type === "success" && "bg-emerald-50 text-emerald-600",
-                t.type === "error" && "bg-red-50 text-red-600",
-                t.type === "info" && "bg-brand-50 text-brand-700"
+                "h-6 w-6 flex items-center justify-center rounded-full shrink-0 mt-0.5",
+                t.type === "success" && "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+                t.type === "error" && "bg-rose-500/15 text-rose-600 dark:text-rose-400",
+                t.type === "info" && "bg-primary/15 text-primary"
               )}
             >
               {t.type === "success" ? (
-                <IconCheck className="h-4 w-4" />
+                <Check className="h-3.5 w-3.5" />
               ) : t.type === "error" ? (
-                <IconWarning className="h-4 w-4" />
+                <AlertTriangle className="h-3.5 w-3.5" />
               ) : (
-                <IconCheck className="h-4 w-4" />
+                <Info className="h-3.5 w-3.5" />
               )}
             </div>
-            <p className="text-ink-800 leading-snug flex-1">{t.message}</p>
+            <p className="text-fg leading-snug flex-1 text-[13px]">{t.message}</p>
             <button
-              className="text-ink-400 hover:text-ink-700"
+              type="button"
+              className="text-fg-3 hover:text-fg transition-colors"
               onClick={() => setToasts((list) => list.filter((x) => x.id !== t.id))}
               aria-label="Tutup"
             >
-              <IconX className="h-4 w-4" />
+              <X className="h-4 w-4" />
             </button>
           </div>
         ))}

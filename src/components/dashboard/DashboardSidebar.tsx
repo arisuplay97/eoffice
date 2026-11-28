@@ -34,8 +34,6 @@ interface DashboardSidebarProps {
   activeTicketsCount: number;
   overdueCount: number;
   onOpenInputAduan: () => void;
-  onOpenExport: () => void;
-  onOpenSettings: () => void;
   onLogout: () => void;
 }
 
@@ -61,8 +59,6 @@ export function DashboardSidebar({
   activeTicketsCount,
   overdueCount,
   onOpenInputAduan,
-  onOpenExport,
-  onOpenSettings,
   onLogout,
 }: DashboardSidebarProps) {
   const isAdmin =
@@ -88,7 +84,6 @@ export function DashboardSidebar({
           badge: activeTicketsCount > 0 ? activeTicketsCount : undefined,
           badgeTone: overdueCount > 0 ? ("danger" as const) : ("default" as const),
         },
-        // Chat Pelanggan (CRM Omnichannel) khusus Admin saja
         ...(isAdmin
           ? [
               {
@@ -116,12 +111,10 @@ export function DashboardSidebar({
           id: "reports" as const,
           label: "Laporan & Ekspor",
           icon: BarChart3,
-          type: "action" as const,
-          onClick: onOpenExport,
+          type: "section" as const,
         },
       ],
     },
-    // Pengaturan API, Integrasi & Otomatisasi khusus Admin saja
     ...(isAdmin
       ? [
           {
@@ -143,8 +136,7 @@ export function DashboardSidebar({
                 id: "settings" as const,
                 label: "Pengaturan",
                 icon: Settings,
-                type: "action" as const,
-                onClick: onOpenSettings,
+                type: "section" as const,
               },
             ],
           },
@@ -168,19 +160,19 @@ export function DashboardSidebar({
     const compact = !isMobileDrawer && collapsed;
 
     return (
-      <div className="flex flex-col h-full bg-[#121317] border-r border-[#24262F] select-none">
+      <div className="flex flex-col h-full bg-surface border-r border-line select-none">
         {/* Brand Header */}
-        <div className="h-16 px-3.5 flex items-center justify-between border-b border-[#24262F] shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#3B82F6] flex items-center justify-center shrink-0">
-              <Droplets className="w-4 h-4 text-white" />
+        <div className="h-16 px-4 flex items-center justify-between border-b border-line shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-primary text-primary-fg flex items-center justify-center shrink-0 shadow-card">
+              <Droplets className="w-5 h-5" />
             </div>
             {!compact && (
               <div className="min-w-0">
-                <div className="text-[13px] font-semibold tracking-tight text-[#F3F4F6] truncate">
+                <div className="text-sm font-bold tracking-tight text-fg truncate">
                   SIAGA TIARA
                 </div>
-                <div className="text-[11px] text-[#6B7280] truncate leading-snug">
+                <div className="text-[11px] text-fg-3 truncate">
                   PDAM Lombok Tengah
                 </div>
               </div>
@@ -191,7 +183,7 @@ export function DashboardSidebar({
             <button
               onClick={onCloseMobile}
               aria-label="Tutup navigasi"
-              className="p-2 rounded-lg text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#1E2027]"
+              className="h-8 w-8 rounded-lg text-fg-2 hover:text-fg hover:bg-surface-2 flex items-center justify-center transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -199,7 +191,7 @@ export function DashboardSidebar({
             <button
               onClick={onToggleCollapse}
               title={compact ? "Perluas sidebar" : "Ciutkan sidebar"}
-              className="p-1.5 rounded-lg text-[#6B7280] hover:text-[#F3F4F6] hover:bg-[#1E2027] transition-colors"
+              className="h-8 w-8 rounded-lg text-fg-3 hover:text-fg hover:bg-surface-2 flex items-center justify-center transition-colors"
             >
               {compact ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
             </button>
@@ -207,32 +199,32 @@ export function DashboardSidebar({
         </div>
 
         {/* Quick Create Action */}
-        <div className="px-3 pt-3.5 pb-2 shrink-0">
+        <div className="px-3 pt-4 pb-2 shrink-0">
           <button
             onClick={() => {
               onOpenInputAduan();
               if (isMobileDrawer) onCloseMobile();
             }}
-            title="Input Aduan Baru"
-            className={`w-full h-9 rounded-lg bg-[#1B1D24] hover:bg-[#23252E] border border-[#2B2D38] text-[#F3F4F6] text-[13px] font-medium flex items-center transition-colors ${
-              compact ? "justify-center px-0" : "justify-start gap-2 px-3"
+            title="Catat Aduan Baru"
+            className={`w-full h-10 rounded-xl bg-primary hover:bg-primary/90 text-primary-fg text-[13px] font-semibold flex items-center transition-colors shadow-card ${
+              compact ? "justify-center px-0" : "justify-center gap-2 px-3.5"
             }`}
           >
-            <Plus className="w-4 h-4 text-[#9CA3AF] shrink-0" />
-            {!compact && <span>Input Aduan</span>}
+            <Plus className="w-4 h-4 shrink-0" />
+            {!compact && <span>Aduan Baru</span>}
           </button>
         </div>
 
         {/* Navigation Groups */}
-        <nav className="flex-1 overflow-y-auto px-2.5 py-1.5 space-y-4">
+        <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-5">
           {navGroups.map((group) => (
             <div key={group.label}>
               {!compact && (
-                <div className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                <div className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-fg-3">
                   {group.label}
                 </div>
               )}
-              <div className="space-y-0.5">
+              <div className="space-y-1">
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const isActive = item.type === "section" && activeSection === item.id;
@@ -242,19 +234,19 @@ export function DashboardSidebar({
                       {isActive && (
                         <motion.span
                           layoutId={isMobileDrawer ? "sidebar-active-mobile" : "sidebar-active-desktop"}
-                          transition={{ type: "spring", stiffness: 450, damping: 35 }}
-                          className="absolute inset-0 rounded-lg bg-[#1E2027] border border-[#2B2E3A]"
+                          transition={{ type: "spring", stiffness: 450, damping: 36 }}
+                          className="absolute inset-0 rounded-xl bg-primary/10"
                         />
                       )}
                       <Icon
-                        className={`relative z-10 w-[17px] h-[17px] shrink-0 transition-colors ${
-                          isActive ? "text-[#3B82F6]" : "text-[#6B7280] group-hover:text-[#D1D5DB]"
+                        className={`relative z-10 w-[18px] h-[18px] shrink-0 transition-colors ${
+                          isActive ? "text-primary" : "text-fg-3 group-hover:text-fg-2"
                         }`}
                       />
                       {!compact && (
                         <span
                           className={`relative z-10 flex-1 text-left truncate text-[13px] ${
-                            isActive ? "text-[#F3F4F6] font-medium" : "text-[#9CA3AF] group-hover:text-[#F3F4F6]"
+                            isActive ? "text-primary font-semibold" : "text-fg-2 group-hover:text-fg font-medium"
                           }`}
                         >
                           {item.label}
@@ -262,10 +254,12 @@ export function DashboardSidebar({
                       )}
                       {!compact && "badge" in item && item.badge !== undefined && (
                         <span
-                          className={`relative z-10 text-[11px] font-semibold px-1.5 py-0.5 rounded-md tabular-nums ${
+                          className={`relative z-10 text-[11px] font-semibold px-2 py-0.5 rounded-full tabular ${
                             "badgeTone" in item && item.badgeTone === "danger"
-                              ? "bg-red-500/15 text-red-400"
-                              : "bg-[#24262F] text-[#9CA3AF]"
+                              ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                              : isActive
+                              ? "bg-primary/15 text-primary"
+                              : "bg-surface-2 text-fg-2"
                           }`}
                         >
                           {item.badge}
@@ -274,9 +268,9 @@ export function DashboardSidebar({
                     </>
                   );
 
-                  const baseClass = `group relative w-full h-9 rounded-lg flex items-center transition-colors ${
-                    compact ? "justify-center px-0" : "gap-2.5 px-2.5"
-                  } ${isActive ? "" : "hover:bg-[#191B21]"}`;
+                  const baseClass = `group relative w-full h-10 rounded-xl flex items-center transition-colors ${
+                    compact ? "justify-center px-0" : "gap-3 px-3"
+                  } ${isActive ? "" : "hover:bg-surface-2"}`;
 
                   if (item.type === "link") {
                     return (
@@ -289,23 +283,6 @@ export function DashboardSidebar({
                       >
                         {inner}
                       </Link>
-                    );
-                  }
-
-                  if (item.type === "action") {
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        title={compact ? item.label : undefined}
-                        onClick={() => {
-                          item.onClick();
-                          if (isMobileDrawer) onCloseMobile();
-                        }}
-                        className={baseClass}
-                      >
-                        {inner}
-                      </button>
                     );
                   }
 
@@ -330,24 +307,24 @@ export function DashboardSidebar({
         </nav>
 
         {/* Bottom Operator Profile */}
-        <div className="p-2.5 border-t border-[#24262F] shrink-0">
+        <div className="p-3 border-t border-line shrink-0">
           <div
-            className={`flex items-center rounded-lg p-2 bg-[#17181D] border border-[#24262F] ${
+            className={`flex items-center rounded-xl p-2 bg-surface-2 ${
               compact ? "justify-center" : "gap-2.5"
             }`}
           >
             <div className="relative shrink-0">
-              <div className="w-8 h-8 rounded-full bg-[#24262F] border border-[#323542] text-[11px] font-semibold text-[#F3F4F6] flex items-center justify-center">
+              <div className="w-8 h-8 rounded-full bg-surface text-xs font-bold text-fg flex items-center justify-center shadow-card">
                 {getInitials(user?.nama)}
               </div>
-              <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-[#17181D]" />
+              <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-surface-2" />
             </div>
             {!compact && (
               <div className="min-w-0 flex-1">
-                <div className="text-xs font-semibold text-[#F3F4F6] truncate">
+                <div className="text-xs font-semibold text-fg truncate">
                   {user?.nama || "Operator"}
                 </div>
-                <div className="text-[11px] text-[#6B7280] truncate">
+                <div className="text-[11px] text-fg-3 truncate">
                   {user?.cabangNama ||
                     (user?.role
                       ? ROLE_LABELS[user.role as keyof typeof ROLE_LABELS] || user.role
@@ -359,7 +336,7 @@ export function DashboardSidebar({
               <button
                 onClick={onLogout}
                 title="Keluar sesi"
-                className="p-1.5 rounded-md text-[#6B7280] hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                className="h-8 w-8 rounded-lg text-fg-3 hover:text-rose-500 hover:bg-rose-500/10 flex items-center justify-center transition-colors"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -372,16 +349,14 @@ export function DashboardSidebar({
 
   return (
     <>
-      {/* Desktop Fixed-Width Collapsible Sidebar (244px or 68px) */}
       <aside
         className={`hidden lg:block shrink-0 h-screen sticky top-0 transition-[width] duration-200 ease-out ${
-          collapsed ? "w-[68px]" : "w-[244px]"
+          collapsed ? "w-[74px]" : "w-[252px]"
         }`}
       >
         {renderNavBody(false)}
       </aside>
 
-      {/* Mobile / Tablet Slide-Over Drawer */}
       <AnimatePresence>
         {mobileOpen && (
           <div className="fixed inset-0 z-50 lg:hidden flex">
@@ -391,14 +366,14 @@ export function DashboardSidebar({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
               onClick={onCloseMobile}
-              className="fixed inset-0 bg-black/70"
+              className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px]"
             />
             <motion.aside
-              initial={{ x: -260 }}
+              initial={{ x: -270 }}
               animate={{ x: 0 }}
-              exit={{ x: -260 }}
+              exit={{ x: -270 }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="relative z-10 w-[264px] max-w-[85vw] h-full"
+              className="relative z-10 w-[268px] max-w-[85vw] h-full"
             >
               {renderNavBody(true)}
             </motion.aside>

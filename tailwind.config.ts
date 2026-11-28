@@ -1,38 +1,45 @@
 import type { Config } from "tailwindcss";
 
+/**
+ * SIAGA TIARA Design System
+ * Semantic tokens backed by CSS variables (see globals.css) so every component
+ * renders correctly in both Light and Dark mode without per-class overrides.
+ *
+ *  canvas      → app background
+ *  surface     → cards / panels      (surface-2 = inset / inputs, surface-3 = hover / pressed)
+ *  fg          → primary text        (fg-2 = secondary, fg-3 = muted / placeholder)
+ *  line        → hairline separators (line-strong = emphasized separators)
+ *  primary     → brand action color
+ */
 const config: Config = {
   darkMode: "class",
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/hooks/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
     extend: {
       colors: {
-        // Premium Dark Graphite SaaS tokens (Tessera / Linear inspired)
-        graphite: {
-          canvas: "#0D0E11",
-          rail: "#111216",
-          sidebar: "#131418",
-          card: "#17181D",
-          elevated: "#1E2027",
-          hover: "#23252E",
-          border: "#252730",
-          "border-strong": "#343746",
-          text: "#F3F4F6",
-          secondary: "#9CA3AF",
-          muted: "#6B7280",
+        canvas: "rgb(var(--c-canvas) / <alpha-value>)",
+        surface: {
+          DEFAULT: "rgb(var(--c-surface) / <alpha-value>)",
+          2: "rgb(var(--c-surface-2) / <alpha-value>)",
+          3: "rgb(var(--c-surface-3) / <alpha-value>)",
         },
-        // Keep dark.* aliases for backward compatibility with /crm and /tv
-        dark: {
-          bg: "#0D0E11",
-          card: "#17181D",
-          elevated: "#1E2027",
-          border: "#252730",
-          hover: "#23252E",
-          muted: "#6B7280",
-          text: "#F3F4F6",
+        fg: {
+          DEFAULT: "rgb(var(--c-fg) / <alpha-value>)",
+          2: "rgb(var(--c-fg-2) / <alpha-value>)",
+          3: "rgb(var(--c-fg-3) / <alpha-value>)",
+        },
+        line: {
+          DEFAULT: "var(--c-line)",
+          strong: "var(--c-line-strong)",
+        },
+        primary: {
+          DEFAULT: "rgb(var(--c-primary) / <alpha-value>)",
+          fg: "rgb(255 255 255 / <alpha-value>)",
         },
         brand: {
           50: "#eff6ff",
@@ -47,27 +54,37 @@ const config: Config = {
           900: "#1e3a8a",
           950: "#172554",
         },
-        accent: {
-          cyan: "#06b6d4",
-          emerald: "#22c55e",
-          amber: "#f59e0b",
-          rose: "#ef4444",
-          indigo: "#6366f1",
-        },
       },
       fontFamily: {
         sans: ["var(--font-inter)", "Inter", "system-ui", "-apple-system", "sans-serif"],
         mono: ["var(--font-mono)", "JetBrains Mono", "ui-monospace", "monospace"],
       },
       boxShadow: {
-        subtle: "0 1px 2px 0 rgba(0, 0, 0, 0.25)",
-        card: "0 1px 2px 0 rgba(0, 0, 0, 0.35)",
-        float: "0 12px 32px -8px rgba(0, 0, 0, 0.55)",
-        darkCard: "0 1px 2px 0 rgba(0, 0, 0, 0.4)",
+        card: "var(--shadow-card)",
+        "card-hover": "var(--shadow-card-hover)",
+        pop: "var(--shadow-pop)",
+        float: "var(--shadow-pop)",
+        subtle: "var(--shadow-card)",
       },
       borderRadius: {
-        lg: "0.5rem",
-        xl: "0.625rem",
+        lg: "0.625rem",
+        xl: "0.875rem",
+        "2xl": "1.125rem",
+        "3xl": "1.5rem",
+      },
+      keyframes: {
+        shimmer: {
+          "0%": { backgroundPosition: "-200% 0" },
+          "100%": { backgroundPosition: "200% 0" },
+        },
+        "fade-up": {
+          "0%": { opacity: "0", transform: "translateY(6px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
+        },
+      },
+      animation: {
+        shimmer: "shimmer 1.6s linear infinite",
+        "fade-up": "fade-up 0.28s cubic-bezier(0.16, 1, 0.3, 1) both",
       },
     },
   },

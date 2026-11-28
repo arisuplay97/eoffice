@@ -190,5 +190,7 @@ export type DashboardSectionKey =
   | "dashboard"
   | "ticketing"
   | "ranking"
+  | "reports"
   | "integrations"
-  | "automation";
+  | "automation"
+  | "settings";

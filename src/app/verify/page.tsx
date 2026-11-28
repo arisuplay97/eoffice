@@ -24,61 +24,63 @@ export default async function VerifyReportPage({
   }
 
   return (
-    <div className="min-h-screen bg-[#0D0E11] text-[#F3F4F6] flex items-center justify-center p-5">
-      <div className="w-full max-w-md rounded-lg bg-[#17181D] border border-[#252730] p-6 space-y-4">
-        <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-canvas text-fg flex items-center justify-center p-5">
+      <div className="w-full max-w-md card p-6 space-y-5">
+        <div className="flex items-center gap-3.5">
           {report ? (
-            <div className="w-10 h-10 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-emerald-400 flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-5 h-5" />
+            <div className="w-11 h-11 rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="w-6 h-6" />
             </div>
           ) : (
-            <div className="w-10 h-10 rounded-full bg-amber-500/15 border border-amber-500/25 text-amber-400 flex items-center justify-center shrink-0">
-              <ShieldAlert className="w-5 h-5" />
+            <div className="w-11 h-11 rounded-2xl bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <ShieldAlert className="w-6 h-6" />
             </div>
           )}
           <div>
-            <h1 className="text-sm font-semibold text-[#F3F4F6]">
-              Verifikasi Laporan SIAGA TIARA
-            </h1>
-            <p className="text-xs text-[#9CA3AF]">PERUMDAM Tirta Ardhia Rinjani</p>
+            <h1 className="text-sm font-bold text-fg">Verifikasi Laporan SIAGA TIARA</h1>
+            <p className="text-xs text-fg-2">PERUMDAM Tirta Ardhia Rinjani</p>
           </div>
         </div>
 
         {report ? (
-          <div className="space-y-2.5 text-xs border-t border-[#24262F] pt-4">
+          <div className="inset-panel p-4 space-y-2.5 text-xs">
             <div className="flex justify-between">
-              <span className="text-[#6B7280]">Kode Laporan</span>
-              <span className="font-mono font-semibold text-emerald-400">{report.reportCode}</span>
+              <span className="text-fg-3">Kode Laporan</span>
+              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                {report.reportCode}
+              </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6B7280]">Periode</span>
-              <span className="text-[#E5E7EB]">{report.period}</span>
+              <span className="text-fg-3">Periode</span>
+              <span className="text-fg font-medium">{report.period}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6B7280]">Cabang</span>
-              <span className="text-[#E5E7EB]">{report.cabangLabel}</span>
+              <span className="text-fg-3">Cabang</span>
+              <span className="text-fg font-medium">{report.cabangLabel}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6B7280]">Total Aduan</span>
-              <span className="font-mono text-[#F3F4F6]">{report.totalAduan}</span>
+              <span className="text-fg-3">Total Aduan</span>
+              <span className="font-mono font-semibold text-fg tabular">{report.totalAduan}</span>
             </div>
             {snapshot.totalSelesai !== undefined && (
               <div className="flex justify-between">
-                <span className="text-[#6B7280]">Terselesaikan</span>
-                <span className="font-mono text-emerald-400">{String(snapshot.totalSelesai)}</span>
+                <span className="text-fg-3">Terselesaikan</span>
+                <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular">
+                  {String(snapshot.totalSelesai)}
+                </span>
               </div>
             )}
             <div className="flex justify-between">
-              <span className="text-[#6B7280]">Dicetak Oleh</span>
-              <span className="text-[#E5E7EB]">{report.createdBy}</span>
+              <span className="text-fg-3">Dicetak Oleh</span>
+              <span className="text-fg font-medium">{report.createdBy}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#6B7280]">Waktu Cetak</span>
-              <span className="text-[#9CA3AF]">{formatWitaDateTime(report.createdAt)} WITA</span>
+              <span className="text-fg-3">Waktu Cetak</span>
+              <span className="text-fg-2 tabular">{formatWitaDateTime(report.createdAt)} WITA</span>
             </div>
           </div>
         ) : (
-          <div className="text-xs text-[#9CA3AF] border-t border-[#24262F] pt-4">
+          <div className="inset-panel p-4 text-xs text-fg-2 leading-relaxed">
             {code
               ? `Kode laporan "${code}" tidak ditemukan dalam arsip verifikasi sistem.`
               : "Sertakan parameter ?code=LAP-... dari QR Code laporan untuk melakukan verifikasi."}

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
-import Script from "next/script";
 import { ToastProvider } from "@/components/ui/Toast";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
@@ -12,19 +11,24 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "SIAGA TIARA — Omnichannel CRM & Monitoring Gangguan PDAM",
+  title: "SIAGA TIARA — Layanan Pengaduan PDAM",
   description:
-    "Enterprise Omnichannel CRM, Call Center & Monitoring Layanan Gangguan Air — PERUMDAM Tirta Ardhia Rinjani Lombok Tengah",
+    "Sistem layanan pengaduan & omnichannel PERUMDAM Tirta Ardhia Rinjani Lombok Tengah",
 };
+
+// Apply saved theme before paint to avoid a light/dark flash
+const themeInitScript = `(function(){try{var t=localStorage.getItem('siaga_theme');if(t!=='light'&&t!=='dark'){t='light';}var d=document.documentElement;d.classList.toggle('dark',t==='dark');d.style.colorScheme=t;}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id" className={`dark ${inter.variable}`} suppressHydrationWarning>
-      <body className="min-h-screen bg-[#0D0E11] text-[#F3F4F6] font-sans antialiased selection:bg-blue-500/25 selection:text-blue-100">
+    <html lang="id" className={inter.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-screen bg-canvas text-fg font-sans antialiased">
         <ThemeProvider>
           <ToastProvider>{children}</ToastProvider>
         </ThemeProvider>
-        <Script src="/vendor/lottie.min.js" strategy="lazyOnload" />
       </body>
     </html>
   );

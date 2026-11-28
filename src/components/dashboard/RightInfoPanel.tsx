@@ -28,7 +28,7 @@ interface RightInfoPanelProps {
   drawerOpen: boolean;
   onCloseDrawer: () => void;
   onOpenInputAduan: () => void;
-  onOpenExport: () => void;
+  onOpenReports: () => void;
   onRefresh: () => void;
 }
 
@@ -51,7 +51,7 @@ export function RightInfoPanel({
   drawerOpen,
   onCloseDrawer,
   onOpenInputAduan,
-  onOpenExport,
+  onOpenReports,
   onRefresh,
 }: RightInfoPanelProps) {
   const [sessionFilter, setSessionFilter] = useState<"online" | "all">("all");
@@ -63,36 +63,31 @@ export function RightInfoPanel({
   const renderPanelContent = (isDrawer: boolean) => {
     if (loading || !data) {
       return (
-        <div className="p-4 space-y-4 h-full bg-[#121317] border-l border-[#24262F]">
-          <div className="h-36 rounded-lg skeleton-dark" />
-          <div className="h-64 rounded-lg skeleton-dark" />
-          <div className="h-36 rounded-lg skeleton-dark" />
+        <div className="p-4 space-y-4 h-full bg-surface border-l border-line">
+          <div className="h-36 skeleton rounded-2xl" />
+          <div className="h-64 skeleton rounded-2xl" />
+          <div className="h-36 skeleton rounded-2xl" />
         </div>
       );
     }
 
     const sessions = data.branchSessions || [];
-    // For Admin, prioritize showing branch accounts (and online users); allow switching Online vs Semua
     const visibleSessions =
-      sessionFilter === "online"
-        ? sessions.filter((s) => s.online)
-        : sessions;
+      sessionFilter === "online" ? sessions.filter((s) => s.online) : sessions;
 
     return (
-      <div className="flex flex-col h-full bg-[#121317] border-l border-[#24262F] overflow-y-auto">
-        {/* Top Bar with Minimize Button (Desktop) or Close Button (Mobile Drawer) */}
-        <div className="h-16 px-4 border-b border-[#24262F] flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[13px] font-semibold text-[#F3F4F6] truncate">
-              Panel Informasi
-            </span>
-          </div>
+      <div className="flex flex-col h-full bg-surface border-l border-line overflow-y-auto">
+        {/* Top Bar with Minimize Button */}
+        <div className="h-16 px-4 border-b border-line flex items-center justify-between shrink-0">
+          <span className="text-[13px] font-semibold text-fg truncate">
+            Panel Informasi
+          </span>
           {isDrawer ? (
             <button
               type="button"
               onClick={onCloseDrawer}
               title="Tutup panel"
-              className="h-8 w-8 rounded-lg text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#1E2027] flex items-center justify-center transition-colors"
+              className="h-8 w-8 rounded-lg bg-surface-2 hover:bg-surface-3 text-fg-2 hover:text-fg flex items-center justify-center transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -101,7 +96,7 @@ export function RightInfoPanel({
               type="button"
               onClick={onToggleMinimize}
               title="Ciutkan panel kanan"
-              className="h-8 px-2 rounded-lg text-[#9CA3AF] hover:text-[#F3F4F6] hover:bg-[#1E2027] flex items-center gap-1.5 text-xs font-medium transition-colors"
+              className="h-8 px-2.5 rounded-lg text-fg-2 hover:text-fg hover:bg-surface-2 flex items-center gap-1.5 text-xs font-medium transition-colors"
             >
               <PanelRightClose className="w-4 h-4" />
               <span>Ciutkan</span>
@@ -109,18 +104,18 @@ export function RightInfoPanel({
           )}
         </div>
 
-        <div className="p-3.5 space-y-4 flex-1">
-          {/* Top Operator Card */}
-          <div className="bg-[#17181D] border border-[#252730] rounded-xl overflow-hidden">
-            <div className="h-11 bg-[#1D2029] tessera-hatch border-b border-[#252730] px-3 flex items-center justify-end">
-              <span className="text-[10px] font-medium text-[#9CA3AF]">WITA (UTC+8)</span>
+        <div className="p-4 space-y-5 flex-1">
+          {/* Operator Card */}
+          <div className="inset-panel overflow-hidden">
+            <div className="h-11 bg-surface-3/70 dot-grid px-3 flex items-center justify-end">
+              <span className="text-[10px] font-semibold text-fg-2">WITA (UTC+8)</span>
             </div>
             <div className="px-3.5 pb-3.5 -mt-5">
               <div className="flex items-end justify-between">
-                <div className="w-10 h-10 rounded-full bg-[#24262F] border-2 border-[#17181D] text-xs font-semibold text-[#F3F4F6] flex items-center justify-center">
+                <div className="w-11 h-11 rounded-full bg-surface text-xs font-bold text-fg flex items-center justify-center shadow-card">
                   {getInitials(user?.nama)}
                 </div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/20 text-[11px] font-medium text-emerald-400">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/12 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   Aktif
                 </span>
@@ -128,12 +123,12 @@ export function RightInfoPanel({
 
               <div className="mt-2.5">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[13px] font-semibold text-[#F3F4F6] truncate">
+                  <span className="text-[13px] font-bold text-fg truncate">
                     {user?.nama || "Operator"}
                   </span>
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" />
+                  <ShieldCheck className="w-4 h-4 text-primary shrink-0" />
                 </div>
-                <div className="text-[11px] text-[#6B7280] truncate">
+                <div className="text-[11px] text-fg-3 truncate">
                   @{user?.username || "admin"} •{" "}
                   {user?.cabangNama ||
                     (user?.role
@@ -142,47 +137,46 @@ export function RightInfoPanel({
                 </div>
               </div>
 
-              {/* 3 Clean Action Pills */}
-              <div className="mt-3 grid grid-cols-3 gap-1.5">
+              <div className="mt-3.5 grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
                   onClick={onOpenInputAduan}
-                  className="h-8 rounded-lg bg-[#1E2027] hover:bg-[#262933] border border-[#2B2E3A] text-[11px] font-medium text-[#D1D5DB] flex items-center justify-center gap-1 transition-colors"
+                  className="h-8 rounded-lg bg-surface hover:bg-surface-3 text-[11px] font-semibold text-fg flex items-center justify-center gap-1 shadow-card transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Baru
                 </button>
                 <Link
                   href="/tv"
-                  className="h-8 rounded-lg bg-[#1E2027] hover:bg-[#262933] border border-[#2B2E3A] text-[11px] font-medium text-[#D1D5DB] flex items-center justify-center gap-1 transition-colors"
+                  className="h-8 rounded-lg bg-surface hover:bg-surface-3 text-[11px] font-semibold text-fg flex items-center justify-center gap-1 shadow-card transition-colors"
                 >
                   <Monitor className="w-3.5 h-3.5" />
-                  Mode TV
+                  TV
                 </Link>
                 <button
                   type="button"
                   onClick={onRefresh}
-                  className="h-8 rounded-lg bg-[#1E2027] hover:bg-[#262933] border border-[#2B2E3A] text-[11px] font-medium text-[#D1D5DB] flex items-center justify-center gap-1 transition-colors"
+                  className="h-8 rounded-lg bg-surface hover:bg-surface-3 text-[11px] font-semibold text-fg flex items-center justify-center gap-1 shadow-card transition-colors"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  Segarkan
+                  Sync
                 </button>
               </div>
             </div>
           </div>
 
-          {/* REAL ONLINE LOGIN PRESENCE (Cabang & Operator Online — 100% Real DB Tracking) */}
-          <div className="space-y-2">
+          {/* REAL ONLINE LOGIN PRESENCE */}
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280] flex items-center gap-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-fg-3 flex items-center gap-1.5">
                 {isAdmin ? (
-                  <Building2 className="w-3.5 h-3.5 text-[#3B82F6]" />
+                  <Building2 className="w-3.5 h-3.5 text-primary" />
                 ) : (
-                  <Users className="w-3.5 h-3.5 text-[#3B82F6]" />
+                  <Users className="w-3.5 h-3.5 text-primary" />
                 )}
                 {isAdmin ? "Status Login Cabang" : "Operator Cabang"}
               </span>
-              <span className="text-[11px] font-medium text-emerald-400 tabular-nums">
+              <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 tabular">
                 {isAdmin
                   ? `${data.onlineBranchCount} cabang online`
                   : `${data.onlineTotalCount} online`}
@@ -190,25 +184,25 @@ export function RightInfoPanel({
             </div>
 
             {isAdmin && (
-              <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#17181D] border border-[#252730]">
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-2">
                 <button
                   type="button"
                   onClick={() => setSessionFilter("online")}
-                  className={`h-7 rounded-md text-[11px] font-medium transition-colors ${
+                  className={`h-7 rounded-lg text-[11px] font-medium transition-all ${
                     sessionFilter === "online"
-                      ? "bg-[#23252E] text-[#F3F4F6]"
-                      : "text-[#6B7280] hover:text-[#D1D5DB]"
+                      ? "bg-surface text-fg shadow-card font-semibold"
+                      : "text-fg-3 hover:text-fg-2"
                   }`}
                 >
-                  Sedang Online ({data.onlineTotalCount})
+                  Online ({data.onlineTotalCount})
                 </button>
                 <button
                   type="button"
                   onClick={() => setSessionFilter("all")}
-                  className={`h-7 rounded-md text-[11px] font-medium transition-colors ${
+                  className={`h-7 rounded-lg text-[11px] font-medium transition-all ${
                     sessionFilter === "all"
-                      ? "bg-[#23252E] text-[#F3F4F6]"
-                      : "text-[#6B7280] hover:text-[#D1D5DB]"
+                      ? "bg-surface text-fg shadow-card font-semibold"
+                      : "text-fg-3 hover:text-fg-2"
                   }`}
                 >
                   Semua ({sessions.length})
@@ -216,9 +210,9 @@ export function RightInfoPanel({
               </div>
             )}
 
-            <div className="bg-[#17181D] border border-[#252730] rounded-xl divide-y divide-[#22242D] max-h-[340px] overflow-y-auto">
+            <div className="inset-panel divide-y divide-[color:var(--c-line)] max-h-[340px] overflow-y-auto">
               {visibleSessions.length === 0 ? (
-                <div className="p-4 text-center text-xs text-[#6B7280]">
+                <div className="p-4 text-center text-xs text-fg-3">
                   {sessionFilter === "online"
                     ? "Belum ada cabang lain yang sedang login saat ini."
                     : "Belum ada akun operator aktif."}
@@ -228,7 +222,7 @@ export function RightInfoPanel({
                   const statusSub = acc.online
                     ? acc.isSelf
                       ? "Aktif sekarang (Anda)"
-                      : "Sedang online di dashboard"
+                      : "Sedang online"
                     : acc.lastLoginAt
                     ? `Login ${formatRelative(acc.lastLoginAt)}`
                     : "Belum pernah login";
@@ -236,34 +230,34 @@ export function RightInfoPanel({
                   return (
                     <div
                       key={acc.id}
-                      className="px-3 py-2.5 flex items-center justify-between gap-2 hover:bg-[#1B1D24] transition-colors"
+                      className="px-3 py-2.5 flex items-center justify-between gap-2 hover:bg-surface-3/50 transition-colors"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div className="relative shrink-0">
                           <div
-                            className={`w-7 h-7 rounded-full text-[10px] font-semibold flex items-center justify-center ${
+                            className={`w-8 h-8 rounded-full text-[10px] font-bold flex items-center justify-center ${
                               acc.online
-                                ? "bg-emerald-500/15 text-emerald-400"
-                                : "bg-[#24262F] text-[#9CA3AF]"
+                                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                : "bg-surface text-fg-2"
                             }`}
                           >
                             {getInitials(acc.isBranchAccount ? acc.cabang : acc.name)}
                           </div>
                           <span
-                            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#17181D] ${
-                              acc.online ? "bg-emerald-500" : "bg-[#4B5563]"
+                            className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-surface-2 ${
+                              acc.online ? "bg-emerald-500" : "bg-fg-3/50"
                             }`}
                           />
                         </div>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-medium text-[#F3F4F6] truncate">
-                              {acc.isBranchAccount ? `Cabang ${acc.cabang}` : acc.name}
-                            </span>
+                          <div className="text-xs font-semibold text-fg truncate">
+                            {acc.isBranchAccount ? `Cabang ${acc.cabang}` : acc.name}
                           </div>
                           <div
                             className={`text-[10px] truncate ${
-                              acc.online ? "text-emerald-400" : "text-[#6B7280]"
+                              acc.online
+                                ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                                : "text-fg-3"
                             }`}
                           >
                             {statusSub}
@@ -271,11 +265,11 @@ export function RightInfoPanel({
                         </div>
                       </div>
                       {acc.isBranchAccount ? (
-                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-[#22242E] text-[#9CA3AF] tabular-nums shrink-0">
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-surface text-fg-2 tabular shrink-0">
                           {acc.activeTickets} aktif
                         </span>
                       ) : (
-                        <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-blue-500/12 text-blue-400 shrink-0">
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/12 text-primary shrink-0">
                           Pusat
                         </span>
                       )}
@@ -286,51 +280,42 @@ export function RightInfoPanel({
             </div>
           </div>
 
-          {/* QUICK INSIGHTS (Ringkasan Cepat) */}
-          <div className="bg-[#17181D] border border-[#252730] rounded-xl p-3.5 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F3F4F6]">
-              <Sparkles className="w-3.5 h-3.5 text-[#3B82F6]" />
+          {/* Ringkasan Cepat */}
+          <div className="inset-panel p-4 space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
+              <Sparkles className="w-3.5 h-3.5 text-primary" />
               <span>Ringkasan Cepat</span>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5 text-center">
-              <div className="p-2 rounded-lg bg-[#121317] border border-[#22242D]">
-                <div className="text-sm font-semibold text-[#F3F4F6] tabular-nums">
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="p-2.5 rounded-xl bg-surface shadow-card">
+                <div className="text-sm font-bold text-fg tabular">
                   {data.quickInsights.totalCustomersServed}
                 </div>
-                <div className="text-[10px] text-[#6B7280] mt-0.5">Pelanggan</div>
+                <div className="text-[10px] text-fg-3 mt-0.5">Pelanggan</div>
               </div>
-              <div className="p-2 rounded-lg bg-[#121317] border border-[#22242D]">
-                <div className="text-sm font-semibold text-[#F3F4F6] tabular-nums">
+              <div className="p-2.5 rounded-xl bg-surface shadow-card">
+                <div className="text-sm font-bold text-fg tabular">
                   {data.quickInsights.aduanToday}
                 </div>
-                <div className="text-[10px] text-[#6B7280] mt-0.5">Hari Ini</div>
+                <div className="text-[10px] text-fg-3 mt-0.5">Hari Ini</div>
               </div>
-              <div className="p-2 rounded-lg bg-[#121317] border border-[#22242D]">
-                <div className="text-sm font-semibold text-emerald-400 tabular-nums">
+              <div className="p-2.5 rounded-xl bg-surface shadow-card">
+                <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular">
                   {data.quickInsights.resolutionPercent}%
                 </div>
-                <div className="text-[10px] text-[#6B7280] mt-0.5">Tuntas</div>
+                <div className="text-[10px] text-fg-3 mt-0.5">Tuntas</div>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 pt-1">
-              <button
-                type="button"
-                onClick={onOpenExport}
-                className="flex-1 h-8 rounded-lg bg-[#F3F4F6] hover:bg-white text-[#0D0E11] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Ekspor Rekap
-              </button>
-              <button
-                type="button"
-                onClick={onRefresh}
-                className="h-8 px-3 rounded-lg bg-[#1E2027] hover:bg-[#262933] border border-[#2B2E3A] text-xs text-[#9CA3AF] hover:text-[#F3F4F6] transition-colors"
-              >
-                Segarkan
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onOpenReports}
+              className="w-full h-9 rounded-xl bg-fg hover:opacity-90 text-canvas text-xs font-semibold flex items-center justify-center gap-1.5 transition-opacity"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Buka Laporan &amp; Ekspor
+            </button>
           </div>
         </div>
       </div>
@@ -339,16 +324,14 @@ export function RightInfoPanel({
 
   return (
     <>
-      {/* Desktop xl+ Collapsible Docked Right Panel (280px <-> 0px smooth minimize) */}
       <aside
         className={`hidden xl:block shrink-0 h-screen sticky top-0 overflow-hidden transition-[width] duration-250 ease-out ${
-          minimized ? "w-0" : "w-[280px]"
+          minimized ? "w-0" : "w-[288px]"
         }`}
       >
         {!minimized && renderPanelContent(false)}
       </aside>
 
-      {/* Tablet/Mobile Slide-Over Drawer for < xl */}
       <AnimatePresence>
         {drawerOpen && (
           <div className="fixed inset-0 z-50 xl:hidden flex justify-end">
@@ -357,14 +340,14 @@ export function RightInfoPanel({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={onCloseDrawer}
-              className="fixed inset-0 bg-black/70"
+              className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px]"
             />
             <motion.aside
-              initial={{ x: 290 }}
+              initial={{ x: 300 }}
               animate={{ x: 0 }}
-              exit={{ x: 290 }}
+              exit={{ x: 300 }}
               transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="relative z-10 w-[296px] max-w-[88vw] h-full"
+              className="relative z-10 w-[300px] max-w-[88vw] h-full"
             >
               {renderPanelContent(true)}
             </motion.aside>

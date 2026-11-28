@@ -2,226 +2,149 @@
 @tailwind components;
 @tailwind utilities;
 
+/* =====================================================================
+   SIAGA TIARA — Design Tokens
+   Light: soft cool canvas, pure white surfaces, elevation via shadow.
+   Dark : deep graphite canvas, layered surfaces, elevation via faint ring.
+   No per-class !important overrides: every component uses semantic tokens.
+   ===================================================================== */
 @layer base {
   :root {
     color-scheme: light;
-    --bg-canvas: #f4f5f7;
-    --bg-sidebar: #fafafb;
-    --bg-card: #ffffff;
-    --bg-subtle: #f1f3f6;
-    --bg-elevated: #eceef2;
-    --bg-hover: #e5e8ef;
-    --border-subtle: #e2e5ec;
-    --border-strong: #cbd2df;
-    --text-primary: #111827;
-    --text-secondary: #4b5563;
-    --text-muted: #6b7280;
+    --c-canvas: 245 246 248;
+    --c-surface: 255 255 255;
+    --c-surface-2: 242 244 247;
+    --c-surface-3: 233 236 241;
+    --c-fg: 14 18 27;
+    --c-fg-2: 79 88 104;
+    --c-fg-3: 136 145 161;
+    --c-primary: 37 99 235;
+    --c-line: rgba(15, 23, 42, 0.07);
+    --c-line-strong: rgba(15, 23, 42, 0.12);
+    --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.05);
+    --shadow-card-hover: 0 2px 4px rgba(16, 24, 40, 0.05), 0 8px 20px -6px rgba(16, 24, 40, 0.1);
+    --shadow-pop: 0 20px 48px -16px rgba(16, 24, 40, 0.22), 0 6px 16px -6px rgba(16, 24, 40, 0.1);
   }
 
   .dark {
     color-scheme: dark;
-    --bg-canvas: #0d0e11;
-    --bg-sidebar: #121317;
-    --bg-card: #17181d;
-    --bg-subtle: #111216;
-    --bg-elevated: #1e2027;
-    --bg-hover: #23252e;
-    --border-subtle: #252730;
-    --border-strong: #343746;
-    --text-primary: #f3f4f6;
-    --text-secondary: #9ca3af;
-    --text-muted: #6b7280;
+    --c-canvas: 9 10 13;
+    --c-surface: 18 20 25;
+    --c-surface-2: 25 28 34;
+    --c-surface-3: 33 37 45;
+    --c-fg: 239 241 245;
+    --c-fg-2: 160 168 182;
+    --c-fg-3: 104 112 127;
+    --c-primary: 59 130 246;
+    --c-line: rgba(255, 255, 255, 0.06);
+    --c-line-strong: rgba(255, 255, 255, 0.1);
+    --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.045), 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-card-hover: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px -8px rgba(0, 0, 0, 0.6);
+    --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 28px 56px -16px rgba(0, 0, 0, 0.7);
   }
 
   html {
     font-family: var(--font-inter), Inter, system-ui, -apple-system, sans-serif;
-    background-color: var(--bg-canvas);
-    color: var(--text-primary);
-    scroll-behavior: smooth;
+    background-color: rgb(var(--c-canvas));
+    color: rgb(var(--c-fg));
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
   body {
-    background-color: var(--bg-canvas);
-    color: var(--text-primary);
+    background-color: rgb(var(--c-canvas));
+    color: rgb(var(--c-fg));
     overflow-x: clip;
-    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  ::selection {
+    background: rgb(var(--c-primary) / 0.22);
+  }
+
+  select option {
+    background-color: rgb(var(--c-surface));
+    color: rgb(var(--c-fg));
   }
 }
 
-/* Crisp Minimal Scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+@layer components {
+  /* Surface primitives */
+  .card {
+    @apply bg-surface rounded-2xl shadow-card;
+  }
+  .card-interactive {
+    @apply bg-surface rounded-2xl shadow-card transition-shadow duration-200 hover:shadow-card-hover;
+  }
+  .inset-panel {
+    @apply bg-surface-2 rounded-xl;
+  }
+
+  /* Form field primitive (input / select / textarea) */
+  .field {
+    @apply w-full h-10 rounded-xl bg-surface-2 px-3.5 text-sm text-fg placeholder:text-fg-3
+      outline-none ring-1 ring-inset ring-transparent transition
+      hover:ring-[color:var(--c-line-strong)]
+      focus:bg-surface focus:ring-2 focus:ring-primary/45
+      disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  select.field {
+    @apply appearance-none pr-9 py-0 leading-normal cursor-pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238891a1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem 1rem;
+  }
+  textarea.field {
+    @apply h-auto py-2.5 leading-relaxed;
+  }
+  /* Backward-compatible alias */
+  .enterprise-input {
+    @apply field;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-medium text-fg-2;
+  }
+
+  .skeleton {
+    @apply rounded-xl animate-shimmer;
+    background-image: linear-gradient(
+      90deg,
+      rgb(var(--c-surface-2)) 25%,
+      rgb(var(--c-surface-3)) 50%,
+      rgb(var(--c-surface-2)) 75%
+    );
+    background-size: 200% 100%;
+  }
+  /* Backward-compatible alias */
+  .skeleton-dark {
+    @apply skeleton;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
+/* Minimal scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-
 ::-webkit-scrollbar-thumb {
-  background: #cbd2df;
+  background: rgb(var(--c-fg-3) / 0.28);
   border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
-
-.dark ::-webkit-scrollbar-thumb {
-  background: #272933;
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--c-fg-3) / 0.45);
+  background-clip: padding-box;
 }
-
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: #3a3d4d;
-}
-
-/* Tessera-inspired diagonal subtle hatch pattern (Light & Dark aware) */
-.tessera-hatch {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(17, 24, 39, 0.035) 0px,
-    rgba(17, 24, 39, 0.035) 3px,
-    transparent 3px,
-    transparent 9px
-  );
-}
-
-.dark .tessera-hatch {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(255, 255, 255, 0.028) 0px,
-    rgba(255, 255, 255, 0.028) 3px,
-    transparent 3px,
-    transparent 9px
-  );
-}
-
-.tessera-hatch-dense {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(17, 24, 39, 0.06) 0px,
-    rgba(17, 24, 39, 0.06) 2px,
-    transparent 2px,
-    transparent 6px
-  );
-}
-
-.dark .tessera-hatch-dense {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    rgba(255, 255, 255, 0.05) 0px,
-    rgba(255, 255, 255, 0.05) 2px,
-    transparent 2px,
-    transparent 6px
-  );
-}
-
-/* Flat Enterprise Card & Input Primitives (inside @layer components so Tailwind utilities like pl-9 override cleanly) */
-@layer components {
-  .enterprise-card {
-    background-color: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: 0.5rem;
-  }
-
-  .enterprise-input {
-    width: 100%;
-    background-color: var(--bg-subtle);
-    border: 1px solid var(--border-subtle);
-    border-radius: 0.5rem;
-    color: var(--text-primary);
-    font-size: 0.875rem;
-    padding: 0.5rem 0.75rem;
-    outline: none;
-    transition: border-color 150ms ease, background-color 150ms ease;
-  }
-
-  .enterprise-input::placeholder {
-    color: var(--text-muted);
-  }
-
-  .enterprise-input:hover {
-    border-color: var(--border-strong);
-  }
-
-  .enterprise-input:focus {
-    border-color: #3b82f6;
-    background-color: var(--bg-card);
-  }
-}
-
-/* =====================================================================
-   ENTERPRISE LIGHT MODE COHESIVE TOKEN MAPPING (html:not(.dark))
-   Memastikan seluruh komponen dashboard, login, dan modal tampil rapi
-   dalam gaya Linear/Tessera Light SaaS tanpa kontras patah.
-   ===================================================================== */
-html:not(.dark) .bg-\[\#0D0E11\] { background-color: #f4f5f7 !important; }
-html:not(.dark) .bg-\[\#111216\] { background-color: #f1f3f6 !important; }
-html:not(.dark) .bg-\[\#121317\],
-html:not(.dark) .bg-\[\#121317\]\/95 { background-color: #fafafb !important; }
-html:not(.dark) .bg-\[\#17181D\] { background-color: #ffffff !important; }
-html:not(.dark) .bg-\[\#1B1D24\],
-html:not(.dark) .bg-\[\#1D2029\],
-html:not(.dark) .bg-\[\#1E2027\] { background-color: #f1f3f6 !important; }
-html:not(.dark) .bg-\[\#22242E\],
-html:not(.dark) .bg-\[\#23252E\],
-html:not(.dark) .bg-\[\#24262F\],
-html:not(.dark) .bg-\[\#262833\] { background-color: #e9ecf2 !important; }
-
-html:not(.dark) .hover\:bg-\[\#191B21\]:hover,
-html:not(.dark) .hover\:bg-\[\#1A1C23\]:hover,
-html:not(.dark) .hover\:bg-\[\#1D1F26\]:hover,
-html:not(.dark) .hover\:bg-\[\#1E2027\]:hover { background-color: #f1f3f6 !important; }
-html:not(.dark) .hover\:bg-\[\#23252E\]:hover,
-html:not(.dark) .hover\:bg-\[\#262933\]:hover { background-color: #e4e7ee !important; }
-
-html:not(.dark) .border-\[\#22242D\],
-html:not(.dark) .border-\[\#23252E\],
-html:not(.dark) .border-\[\#24262F\],
-html:not(.dark) .border-\[\#252730\] { border-color: #e2e5ec !important; }
-html:not(.dark) .border-\[\#2A2D38\],
-html:not(.dark) .border-\[\#2B2D38\],
-html:not(.dark) .border-\[\#2B2E3A\],
-html:not(.dark) .border-\[\#2E313E\],
-html:not(.dark) .border-\[\#303340\],
-html:not(.dark) .border-\[\#323542\],
-html:not(.dark) .border-\[\#343746\],
-html:not(.dark) .border-\[\#3B3E4F\] { border-color: #d1d6e0 !important; }
-html:not(.dark) .hover\:border-\[\#323542\]:hover,
-html:not(.dark) .hover\:border-\[\#343746\]:hover { border-color: #b8c0cf !important; }
-
-html:not(.dark) .divide-\[\#22242D\] > :not([hidden]) ~ :not([hidden]),
-html:not(.dark) .divide-\[\#23252E\] > :not([hidden]) ~ :not([hidden]),
-html:not(.dark) .divide-\[\#24262F\] > :not([hidden]) ~ :not([hidden]) {
-  border-color: #e7eaf0 !important;
-}
-
-html:not(.dark) .text-\[\#F3F4F6\] { color: #111827 !important; }
-html:not(.dark) .text-\[\#E5E7EB\] { color: #1f2937 !important; }
-html:not(.dark) .text-\[\#D1D5DB\] { color: #374151 !important; }
-html:not(.dark) .text-\[\#9CA3AF\] { color: #525866 !important; }
-html:not(.dark) .text-\[\#6B7280\] { color: #6b7280 !important; }
-html:not(.dark) .hover\:text-\[\#F3F4F6\]:hover { color: #111827 !important; }
-html:not(.dark) .hover\:text-\[\#D1D5DB\]:hover { color: #1f2937 !important; }
-
-/* Invert high-contrast white CTA button -> crisp obsidian CTA in Light Mode */
-html:not(.dark) .bg-\[\#F3F4F6\] { background-color: #111827 !important; color: #ffffff !important; }
-html:not(.dark) .bg-\[\#F3F4F6\]:hover { background-color: #1f2937 !important; }
-html:not(.dark) .bg-\[\#F3F4F6\] * { color: #ffffff !important; }
-
-/* Semantic status text contrast tuning on light background */
-html:not(.dark) .text-emerald-400 { color: #059669 !important; }
-html:not(.dark) .text-amber-400 { color: #d97706 !important; }
-html:not(.dark) .text-red-400 { color: #dc2626 !important; }
-html:not(.dark) .text-blue-400,
-html:not(.dark) .text-blue-300 { color: #2563eb !important; }
-html:not(.dark) .text-cyan-400 { color: #0891b2 !important; }
-html:not(.dark) .text-indigo-400 { color: #4f46e5 !important; }
-html:not(.dark) .text-violet-400 { color: #7c3aed !important; }
-html:not(.dark) .text-emerald-300 { color: #047857 !important; }
-html:not(.dark) .text-red-300 { color: #b91c1c !important; }
-
-html:not(.dark) .ring-\[\#17181D\] { --tw-ring-color: #ffffff !important; }
-html:not(.dark) .border-\[\#17181D\] { border-color: #ffffff !important; }
-html:not(.dark) select option { background-color: #ffffff !important; color: #111827 !important; }
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
@@ -231,50 +154,10 @@ html:not(.dark) select option { background-color: #ffffff !important; color: #11
   scrollbar-width: none;
 }
 
-/* Shimmer Loading Skeleton */
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
-.skeleton-dark {
-  background: linear-gradient(90deg, #e9ecf2 25%, #f4f5f7 50%, #e9ecf2 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.6s infinite linear;
-}
-
-.dark .skeleton-dark {
-  background: linear-gradient(90deg, #17181d 25%, #20222a 50%, #17181d 75%);
-  background-size: 200% 100%;
-}
-
-/* Backward-compatible animations for AnnouncementPopup & TV mode */
-@keyframes fadeInOverlay {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes slideInScale {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-
-.animate-overlay {
-  animation: fadeInOverlay 0.2s ease-out forwards;
-}
-
-.animate-modal-pop {
-  animation: slideInScale 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+/* Subtle dotted texture for hero / empty surfaces */
+.dot-grid {
+  background-image: radial-gradient(rgb(var(--c-fg-3) / 0.18) 1px, transparent 1px);
+  background-size: 16px 16px;
 }
 
 @media print {

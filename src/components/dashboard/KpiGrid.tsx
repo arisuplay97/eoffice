@@ -21,8 +21,8 @@ interface KpiGridProps {
 function MiniSparkline({ data, color }: { data: number[]; color: string }) {
   const safe = data.length >= 2 ? data : [0, 0, 0, 0, 0, 0, 0];
   const max = Math.max(...safe, 1);
-  const w = 68;
-  const h = 24;
+  const w = 72;
+  const h = 26;
   const points = safe
     .map((v, i) => {
       const x = (i / Math.max(1, safe.length - 1)) * w;
@@ -36,7 +36,7 @@ function MiniSparkline({ data, color }: { data: number[]; color: string }) {
       <polyline
         fill="none"
         stroke={color}
-        strokeWidth="1.75"
+        strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
         points={points}
@@ -50,11 +50,11 @@ function DeltaPill({ value, invertGood = false }: { value: number; invertGood?: 
   const isGood = invertGood ? !isPos : isPos;
   return (
     <span
-      className={`inline-flex items-center gap-0.5 text-[11px] font-medium tabular-nums ${
-        isGood ? "text-emerald-400" : "text-amber-400"
+      className={`inline-flex items-center gap-0.5 text-xs font-semibold tabular ${
+        isGood ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
       }`}
     >
-      {isPos ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+      {isPos ? <ArrowUpRight className="w-3.5 h-3.5" /> : <ArrowDownRight className="w-3.5 h-3.5" />}
       {isPos ? `+${value}%` : `${value}%`}
     </span>
   );
@@ -63,12 +63,9 @@ function DeltaPill({ value, invertGood = false }: { value: number; invertGood?: 
 export function KpiGrid({ kpis, loading }: KpiGridProps) {
   if (loading || !kpis) {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-[108px] rounded-xl border border-[#24262F] skeleton-dark"
-          />
+          <div key={i} className="h-[118px] skeleton rounded-2xl" />
         ))}
       </div>
     );
@@ -83,115 +80,113 @@ export function KpiGrid({ kpis, loading }: KpiGridProps) {
   const filledBars = Math.max(1, Math.min(5, Math.round(kpis.customerSatisfaction.percent / 20)));
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-      {/* Card 1: Total Aduan */}
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      {/* 1. Total Aduan */}
       <motion.div
         {...cardMotion(0)}
-        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-xl p-4 transition-colors flex flex-col justify-between min-h-[108px]"
+        className="card-interactive p-5 flex flex-col justify-between min-h-[118px]"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#9CA3AF]">Total Aduan</span>
-          <span className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center">
+          <span className="text-[13px] font-medium text-fg-2">Total Aduan</span>
+          <span className="w-8 h-8 rounded-xl bg-blue-500/12 text-blue-600 dark:text-blue-400 flex items-center justify-center">
             <MessageSquare className="w-4 h-4" />
           </span>
         </div>
-        <div className="mt-2.5 flex items-end justify-between gap-2">
+        <div className="mt-3 flex items-end justify-between gap-2">
           <div>
-            <div className="text-2xl font-semibold tracking-tight text-[#F3F4F6] tabular-nums leading-none">
+            <div className="text-[28px] font-bold tracking-tight text-fg tabular leading-none">
               {kpis.totalConversations.value.toLocaleString("id-ID")}
             </div>
-            <div className="mt-1.5 flex items-center gap-1.5">
+            <div className="mt-2 flex items-center gap-1.5">
               <DeltaPill value={kpis.totalConversations.delta} />
-              <span className="text-[11px] text-[#6B7280]">vs periode lalu</span>
+              <span className="text-xs text-fg-3">vs periode lalu</span>
             </div>
           </div>
           <MiniSparkline data={kpis.totalConversations.sparkline} color="#3B82F6" />
         </div>
       </motion.div>
 
-      {/* Card 2: Aduan Aktif */}
+      {/* 2. Aduan Aktif */}
       <motion.div
         {...cardMotion(1)}
-        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-xl p-4 transition-colors flex flex-col justify-between min-h-[108px]"
+        className="card-interactive p-5 flex flex-col justify-between min-h-[118px]"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#9CA3AF]">Aduan Aktif</span>
-          <span className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center">
+          <span className="text-[13px] font-medium text-fg-2">Aduan Aktif</span>
+          <span className="w-8 h-8 rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center">
             <MessageSquareDot className="w-4 h-4" />
           </span>
         </div>
-        <div className="mt-2.5 flex items-end justify-between gap-2">
+        <div className="mt-3 flex items-end justify-between gap-2">
           <div>
-            <div className="text-2xl font-semibold tracking-tight text-[#F3F4F6] tabular-nums leading-none">
+            <div className="text-[28px] font-bold tracking-tight text-fg tabular leading-none">
               {kpis.openConversations.value.toLocaleString("id-ID")}
             </div>
-            <div className="mt-1.5 flex items-center gap-1.5">
+            <div className="mt-2 flex items-center gap-1.5">
               <DeltaPill value={kpis.openConversations.delta} invertGood />
-              <span className="text-[11px] text-[#6B7280]">sedang ditangani</span>
+              <span className="text-xs text-fg-3">sedang ditangani</span>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#1E2027] border border-[#2A2D38] text-[11px] font-medium text-[#D1D5DB]">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-2 text-[11px] font-semibold text-fg-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-primary" />
             Aktif
           </span>
         </div>
       </motion.div>
 
-      {/* Card 3: Menunggu Respons */}
+      {/* 3. Menunggu Respons */}
       <motion.div
         {...cardMotion(2)}
-        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-xl p-4 transition-colors flex flex-col justify-between min-h-[108px]"
+        className="card-interactive p-5 flex flex-col justify-between min-h-[118px]"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#9CA3AF]">Menunggu Respons</span>
-          <span className="w-7 h-7 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center">
+          <span className="text-[13px] font-medium text-fg-2">Menunggu Respons</span>
+          <span className="w-8 h-8 rounded-xl bg-rose-500/12 text-rose-600 dark:text-rose-400 flex items-center justify-center">
             <Hourglass className="w-4 h-4" />
           </span>
         </div>
-        <div className="mt-2.5 flex items-end justify-between gap-2">
-          <div>
-            <div className="text-2xl font-semibold tracking-tight text-[#F3F4F6] tabular-nums leading-none">
-              {kpis.waitingForResponse.value.toLocaleString("id-ID")}
-            </div>
-            <div className="mt-1.5 flex items-center gap-2 text-[11px]">
-              <span
-                className={
-                  kpis.waitingForResponse.overdueCount > 0
-                    ? "text-red-400 font-medium"
-                    : "text-[#6B7280]"
-                }
-              >
-                {kpis.waitingForResponse.overdueCount} lewat SLA
-              </span>
-              <span className="text-[#343746]">•</span>
-              <span className="text-amber-400">
-                {kpis.waitingForResponse.nearSlaCount} mendekati SLA
-              </span>
-            </div>
+        <div className="mt-3">
+          <div className="text-[28px] font-bold tracking-tight text-fg tabular leading-none">
+            {kpis.waitingForResponse.value.toLocaleString("id-ID")}
+          </div>
+          <div className="mt-2 flex items-center gap-2 text-xs">
+            <span
+              className={
+                kpis.waitingForResponse.overdueCount > 0
+                  ? "text-rose-600 dark:text-rose-400 font-semibold"
+                  : "text-fg-3"
+              }
+            >
+              {kpis.waitingForResponse.overdueCount} lewat SLA
+            </span>
+            <span className="text-fg-3">•</span>
+            <span className="text-amber-600 dark:text-amber-400 font-medium">
+              {kpis.waitingForResponse.nearSlaCount} mendekati SLA
+            </span>
           </div>
         </div>
       </motion.div>
 
-      {/* Card 4: Aduan Selesai */}
+      {/* 4. Aduan Selesai */}
       <motion.div
         {...cardMotion(3)}
-        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-xl p-4 transition-colors flex flex-col justify-between min-h-[108px]"
+        className="card-interactive p-5 flex flex-col justify-between min-h-[118px]"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#9CA3AF]">Aduan Selesai</span>
-          <span className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
+          <span className="text-[13px] font-medium text-fg-2">Aduan Selesai</span>
+          <span className="w-8 h-8 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
             <CheckCircle2 className="w-4 h-4" />
           </span>
         </div>
-        <div className="mt-2.5">
+        <div className="mt-3">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-2xl font-semibold tracking-tight text-[#F3F4F6] tabular-nums leading-none">
+            <span className="text-[28px] font-bold tracking-tight text-fg tabular leading-none">
               {kpis.resolvedConversations.value.toLocaleString("id-ID")}
             </span>
             <DeltaPill value={kpis.resolvedConversations.delta} />
           </div>
-          <div className="mt-2 flex items-center gap-2">
-            <div className="flex-1 h-1.5 rounded-full bg-[#24262F] overflow-hidden">
+          <div className="mt-2.5 flex items-center gap-2.5">
+            <div className="flex-1 h-2 rounded-full bg-surface-2 overflow-hidden">
               <motion.div
                 initial={{ width: 0 }}
                 animate={{ width: `${Math.min(100, kpis.resolvedConversations.resolutionRate)}%` }}
@@ -199,56 +194,54 @@ export function KpiGrid({ kpis, loading }: KpiGridProps) {
                 className="h-full rounded-full bg-emerald-500"
               />
             </div>
-            <span className="text-[11px] font-medium text-[#9CA3AF] tabular-nums">
+            <span className="text-xs font-semibold text-fg-2 tabular">
               {kpis.resolvedConversations.resolutionRate}%
             </span>
           </div>
         </div>
       </motion.div>
 
-      {/* Card 5: Rata-rata Waktu Respons */}
+      {/* 5. Rata-rata Waktu Respons */}
       <motion.div
         {...cardMotion(4)}
-        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-xl p-4 transition-colors flex flex-col justify-between min-h-[108px]"
+        className="card-interactive p-5 flex flex-col justify-between min-h-[118px]"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#9CA3AF]">Rata-rata Waktu Respons</span>
-          <span className="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center">
+          <span className="text-[13px] font-medium text-fg-2">Rata-rata Waktu Respons</span>
+          <span className="w-8 h-8 rounded-xl bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
             <Clock className="w-4 h-4" />
           </span>
         </div>
-        <div className="mt-2.5 flex items-end justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-xl sm:text-2xl font-semibold tracking-tight text-[#F3F4F6] tabular-nums leading-none truncate">
-              {kpis.avgResponseTime.label}
-            </div>
-            <div className="mt-1.5 text-[11px] text-[#6B7280] flex items-center gap-1.5">
-              <span className="text-emerald-400 font-medium tabular-nums">
-                {kpis.avgResponseTime.onTimePercent}% tepat SLA
-              </span>
-              <span>(target {kpis.avgResponseTime.targetHours} jam)</span>
-            </div>
+        <div className="mt-3">
+          <div className="text-2xl sm:text-[26px] font-bold tracking-tight text-fg tabular leading-none truncate">
+            {kpis.avgResponseTime.label}
+          </div>
+          <div className="mt-2 text-xs text-fg-3 flex items-center gap-1.5">
+            <span className="text-emerald-600 dark:text-emerald-400 font-semibold tabular">
+              {kpis.avgResponseTime.onTimePercent}% tepat SLA
+            </span>
+            <span>(target {kpis.avgResponseTime.targetHours} jam)</span>
           </div>
         </div>
       </motion.div>
 
-      {/* Card 6: Kepuasan Pelanggan */}
+      {/* 6. Kepuasan Pelanggan */}
       <motion.div
         {...cardMotion(5)}
-        className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-xl p-4 transition-colors flex flex-col justify-between min-h-[108px]"
+        className="card-interactive p-5 flex flex-col justify-between min-h-[118px]"
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#9CA3AF]">Kepuasan Pelanggan</span>
-          <span className="w-7 h-7 rounded-lg bg-violet-500/10 text-violet-400 flex items-center justify-center">
+          <span className="text-[13px] font-medium text-fg-2">Kepuasan Pelanggan</span>
+          <span className="w-8 h-8 rounded-xl bg-violet-500/12 text-violet-600 dark:text-violet-400 flex items-center justify-center">
             <Sparkles className="w-4 h-4" />
           </span>
         </div>
-        <div className="mt-2.5 flex items-end justify-between gap-3">
+        <div className="mt-3 flex items-end justify-between gap-3">
           <div>
-            <div className="text-2xl font-semibold tracking-tight text-[#F3F4F6] tabular-nums leading-none">
+            <div className="text-[28px] font-bold tracking-tight text-fg tabular leading-none">
               {kpis.customerSatisfaction.percent}%
             </div>
-            <div className="mt-1.5 text-[11px] text-[#6B7280]">
+            <div className="mt-2 text-xs text-fg-3">
               {kpis.customerSatisfaction.ratedCount > 0
                 ? `${kpis.customerSatisfaction.ratedCount} ulasan pelanggan`
                 : "Skor kepatuhan SLA"}
@@ -258,9 +251,9 @@ export function KpiGrid({ kpis, loading }: KpiGridProps) {
             {[1, 2, 3, 4, 5].map((bar) => (
               <span
                 key={bar}
-                style={{ height: `${8 + bar * 3}px` }}
-                className={`w-1.5 rounded-sm transition-colors ${
-                  bar <= filledBars ? "bg-emerald-500" : "bg-[#262833]"
+                style={{ height: `${8 + bar * 3.5}px` }}
+                className={`w-1.5 rounded-full transition-colors ${
+                  bar <= filledBars ? "bg-emerald-500" : "bg-surface-3"
                 }`}
               />
             ))}

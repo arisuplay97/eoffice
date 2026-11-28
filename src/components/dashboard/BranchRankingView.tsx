@@ -60,13 +60,13 @@ const SORT_OPTIONS: Array<{ key: SortKey; label: string }> = [
 function ScoreRing({
   score,
   color,
-  size = 56,
+  size = 58,
 }: {
   score: number;
   color: string;
   size?: number;
 }) {
-  const stroke = 4;
+  const stroke = 4.5;
   const r = (size - stroke * 2) / 2;
   const circ = 2 * Math.PI * r;
   const ratio = Math.max(0, Math.min(1, score / 100));
@@ -81,8 +81,7 @@ function ScoreRing({
           fill="none"
           stroke="currentColor"
           strokeWidth={stroke}
-          className="text-[#252730]"
-          style={{ color: "var(--border-subtle)" }}
+          className="text-surface-3"
         />
         <motion.circle
           cx={size / 2}
@@ -99,21 +98,19 @@ function ScoreRing({
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-sm font-bold text-[#F3F4F6] tabular-nums leading-none">
-          {score}
-        </span>
-        <span className="text-[9px] text-[#6B7280] mt-0.5">skor</span>
+        <span className="text-sm font-bold text-fg tabular leading-none">{score}</span>
+        <span className="text-[9px] text-fg-3 mt-0.5">skor</span>
       </div>
     </div>
   );
 }
 
 function getScoreTone(score: number, total: number) {
-  if (total === 0) return { color: "#6B7280", label: "Belum Ada Aduan", badge: "bg-[#23252E] text-[#9CA3AF]" };
-  if (score >= 85) return { color: "#22C55E", label: "Sangat Baik", badge: "bg-emerald-500/12 text-emerald-400" };
-  if (score >= 70) return { color: "#3B82F6", label: "Baik", badge: "bg-blue-500/12 text-blue-400" };
-  if (score >= 55) return { color: "#F59E0B", label: "Cukup", badge: "bg-amber-500/12 text-amber-400" };
-  return { color: "#EF4444", label: "Perlu Evaluasi", badge: "bg-red-500/12 text-red-400" };
+  if (total === 0) return { color: "#94A3B8", label: "Belum Ada Aduan", badge: "bg-surface-2 text-fg-3" };
+  if (score >= 85) return { color: "#22C55E", label: "Sangat Baik", badge: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400" };
+  if (score >= 70) return { color: "#3B82F6", label: "Baik", badge: "bg-blue-500/12 text-blue-600 dark:text-blue-400" };
+  if (score >= 55) return { color: "#F59E0B", label: "Cukup", badge: "bg-amber-500/12 text-amber-600 dark:text-amber-400" };
+  return { color: "#EF4444", label: "Perlu Evaluasi", badge: "bg-rose-500/12 text-rose-600 dark:text-rose-400" };
 }
 
 export function BranchRankingView({
@@ -130,7 +127,6 @@ export function BranchRankingView({
   const [chartMetric, setChartMetric] = useState<ChartMetric>("performanceScore");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  // Sorted branches with dynamic re-ranking
   const sortedBranches = useMemo(() => {
     const copy = [...branches];
     copy.sort((a, b) => {
@@ -156,7 +152,6 @@ export function BranchRankingView({
         if (b.total !== a.total) return b.total - a.total;
         return b.performanceScore - a.performanceScore;
       }
-      // default score
       if (b.performanceScore !== a.performanceScore) return b.performanceScore - a.performanceScore;
       if (b.onTimePercent !== a.onTimePercent) return b.onTimePercent - a.onTimePercent;
       return a.avgResponseHours - b.avgResponseHours;
@@ -175,7 +170,6 @@ export function BranchRankingView({
     );
   }, [sortedBranches, search]);
 
-  // Global summary aggregates
   const summary = useMemo(() => {
     const active = branches.filter((b) => b.total > 0);
     const topBranch = sortedBranches[0] || null;
@@ -204,21 +198,21 @@ export function BranchRankingView({
       label: "Peringkat #1",
       accent: "#F59E0B",
       barClass: "bg-amber-400",
-      badgeClass: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+      badgeClass: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
       Icon: Crown,
     },
     {
       label: "Peringkat #2",
       accent: "#94A3B8",
       barClass: "bg-slate-400",
-      badgeClass: "bg-slate-500/15 text-slate-300 border-slate-500/30",
+      badgeClass: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
       Icon: Medal,
     },
     {
       label: "Peringkat #3",
       accent: "#FB923C",
       barClass: "bg-orange-400",
-      badgeClass: "bg-orange-500/15 text-orange-400 border-orange-500/30",
+      badgeClass: "bg-orange-500/15 text-orange-600 dark:text-orange-400",
       Icon: Award,
     },
   ];
@@ -233,18 +227,18 @@ export function BranchRankingView({
 
   return (
     <div className="space-y-5">
-      {/* 1. HEADER & PERIOD CONTROLS */}
+      {/* Header & Period Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base sm:text-lg font-semibold tracking-tight text-[#F3F4F6]">
+          <h2 className="text-lg font-semibold tracking-tight text-fg">
             Ranking Performa Cabang
           </h2>
-          <p className="text-xs text-[#9CA3AF] mt-0.5">
+          <p className="text-xs text-fg-2 mt-0.5">
             Evaluasi kepatuhan SLA 24 jam, kecepatan respons, dan efektivitas penyelesaian seluruh unit cabang
           </p>
         </div>
 
-        <div className="flex items-center bg-[#121317] border border-[#24262F] rounded-lg p-1 overflow-x-auto max-w-full">
+        <div className="flex items-center bg-surface-2 rounded-xl p-1 overflow-x-auto max-w-full">
           {PERIOD_PILLS.map((opt) => {
             const active =
               period === opt.key || (opt.key === "last_30_days" && period === "this_month");
@@ -253,10 +247,10 @@ export function BranchRankingView({
                 key={opt.key}
                 type="button"
                 onClick={() => onPeriodChange(opt.key)}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
                   active
-                    ? "bg-[#23252E] text-[#F3F4F6]"
-                    : "text-[#6B7280] hover:text-[#D1D5DB]"
+                    ? "bg-surface text-fg shadow-card font-semibold"
+                    : "text-fg-3 hover:text-fg-2"
                 }`}
               >
                 {opt.label}
@@ -266,26 +260,26 @@ export function BranchRankingView({
         </div>
       </div>
 
-      {/* 2. EXECUTIVE SUMMARY STRIP (4 Minimalist KPI Cards) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* 4 Executive Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25 }}
-          className="bg-[#17181D] border border-[#252730] rounded-xl p-4 flex items-center justify-between gap-3"
+          className="card p-5 flex items-center justify-between gap-3"
         >
           <div className="min-w-0">
-            <div className="text-[11px] font-medium text-[#9CA3AF]">Cabang Terbaik</div>
-            <div className="text-base font-semibold text-[#F3F4F6] truncate mt-1">
+            <div className="text-xs font-medium text-fg-2">Cabang Terbaik</div>
+            <div className="text-base font-bold text-fg truncate mt-1">
               {summary.topBranch?.total ? summary.topBranch.nama : "Belum Ada Data"}
             </div>
-            <div className="text-[11px] text-amber-400 mt-0.5 tabular-nums">
+            <div className="text-xs text-amber-600 dark:text-amber-400 font-medium mt-0.5 tabular">
               {summary.topBranch?.total
                 ? `Skor ${summary.topBranch.performanceScore}/100 • SLA ${summary.topBranch.onTimePercent}%`
                 : "Menunggu aduan masuk"}
             </div>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-amber-500/12 text-amber-400 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
             <Crown className="w-5 h-5" />
           </div>
         </motion.div>
@@ -294,19 +288,19 @@ export function BranchRankingView({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25, delay: 0.05 }}
-          className="bg-[#17181D] border border-[#252730] rounded-xl p-4 flex items-center justify-between gap-3"
+          className="card p-5 flex items-center justify-between gap-3"
         >
           <div className="min-w-0">
-            <div className="text-[11px] font-medium text-[#9CA3AF]">Rata-rata Skor PDAM</div>
-            <div className="text-2xl font-semibold text-[#F3F4F6] tabular-nums mt-0.5 leading-tight">
+            <div className="text-xs font-medium text-fg-2">Rata-rata Skor PDAM</div>
+            <div className="text-2xl font-bold text-fg tabular mt-0.5 leading-tight">
               {summary.avgScore}
-              <span className="text-xs font-normal text-[#6B7280] ml-1">/ 100</span>
+              <span className="text-xs font-normal text-fg-3 ml-1">/ 100</span>
             </div>
-            <div className="text-[11px] text-[#6B7280] mt-0.5">
-              Dari {summary.activeCount} cabang aktif periode ini
+            <div className="text-xs text-fg-3 mt-0.5">
+              Dari {summary.activeCount} cabang aktif
             </div>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-blue-500/12 text-blue-400 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-primary/12 text-primary flex items-center justify-center shrink-0">
             <Gauge className="w-5 h-5" />
           </div>
         </motion.div>
@@ -315,18 +309,18 @@ export function BranchRankingView({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25, delay: 0.1 }}
-          className="bg-[#17181D] border border-[#252730] rounded-xl p-4 flex items-center justify-between gap-3"
+          className="card p-5 flex items-center justify-between gap-3"
         >
           <div className="min-w-0">
-            <div className="text-[11px] font-medium text-[#9CA3AF]">Rata-rata Waktu Respons</div>
-            <div className="text-2xl font-semibold text-[#F3F4F6] tabular-nums mt-0.5 leading-tight">
+            <div className="text-xs font-medium text-fg-2">Rata-rata Waktu Respons</div>
+            <div className="text-2xl font-bold text-fg tabular mt-0.5 leading-tight">
               {summary.avgRespHrs > 0 ? `${summary.avgRespHrs} jam` : "-"}
             </div>
-            <div className="text-[11px] text-emerald-400 mt-0.5">
-              Target SLA maksimal 24 jam
+            <div className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-0.5">
+              Target SLA 24 jam
             </div>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-indigo-500/12 text-indigo-400 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-indigo-500/12 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
             <Timer className="w-5 h-5" />
           </div>
         </motion.div>
@@ -335,26 +329,26 @@ export function BranchRankingView({
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25, delay: 0.15 }}
-          className="bg-[#17181D] border border-[#252730] rounded-xl p-4 flex items-center justify-between gap-3"
+          className="card p-5 flex items-center justify-between gap-3"
         >
           <div className="min-w-0">
-            <div className="text-[11px] font-medium text-[#9CA3AF]">Kepatuhan SLA Global</div>
-            <div className="text-2xl font-semibold text-emerald-400 tabular-nums mt-0.5 leading-tight">
+            <div className="text-xs font-medium text-fg-2">Kepatuhan SLA Global</div>
+            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular mt-0.5 leading-tight">
               {summary.avgSla}%
             </div>
-            <div className="text-[11px] text-[#6B7280] mt-0.5 tabular-nums">
+            <div className="text-xs text-fg-3 mt-0.5 tabular">
               {summary.onlineCount} cabang sedang online
             </div>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/12 text-emerald-400 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </div>
         </motion.div>
       </div>
 
-      {/* 3. TOP 3 PODIUM SHOWCASE */}
+      {/* Top 3 Podium Showcase */}
       {topThree.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {topThree.map((branch, idx) => {
             const meta = podiumMeta[idx];
             const Icon = meta.Icon;
@@ -366,36 +360,36 @@ export function BranchRankingView({
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
                 whileHover={{ y: -3 }}
-                transition={{ duration: 0.3, delay: idx * 0.08, ease: [0.16, 1, 0.3, 1] }}
-                className="bg-[#17181D] border border-[#252730] hover:border-[#343746] rounded-xl overflow-hidden transition-colors flex flex-col justify-between"
+                transition={{ duration: 0.28, delay: idx * 0.07, ease: [0.16, 1, 0.3, 1] }}
+                className="card-interactive overflow-hidden flex flex-col justify-between"
               >
-                {/* Thin refined metallic accent line */}
                 <div className={`h-1 w-full ${meta.barClass}`} />
 
-                <div className="p-4 space-y-4">
-                  {/* Top Row: Rank Badge + Online Status */}
+                <div className="p-5 space-y-4">
                   <div className="flex items-center justify-between gap-2">
                     <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${meta.badgeClass}`}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${meta.badgeClass}`}
                     >
                       <Icon className="w-3.5 h-3.5" />
                       {meta.label}
                     </span>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       {isOwn && (
-                        <span className="px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-400 text-[10px] font-semibold">
+                        <span className="px-2 py-0.5 rounded-full bg-primary/12 text-primary text-[10px] font-semibold">
                           Cabang Anda
                         </span>
                       )}
                       <span
-                        className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
-                          branch.isOnline ? "text-emerald-400" : "text-[#6B7280]"
+                        className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${
+                          branch.isOnline
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-fg-3"
                         }`}
                       >
                         <span
                           className={`w-2 h-2 rounded-full ${
-                            branch.isOnline ? "bg-emerald-500" : "bg-[#4B5563]"
+                            branch.isOnline ? "bg-emerald-500" : "bg-fg-3/50"
                           }`}
                         />
                         {branch.isOnline ? "Online" : "Offline"}
@@ -403,39 +397,37 @@ export function BranchRankingView({
                     </div>
                   </div>
 
-                  {/* Middle Row: Branch Name + Animated Score Gauge */}
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="text-base font-semibold text-[#F3F4F6] truncate">
-                        Cabang {branch.nama}
+                      <h3 className="text-[15px] font-bold text-fg leading-snug">
+                        {branch.nama}
                       </h3>
-                      <div className="text-xs text-[#6B7280] mt-0.5 flex items-center gap-1.5">
-                        <span className="font-mono">{branch.kode}</span>
+                      <div className="text-xs text-fg-3 mt-0.5 flex items-center gap-1.5">
+                        <span>Cabang</span>
                         <span>•</span>
-                        <span className="truncate">{branch.wilayah}</span>
+                        <span className="font-mono">{branch.kode}</span>
                       </div>
                     </div>
 
-                    <ScoreRing score={branch.performanceScore} color={meta.accent} size={58} />
+                    <ScoreRing score={branch.performanceScore} color={meta.accent} size={56} />
                   </div>
 
-                  {/* Bottom Metrics Grid */}
-                  <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#24262F] text-center">
-                    <div className="p-2 rounded-lg bg-[#121317] border border-[#22242D]">
-                      <div className="text-[10px] text-[#6B7280]">Respon</div>
-                      <div className="text-xs font-semibold text-[#F3F4F6] tabular-nums mt-0.5 truncate">
+                  <div className="grid grid-cols-3 gap-1.5 pt-3 border-t border-line text-center">
+                    <div className="inset-panel px-1.5 py-2">
+                      <div className="text-[10px] text-fg-3">Respon</div>
+                      <div className="text-[11px] font-bold text-fg tabular mt-0.5 leading-tight">
                         {branch.avgResponseText}
                       </div>
                     </div>
-                    <div className="p-2 rounded-lg bg-[#121317] border border-[#22242D]">
-                      <div className="text-[10px] text-[#6B7280]">Tepat SLA</div>
-                      <div className="text-xs font-semibold text-emerald-400 tabular-nums mt-0.5">
+                    <div className="inset-panel px-1.5 py-2">
+                      <div className="text-[10px] text-fg-3">Tepat SLA</div>
+                      <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 tabular mt-0.5">
                         {branch.onTimePercent}%
                       </div>
                     </div>
-                    <div className="p-2 rounded-lg bg-[#121317] border border-[#22242D]">
-                      <div className="text-[10px] text-[#6B7280]">Tuntas</div>
-                      <div className="text-xs font-semibold text-[#F3F4F6] tabular-nums mt-0.5">
+                    <div className="inset-panel px-1.5 py-2">
+                      <div className="text-[10px] text-fg-3">Tuntas</div>
+                      <div className="text-[11px] font-bold text-fg tabular mt-0.5">
                         {branch.selesai}/{branch.total}
                       </div>
                     </div>
@@ -447,20 +439,20 @@ export function BranchRankingView({
         </div>
       )}
 
-      {/* 4. INTERACTIVE COMPARISON BAR CHART */}
-      <div className="bg-[#17181D] border border-[#252730] rounded-xl p-4 sm:p-5">
+      {/* Comparison Bar Chart */}
+      <div className="card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h3 className="text-[13px] font-semibold text-[#F3F4F6] flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-[#3B82F6]" />
+            <h3 className="text-sm font-semibold text-fg flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-primary" />
               Perbandingan Performa Seluruh Cabang
             </h3>
-            <p className="text-[11px] text-[#6B7280] mt-0.5">
+            <p className="text-xs text-fg-3 mt-0.5">
               Skor komposit (40% Kepatuhan SLA + 35% Penyelesaian + 25% Kecepatan Respons)
             </p>
           </div>
 
-          <div className="flex items-center bg-[#111216] border border-[#24262F] rounded-lg p-0.5">
+          <div className="flex items-center bg-surface-2 rounded-xl p-1">
             {[
               { key: "performanceScore" as const, label: "Skor Performa" },
               { key: "onTimePercent" as const, label: "Tepat SLA %" },
@@ -470,10 +462,10 @@ export function BranchRankingView({
                 key={m.key}
                 type="button"
                 onClick={() => setChartMetric(m.key)}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
                   chartMetric === m.key
-                    ? "bg-[#23252E] text-[#F3F4F6]"
-                    : "text-[#6B7280] hover:text-[#D1D5DB]"
+                    ? "bg-surface text-fg shadow-card font-semibold"
+                    : "text-fg-3 hover:text-fg-2"
                 }`}
               >
                 {m.label}
@@ -482,47 +474,43 @@ export function BranchRankingView({
           </div>
         </div>
 
-        <div className="h-[220px] w-full">
+        <div className="h-[225px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData} margin={{ top: 10, right: 8, left: -20, bottom: 0 }}>
               <CartesianGrid
                 strokeDasharray="3 3"
-                stroke={isLight ? "#E5E7EB" : "#23252F"}
+                stroke={isLight ? "rgba(15,23,42,0.06)" : "rgba(255,255,255,0.05)"}
                 vertical={false}
               />
               <XAxis
                 dataKey="name"
-                tick={{ fill: "#6B7280", fontSize: 11 }}
-                axisLine={{ stroke: isLight ? "#E5E7EB" : "#24262F" }}
+                tick={{ fill: isLight ? "#64748B" : "#8891A1", fontSize: 11 }}
+                axisLine={false}
                 tickLine={false}
               />
               <YAxis
                 domain={[0, 100]}
-                tick={{ fill: "#6B7280", fontSize: 11 }}
+                tick={{ fill: isLight ? "#64748B" : "#8891A1", fontSize: 11 }}
                 axisLine={false}
                 tickLine={false}
               />
               <Tooltip
-                cursor={{ fill: isLight ? "rgba(15,23,42,0.04)" : "rgba(255,255,255,0.03)" }}
+                cursor={{ fill: isLight ? "rgba(15,23,42,0.04)" : "rgba(255,255,255,0.04)" }}
                 contentStyle={{
-                  backgroundColor: isLight ? "#FFFFFF" : "#131418",
-                  borderColor: isLight ? "#E2E5EC" : "#2B2E3A",
-                  borderRadius: "10px",
+                  backgroundColor: isLight ? "#FFFFFF" : "#161920",
+                  border: "none",
+                  boxShadow: "0 10px 30px -10px rgba(0,0,0,0.22)",
+                  borderRadius: "12px",
                   fontSize: "12px",
-                  color: isLight ? "#111827" : "#F3F4F6",
+                  color: isLight ? "#0E121B" : "#EFF1F5",
                 }}
                 formatter={(value: unknown, _name: unknown, props: { payload?: { fullName?: string; total?: number; avgResp?: string } }) => [
                   `${value}% (${props?.payload?.total ?? 0} aduan • Respon ${props?.payload?.avgResp ?? "-"})`,
                   props?.payload?.fullName || "Cabang",
                 ]}
               />
-              <ReferenceLine
-                y={85}
-                stroke="#22C55E"
-                strokeDasharray="4 4"
-                strokeOpacity={0.55}
-              />
-              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={38}>
+              <ReferenceLine y={85} stroke="#22C55E" strokeDasharray="4 4" strokeOpacity={0.55} />
+              <Bar dataKey="value" radius={[8, 8, 0, 0]} maxBarSize={38}>
                 {chartData.map((entry, idx) => (
                   <Cell
                     key={entry.name}
@@ -530,7 +518,7 @@ export function BranchRankingView({
                       entry.total === 0
                         ? isLight
                           ? "#CBD5E1"
-                          : "#2A2D38"
+                          : "#282D37"
                         : idx === 0
                         ? "#F59E0B"
                         : entry.value >= 85
@@ -547,39 +535,37 @@ export function BranchRankingView({
         </div>
       </div>
 
-      {/* 5. COMPLETE LEADERBOARD TABLE WITH ANIMATED SORT & EXPANDABLE BREAKDOWN */}
-      <div className="bg-[#17181D] border border-[#252730] rounded-xl overflow-hidden">
-        <div className="p-4 border-b border-[#24262F] flex flex-wrap items-center justify-between gap-3">
+      {/* Complete 12-Branch Leaderboard */}
+      <div className="card overflow-hidden">
+        <div className="p-5 border-b border-line flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-[#F3F4F6]">
+            <h3 className="text-sm font-semibold text-fg">
               Papan Peringkat Lengkap ({filteredBranches.length} Cabang)
             </h3>
-            <p className="text-[11px] text-[#6B7280] mt-0.5">
-              Klik salah satu cabang untuk melihat rincian aduan, gangguan dominan, dan aktivitas login
+            <p className="text-xs text-fg-3 mt-0.5">
+              Klik baris cabang untuk melihat rincian aduan, gangguan dominan, dan status login
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Search Cabang */}
+          <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#6B7280] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-fg-3 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cari cabang..."
-                className="h-8 pl-8 pr-3 rounded-lg bg-[#111216] border border-[#252730] focus:border-[#3B82F6] text-xs text-[#F3F4F6] placeholder:text-[#6B7280] outline-none w-44"
+                className="h-9 pl-9 pr-3 rounded-xl bg-surface-2 text-xs text-fg placeholder:text-fg-3 outline-none focus:bg-surface focus:ring-2 focus:ring-primary/40 w-48 transition"
               />
             </div>
 
-            {/* Sort Metric */}
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortKey)}
-              className="h-8 px-2.5 rounded-lg bg-[#111216] border border-[#252730] text-xs text-[#D1D5DB] outline-none cursor-pointer"
+              className="h-9 px-3 rounded-xl bg-surface-2 text-xs font-medium text-fg outline-none cursor-pointer"
             >
               {SORT_OPTIONS.map((opt) => (
-                <option key={opt.key} value={opt.key} className="bg-[#17181D]">
+                <option key={opt.key} value={opt.key}>
                   Urutkan: {opt.label}
                 </option>
               ))}
@@ -588,20 +574,19 @@ export function BranchRankingView({
         </div>
 
         <div className="overflow-x-auto">
-          <div className="min-w-[880px]">
-            {/* Grid Header (pixel-aligned with rows) */}
-            <div className="grid grid-cols-[64px_minmax(190px,1.5fr)_minmax(160px,1.2fr)_110px_125px_125px_95px_136px] items-center bg-[#121317] border-b border-[#24262F] text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
-              <div className="py-3 px-4">Rank</div>
-              <div className="py-3 px-3">Unit Cabang</div>
-              <div className="py-3 px-3">Skor Performa</div>
-              <div className="py-3 px-3 text-right">Selesai / Total</div>
-              <div className="py-3 px-3 text-right">Rata-rata Respon</div>
-              <div className="py-3 px-3 text-right">Rata-rata Selesai</div>
-              <div className="py-3 px-3 text-right">Tepat SLA</div>
-              <div className="py-3 px-4 text-right">Predikat</div>
+          <div className="min-w-[700px]">
+            <div className="grid grid-cols-[52px_minmax(145px,1.4fr)_minmax(115px,1fr)_82px_96px_88px_72px_108px] items-center bg-surface-2 text-[10px] font-semibold uppercase tracking-wider text-fg-3">
+              <div className="py-3 px-3">Rank</div>
+              <div className="py-3 px-2.5">Unit Cabang</div>
+              <div className="py-3 px-2.5">Skor</div>
+              <div className="py-3 px-2 text-right">Tuntas</div>
+              <div className="py-3 px-2 text-right">Respon</div>
+              <div className="py-3 px-2 text-right">Selesai</div>
+              <div className="py-3 px-2 text-right">SLA</div>
+              <div className="py-3 px-3 text-right">Predikat</div>
             </div>
 
-            <div className="divide-y divide-[#22242D]">
+            <div className="divide-y divide-[color:var(--c-line)]">
               {filteredBranches.map((branch) => {
                 const isExpanded = expandedId === branch.id;
                 const isOwn = Boolean(userCabangId && branch.id === userCabangId);
@@ -612,63 +597,59 @@ export function BranchRankingView({
                     key={branch.id}
                     layout
                     className={`transition-colors ${
-                      isExpanded ? "bg-[#1C1E26]" : "hover:bg-[#1B1D24]"
+                      isExpanded ? "bg-surface-2/80" : "hover:bg-surface-2/50"
                     }`}
                   >
                     <div
                       onClick={() => setExpandedId(isExpanded ? null : branch.id)}
-                      className="grid grid-cols-[64px_minmax(190px,1.5fr)_minmax(160px,1.2fr)_110px_125px_125px_95px_136px] items-center cursor-pointer text-xs"
+                      className="grid grid-cols-[52px_minmax(145px,1.4fr)_minmax(115px,1fr)_82px_96px_88px_72px_108px] items-center cursor-pointer text-xs"
                     >
-                      {/* Rank */}
-                      <div className="py-3.5 px-4">
+                      <div className="py-3 px-3">
                         <span
                           className={`inline-flex items-center justify-center w-7 h-7 rounded-lg font-mono text-xs font-bold ${
                             branch.displayRank === 1
-                              ? "bg-amber-500/15 text-amber-400"
+                              ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
                               : branch.displayRank === 2
-                              ? "bg-slate-400/15 text-slate-300"
+                              ? "bg-slate-500/15 text-slate-600 dark:text-slate-300"
                               : branch.displayRank === 3
-                              ? "bg-orange-500/15 text-orange-400"
-                              : "bg-[#22242E] text-[#9CA3AF]"
+                              ? "bg-orange-500/15 text-orange-600 dark:text-orange-400"
+                              : "bg-surface-2 text-fg-2"
                           }`}
                         >
                           #{branch.displayRank}
                         </span>
                       </div>
 
-                      {/* Branch Name */}
-                      <div className="py-3.5 px-3 min-w-0">
-                        <div className="flex items-center gap-2">
+                      <div className="py-3 px-2.5 min-w-0">
+                        <div className="flex items-center gap-1.5">
                           <span
                             className={`w-2 h-2 rounded-full shrink-0 ${
-                              branch.isOnline ? "bg-emerald-500" : "bg-[#4B5563]"
+                              branch.isOnline ? "bg-emerald-500" : "bg-fg-3/40"
                             }`}
-                            title={branch.isOnline ? "Operator cabang sedang online" : "Offline"}
                           />
-                          <span className="font-semibold text-[#F3F4F6] truncate">
-                            {branch.nama}
-                          </span>
-                          <span className="font-mono text-[10px] text-[#6B7280] shrink-0">
+                          <span className="font-semibold text-fg truncate">{branch.nama}</span>
+                          <span className="font-mono text-[10px] text-fg-3 shrink-0">
                             {branch.kode}
                           </span>
                           {isOwn && (
-                            <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 text-[9px] font-semibold shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-md bg-primary/12 text-primary text-[9px] font-bold shrink-0">
                               Anda
                             </span>
                           )}
                         </div>
-                        <div className="text-[10px] text-[#6B7280] mt-0.5 pl-4 truncate">
-                          {branch.aktif > 0 ? `${branch.aktif} tiket aktif` : "Tidak ada antrean aktif"}
+                        <div className="text-[10px] text-fg-3 mt-0.5 pl-3.5 truncate">
+                          {branch.aktif > 0 ? `${branch.aktif} aktif` : "0 antrean"}
                           {branch.lewatSla > 0 && (
-                            <span className="text-red-400 ml-1.5">• {branch.lewatSla} lewat SLA</span>
+                            <span className="text-rose-500 font-medium ml-1">
+                              • {branch.lewatSla} lewat SLA
+                            </span>
                           )}
                         </div>
                       </div>
 
-                      {/* Performance Score Bar */}
-                      <div className="py-3.5 px-3">
-                        <div className="flex items-center gap-2.5">
-                          <div className="flex-1 h-2 rounded-full bg-[#111216] overflow-hidden">
+                      <div className="py-3 px-2.5">
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-2 rounded-full bg-surface-3 overflow-hidden">
                             <motion.div
                               initial={{ width: 0 }}
                               animate={{ width: `${Math.min(100, branch.performanceScore)}%` }}
@@ -677,63 +658,59 @@ export function BranchRankingView({
                               className="h-full rounded-full"
                             />
                           </div>
-                          <span className="font-mono font-semibold text-[#F3F4F6] tabular-nums w-8 text-right">
+                          <span className="font-mono font-bold text-fg tabular w-7 text-right">
                             {branch.performanceScore}
                           </span>
                         </div>
                       </div>
 
-                      {/* Selesai / Total */}
-                      <div className="py-3.5 px-3 text-right tabular-nums">
-                        <span className="font-semibold text-emerald-400">{branch.selesai}</span>
-                        <span className="text-[#6B7280]"> / {branch.total}</span>
-                        <div className="text-[10px] text-[#6B7280]">{branch.resolutionRate}%</div>
+                      <div className="py-3 px-2 text-right tabular">
+                        <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                          {branch.selesai}
+                        </span>
+                        <span className="text-fg-3">/{branch.total}</span>
+                        <div className="text-[10px] text-fg-3">{branch.resolutionRate}%</div>
                       </div>
 
-                      {/* Avg Response */}
-                      <div className="py-3.5 px-3 text-right tabular-nums">
-                        <span className="font-medium text-[#E5E7EB] inline-flex items-center gap-1">
-                          <Clock className="w-3 h-3 text-[#6B7280]" />
+                      <div className="py-3 px-2 text-right tabular whitespace-nowrap">
+                        <span className="font-medium text-fg text-[11px] inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3 text-fg-3 shrink-0" />
                           {branch.avgResponseText}
                         </span>
                       </div>
 
-                      {/* Avg Resolution */}
-                      <div className="py-3.5 px-3 text-right tabular-nums text-[#9CA3AF]">
+                      <div className="py-3 px-2 text-right tabular whitespace-nowrap text-[11px] text-fg-2">
                         {branch.avgResolutionText}
                       </div>
 
-                      {/* SLA On-Time % */}
-                      <div className="py-3.5 px-3 text-right tabular-nums">
+                      <div className="py-3 px-2 text-right tabular">
                         <span
-                          className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                             branch.total === 0
-                              ? "bg-[#23252E] text-[#9CA3AF]"
+                              ? "bg-surface-2 text-fg-3"
                               : branch.onTimePercent >= 85
-                              ? "bg-emerald-500/12 text-emerald-400"
+                              ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
                               : branch.onTimePercent >= 65
-                              ? "bg-amber-500/12 text-amber-400"
-                              : "bg-red-500/12 text-red-400"
+                              ? "bg-amber-500/12 text-amber-600 dark:text-amber-400"
+                              : "bg-rose-500/12 text-rose-600 dark:text-rose-400"
                           }`}
                         >
                           {branch.total > 0 ? `${branch.onTimePercent}%` : "-"}
                         </span>
                       </div>
 
-                      {/* Predikat + Chevron */}
-                      <div className="py-3.5 px-4 flex items-center justify-end gap-1.5">
-                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-medium whitespace-nowrap ${tone.badge}`}>
+                      <div className="py-3 px-3 flex items-center justify-end gap-1">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap ${tone.badge}`}>
                           {tone.label}
                         </span>
                         <ChevronDown
-                          className={`w-4 h-4 text-[#6B7280] shrink-0 transition-transform ${
-                            isExpanded ? "rotate-180 text-[#F3F4F6]" : ""
+                          className={`w-3.5 h-3.5 text-fg-3 shrink-0 transition-transform ${
+                            isExpanded ? "rotate-180 text-fg" : ""
                           }`}
                         />
                       </div>
                     </div>
 
-                    {/* Expandable Detail Breakdown */}
                     <AnimatePresence initial={false}>
                       {isExpanded && (
                         <motion.div
@@ -741,48 +718,48 @@ export function BranchRankingView({
                           animate={{ height: "auto", opacity: 1 }}
                           exit={{ height: 0, opacity: 0 }}
                           transition={{ duration: 0.2 }}
-                          className="overflow-hidden border-t border-[#24262F] bg-[#121317]"
+                          className="overflow-hidden border-t border-line bg-surface-2/60"
                         >
-                          <div className="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-                            <div className="p-2.5 rounded-lg bg-[#17181D] border border-[#24262F]">
-                              <div className="text-[10px] text-[#6B7280]">Aduan Baru</div>
-                              <div className="text-sm font-semibold text-blue-400 tabular-nums mt-0.5">
+                          <div className="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                            <div className="p-3 rounded-xl bg-surface shadow-card">
+                              <div className="text-[10px] text-fg-3">Aduan Baru</div>
+                              <div className="text-sm font-bold text-primary tabular mt-0.5">
                                 {branch.baru}
                               </div>
                             </div>
-                            <div className="p-2.5 rounded-lg bg-[#17181D] border border-[#24262F]">
-                              <div className="text-[10px] text-[#6B7280]">Dalam Penanganan</div>
-                              <div className="text-sm font-semibold text-amber-400 tabular-nums mt-0.5">
+                            <div className="p-3 rounded-xl bg-surface shadow-card">
+                              <div className="text-[10px] text-fg-3">Dalam Penanganan</div>
+                              <div className="text-sm font-bold text-amber-600 dark:text-amber-400 tabular mt-0.5">
                                 {Math.max(0, branch.aktif - branch.baru)}
                               </div>
                             </div>
-                            <div className="p-2.5 rounded-lg bg-[#17181D] border border-[#24262F]">
-                              <div className="text-[10px] text-[#6B7280]">Lewat SLA (&gt;24j)</div>
-                              <div className="text-sm font-semibold text-red-400 tabular-nums mt-0.5">
+                            <div className="p-3 rounded-xl bg-surface shadow-card">
+                              <div className="text-[10px] text-fg-3">Lewat SLA (&gt;24j)</div>
+                              <div className="text-sm font-bold text-rose-600 dark:text-rose-400 tabular mt-0.5">
                                 {branch.lewatSla}
                               </div>
                             </div>
-                            <div className="p-2.5 rounded-lg bg-[#17181D] border border-[#24262F]">
-                              <div className="text-[10px] text-[#6B7280] flex items-center gap-1">
-                                <Flame className="w-3 h-3 text-red-400" />
+                            <div className="p-3 rounded-xl bg-surface shadow-card">
+                              <div className="text-[10px] text-fg-3 flex items-center gap-1">
+                                <Flame className="w-3 h-3 text-rose-500" />
                                 Kasus Darurat
                               </div>
-                              <div className="text-sm font-semibold text-[#F3F4F6] tabular-nums mt-0.5">
+                              <div className="text-sm font-bold text-fg tabular mt-0.5">
                                 {branch.darurat}
                               </div>
                             </div>
-                            <div className="p-2.5 rounded-lg bg-[#17181D] border border-[#24262F]">
-                              <div className="text-[10px] text-[#6B7280]">Gangguan Dominan</div>
-                              <div className="text-xs font-semibold text-[#F3F4F6] truncate mt-1">
+                            <div className="p-3 rounded-xl bg-surface shadow-card">
+                              <div className="text-[10px] text-fg-3">Gangguan Dominan</div>
+                              <div className="text-xs font-bold text-fg truncate mt-1">
                                 {branch.topDisturbance}
                               </div>
                             </div>
-                            <div className="p-2.5 rounded-lg bg-[#17181D] border border-[#24262F]">
-                              <div className="text-[10px] text-[#6B7280] flex items-center gap-1">
-                                <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                            <div className="p-3 rounded-xl bg-surface shadow-card">
+                              <div className="text-[10px] text-fg-3 flex items-center gap-1">
+                                <CheckCircle2 className="w-3 h-3 text-emerald-500" />
                                 Status Login
                               </div>
-                              <div className="text-xs font-medium text-[#E5E7EB] truncate mt-1">
+                              <div className="text-xs font-semibold text-fg truncate mt-1">
                                 {branch.isOnline
                                   ? "Sedang online"
                                   : branch.lastLoginAt
