@@ -10,6 +10,7 @@ import {
 import { sendKiriminInteractiveList, type ReplyButton } from "@/lib/kirimin";
 import { JENIS_GANGGUAN_LABELS, PRIORITAS_LABELS, STATUS_LABELS } from "@/lib/constants";
 import { calculateSlaInfo } from "@/lib/sla";
+import { callSharedAi, fixUnbalancedWhatsAppBold, getAiConfig, type AiMessage, type AiResult } from "@/lib/ai";
 import {
   aduanNameMatches,
   buildPetugasPhotoTarget,
@@ -35,11 +36,12 @@ import {
   STATUS_LABEL_TO_ENUM,
   witaPeriodStart,
   type WaReply,
+  type SessionData,
   type WaSession,
 } from "@/lib/wa-shared";
 
 /**
- * Alur WhatsApp Petugas, Admin Pusat, dan Direksi (tanpa Asisten AI).
+ * Alur WhatsApp Petugas, Admin Pusat, dan Direksi (termasuk Tanya Asisten Virtual).
  * Diporting dari 07_Petugas_Flow_Dokumentasi.gs, 08_Admin_Petugas_Notifikasi.gs,
  * dan menu monitoring 06_AsistenVirtual_Direksi_AI.gs (V12.13).
  */
@@ -126,6 +128,7 @@ export function staffInteractiveToCommand(id: string): string {
   if (u === "DIREKSI_PERHATIAN") return "2";
   if (u === "DIREKSI_SLA") return "3";
   if (u === "DIREKSI_ANALISIS") return "4";
+  if (u === "DIREKSI_AI") return "5";
   if (u.startsWith("DIREKSI_CABANG_")) return rest("DIREKSI_CABANG_");
   return "";
 }
@@ -1590,7 +1593,7 @@ async function handleAdminMessage(ctx: Ctx): Promise<WaReply | null> {
 }
 
 // =====================================================================
-// DIREKSI (MONITORING TANPA ASISTEN AI)
+// DIREKSI (EXECUTIVE INSIGHT + TANYA ASISTEN VIRTUAL)
 // =====================================================================
 
 interface CabangInsight {
@@ -1624,6 +1627,8 @@ interface LateItem {
 }
 
 const topOf = (map: Map<string, number>) => [...map.entries()].sort((a, b) => b[1] - a[1])[0] || null;
+const topList = (map: Map<string, number>, limit: number) =>
+  [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([name, count]) => ({ name, count }));
 const bump = (map: Map<string, number>, key: string) => map.set(key, (map.get(key) || 0) + 1);
 
 function jamBucket(date: Date): string {
@@ -1645,6 +1650,7 @@ async function getInsight(period: "today" | "month") {
   const perCabang = new Map<string, { c: CabangInsight; g: Map<string, number>; w: Map<string, number>; j: Map<string, number> }>();
   const byGangguan = new Map<string, number>();
   const byCabang = new Map<string, number>();
+  const byWilayah = new Map<string, number>();
   const lateList: LateItem[] = [];
   let active = 0;
   let selesai = 0;
@@ -1712,6 +1718,7 @@ async function getInsight(period: "today" | "month") {
     bump(entry.j, jamBucket(a.waktuMasuk));
     bump(byGangguan, jenis);
     bump(byCabang, nama);
+    if (a.wilayah) bump(byWilayah, a.wilayah);
   }
 
   const cabangList = [...perCabang.values()].map(({ c, g, w, j }) => {
@@ -1738,6 +1745,9 @@ async function getInsight(period: "today" | "month") {
     selesaiPercent: total ? Math.round((selesai / total) * 100) : 0,
     topCabang: topOf(byCabang),
     topGangguan: topOf(byGangguan),
+    topCabangList: topList(byCabang, 12),
+    topGangguanList: topList(byGangguan, 8),
+    topWilayahList: topList(byWilayah, 8),
     cabangList,
     lateList,
     periodeLabel: period === "today" ? "Hari ini" : bulan,
@@ -1795,6 +1805,7 @@ async function sendDireksiMenu(ctx: Ctx, prefix = ""): Promise<WaReply> {
     "2. ⚠️ Cabang Perlu Perhatian",
     "3. ⏱️ Aduan Lewat SLA",
     "4. 🏢 Analisis Cabang",
+    "5. 🤖 Tanya Asisten Virtual",
     "",
     "Ketik angka menu.",
     "",
@@ -1805,6 +1816,7 @@ async function sendDireksiMenu(ctx: Ctx, prefix = ""): Promise<WaReply> {
     { id: "DIREKSI_PERHATIAN", title: "2. Cabang Perhatian" },
     { id: "DIREKSI_SLA", title: "3. Aduan Lewat SLA" },
     { id: "DIREKSI_ANALISIS", title: "4. Analisis Cabang" },
+    { id: "DIREKSI_AI", title: "5. Tanya Asisten" },
   ];
   await sendKiriminInteractiveList(ctx.phone, body, "Pilih Menu", [{ title: "Monitoring", rows }], body);
   return { reply: body, action: "DIREKSI_MENU" };
@@ -1870,7 +1882,288 @@ async function direksiAnalisisCabang(ctx: Ctx, cabangNama: string): Promise<WaRe
   return sendWaReply(ctx.phone, reply, "DIREKSI_ANALISIS_CABANG", MENU_DIREKSI_BTN);
 }
 
-/** handleDireksiWhatsAppMessage_ tanpa Asisten Virtual. */
+
+// --- Tanya Asisten Virtual (handleDireksiAiQuestion_ dkk.) ---
+
+const DIREKSI_AI_START = [
+  "🤖 *Tanya Asisten Virtual*",
+  "",
+  "Silakan tanya terkait data aduan SIAGA TIARA.",
+  "Sesi ini tidak langsung selesai setelah 1 pertanyaan, jadi Bapak/Ibu bisa tanya lanjutan.",
+  "",
+  "Contoh:",
+  "- Cabang bermasalah dimana?",
+  "- Saran mengatasi masalah Cabang Praya?",
+  "- Apakah Kepala Cabang Praya perlu dipindahkan ke Kopang?",
+  "- Kenapa aduan bulan ini naik?",
+  "",
+  "Ketik *selesai* untuk menutup sesi AI.",
+  "Ketik *menu* untuk kembali ke Executive Insight.",
+].join("\n");
+
+function looksLikeDireksiQuestion(lower: string): boolean {
+  if (!lower) return false;
+  if (lower.includes("?")) return true;
+  return [
+    "apakah", "apa ", "kenapa", "mengapa", "bagaimana", "gimana", "dimana", "di mana", "cabang", "saran", "rekomendasi",
+    "masalah", "bermasalah", "perlu", "atasi", "mengatasi", "kinerja", "mutasi", "pindahkan", "ganti", "diganti",
+    "terburuk", "terbaik", "naik", "turun", "evaluasi",
+  ].some((w) => lower.includes(w));
+}
+
+interface DireksiHistory {
+  q: string;
+  a: string;
+}
+
+/** makeDireksiDataForAi_: ringkasan angka saja, tanpa nama/nomor HP pelanggan. */
+function direksiDataForAi(data: Insight, target: CabangInsight | null) {
+  const late = (active: boolean) =>
+    data.lateList
+      .filter((x) => x.active === active)
+      .slice(0, 5)
+      .map(({ id, cabang, jenis, status, statusSla, lewatText, wilayah }) => ({ id, cabang, jenis, status, statusSla, telat: lewatText, wilayah }));
+  return {
+    periode: data.periodeLabel,
+    total_aduan: data.total,
+    aktif: data.active,
+    selesai: data.selesai,
+    selesai_persen: data.selesaiPercent,
+    lewat_sla_total: data.lewatSla,
+    lewat_sla_aktif: data.activeLewatSla,
+    selesai_terlambat_sla: data.selesaiLewatSla,
+    ditunda: data.cabangList.reduce((n, c) => n + c.ditunda, 0),
+    top_cabang: data.topCabangList.slice(0, 5),
+    cabang_perlu_perhatian: data.cabangList.slice(0, 5),
+    top_gangguan: data.topGangguanList.slice(0, 5),
+    top_wilayah: data.topWilayahList.slice(0, 5),
+    aduan_aktif_lewat_sla: late(true),
+    riwayat_selesai_terlambat_sla: late(false),
+    target_cabang: target,
+  };
+}
+
+function direksiAiPrompt(question: string, ctx: Ctx, history: DireksiHistory[], data: Insight, target: CabangInsight | null): string {
+  return [
+    "Kamu adalah TIARA Asisten Virtual PERUMDA Tirta Ardhia Rinjani, asisten Executive Insight untuk SIAGA TIARA.",
+    "",
+    "Peran utama:",
+    "- Menjawab pertanyaan direksi/manajemen dengan natural, nyambung, dan berbasis DATA SIAGA TIARA.",
+    "- Jangan mengarang angka, nama cabang, wilayah, kejadian, penyebab, atau keputusan yang tidak ada di data.",
+    "- Kalau data belum cukup atau sampelnya kecil, sebutkan keterbatasan data secara jelas.",
+    "- Jangan terlalu percaya diri hanya dari 1-2 data. Hindari kata mutlak seperti pasti, sangat baik, wajib, harus, jika datanya belum kuat.",
+    "- Gunakan bahasa Indonesia profesional, sederhana, dan cocok dibaca di WhatsApp.",
+    "- Jawaban ideal 5-10 baris pendek. Boleh lebih panjang hanya kalau pertanyaannya meminta analisis mendalam.",
+    "- Jangan mengulang salam seperti Selamat pagi/siang/malam pada jawaban lanjutan.",
+    "- Jangan gunakan Markdown **double star**. Jika perlu penekanan, gunakan format WhatsApp satu bintang: *teks*.",
+    "",
+    "Cara memilih format jawaban:",
+    "- Jangan memaksa semua jawaban memakai Kesimpulan/Alasan/Saran.",
+    "- Untuk pertanyaan sederhana seperti jumlah aduan, cabang terbanyak, status hari ini: jawab langsung dan ringkas.",
+    "- Untuk pertanyaan keputusan manajemen seperti mutasi, rotasi, kenaikan gaji, insentif, teguran, evaluasi kepala cabang: gunakan format Jawaban singkat, Dasar data, Catatan, Rekomendasi.",
+    "- Untuk pertanyaan analisis kinerja cabang: gunakan Ringkasan, Temuan utama, Risiko, Tindak lanjut.",
+    "- Untuk pertanyaan perbandingan cabang: tampilkan ranking/perbandingan singkat dan jelaskan indikatornya.",
+    "- Untuk pertanyaan yang tidak bisa dijawab dari data SIAGA, katakan data SIAGA belum cukup dan sebutkan data tambahan yang dibutuhkan.",
+    "",
+    "Aturan keputusan besar:",
+    "- Jangan memutuskan mutasi, pergantian jabatan, hukuman, kenaikan gaji, atau penilaian personal final.",
+    "- Untuk SDM, berikan rekomendasi manajemen yang aman: evaluasi, pembinaan, pendampingan, monitoring 7-30 hari, atau rotasi sebagai opsi jika indikator tidak membaik.",
+    "- Kenaikan gaji/insentif tidak boleh disimpulkan hanya dari data aduan. Sebutkan perlu data tambahan seperti kebijakan perusahaan, anggaran, masa kerja, beban kerja, penilaian kinerja, dan kehadiran.",
+    "- Mutasi/rotasi tidak boleh disimpulkan hanya dari volume aduan. Lihat SLA, aduan aktif, selesai terlambat, tren, kendala lapangan, jumlah petugas, dan stok/material.",
+    "",
+    "Aturan data rendah:",
+    "- Jika target cabang hanya punya total aduan kurang dari 5 atau selesai kurang dari 3, wajib tulis: Data masih rendah, jadi belum cukup kuat untuk keputusan akhir.",
+    "- Jika persentase 100% muncul dari data sangat sedikit, jelaskan bahwa itu indikator awal, bukan bukti kinerja final.",
+    "",
+    "Larangan output:",
+    "- Jangan menyebut token, API key, nomor HP pelanggan, atau data sensitif yang tidak perlu.",
+    "- Jangan menampilkan nama field JSON mentah seperti lewat_sla_total atau selesai_terlambat_sla. Ubah menjadi bahasa manusia: aktif lewat SLA, selesai terlambat, telat sekian jam.",
+    "- Jangan menutup jawaban dengan kalimat generik yang tidak perlu.",
+    "",
+    "Profil penanya:",
+    JSON.stringify({ nama: ctx.petugas.nama || "Direksi", jabatan: ctx.petugas.role || "Direksi/Manajemen" }),
+    "",
+    "Riwayat percakapan singkat:",
+    JSON.stringify(history.slice(-4)),
+    "",
+    "Data ringkas SIAGA TIARA:",
+    JSON.stringify(direksiDataForAi(data, target)),
+    "",
+    "Pertanyaan terbaru:",
+    question,
+    "",
+    "Instruksi akhir:",
+    "- Jawab pertanyaan terbaru secara langsung dulu, baru beri penjelasan seperlunya.",
+    "- Fokus pada cabang/topik yang ditanya. Jangan melebar ke cabang lain kecuali perlu perbandingan.",
+    "- Jika memakai angka, pastikan angka berasal dari data ringkas.",
+    "- Pastikan jawaban selesai utuh, tidak menggantung di tengah kata/kalimat.",
+  ].join("\n");
+}
+
+function direksiFallbackNote(error: string): string {
+  if (/503|high demand|overload|unavailable/i.test(error)) return "AI sedang sibuk sementara, jadi saya tampilkan analisis dari hitungan data SIAGA dulu.";
+  if (/429|rate limit|quota/i.test(error)) return "Kuota/rate limit AI sedang terbatas, jadi saya tampilkan analisis dari hitungan data SIAGA dulu.";
+  if (/api key|belum disimpan|nonaktif|permission|403|401/i.test(error)) return "API AI belum aktif/izin belum sesuai, jadi saya tampilkan analisis dari hitungan data SIAGA dulu.";
+  return "Jawaban sementara dibuat dari hitungan data SIAGA.";
+}
+
+const cabangIndicatorLines = (c: CabangInsight) => [
+  `- Total aduan: ${c.total}`,
+  `- Aduan aktif: ${c.active}`,
+  `- Lewat/Telat SLA: ${c.lewatSla} (Aktif ${c.activeLewatSla}, selesai telat ${c.selesaiLewatSla})`,
+  `- Gangguan dominan: ${c.topGangguan}`,
+  `- Wilayah dominan: ${c.topWilayah}`,
+];
+
+/** buildDireksiAIWithoutGeminiReply_: jawaban dari hitungan data bila AI mati/gagal. */
+function direksiRuleBasedReply(question: string, data: Insight, target: CabangInsight | null, error: string): string {
+  const q = question.toLowerCase();
+  const top = data.cabangList[0] || null;
+  const isHr = /kepala|kacab|pegawai|petugas/.test(q) && /pecat|copot|ganti|mutasi|pindah|rotasi/.test(q);
+  const lines = ["🤖 *TIARA Asisten Virtual - Mode Data Sistem*", "", direksiFallbackNote(error), ""];
+  const c = target || top;
+
+  if (isHr) {
+    lines.push(
+      "Untuk pertanyaan yang menyangkut pegawai/jabatan, SIAGA TIARA tidak memberikan keputusan personal seperti pecat, copot, atau mutasi langsung.",
+      "",
+      "Yang bisa dibaca dari sistem adalah indikator layanan cabang sebagai bahan evaluasi manajemen."
+    );
+    if (c) lines.push("", "Indikator cabang yang perlu dilihat saat ini:", `- Cabang perhatian: *${c.cabang}*`, ...cabangIndicatorLines(c));
+    lines.push(
+      "",
+      "Rekomendasi aman:",
+      "1. Lakukan evaluasi kinerja cabang 30 hari.",
+      "2. Tetapkan target penurunan aduan aktif dan keterlambatan SLA.",
+      "3. Minta rencana tindak lanjut dari kepala cabang terkait.",
+      "4. Jika tidak ada perbaikan, direksi dapat mempertimbangkan pembinaan, pendampingan, atau rotasi sesuai kebijakan perusahaan.",
+      "",
+      "Kesimpulan: data SIAGA dapat menjadi dasar evaluasi, bukan dasar keputusan pecat/copot secara langsung."
+    );
+    return lines.join("\n");
+  }
+  if (target) {
+    lines.push(`*${target.cabang}* (${data.periodeLabel}) - risiko *${target.risk}*`, ...cabangIndicatorLines(target), `- Jam rawan: ${target.jamRawan}`, "", diagnosisLine(target));
+    return lines.join("\n");
+  }
+  if (top) {
+    lines.push(
+      `Cabang yang paling perlu perhatian saat ini adalah *${top.cabang}*.`,
+      "",
+      "Alasannya:",
+      ...cabangIndicatorLines(top),
+      "",
+      "Saran awal: lakukan monitoring 7 hari, fokus pada wilayah dominan, selesaikan aduan aktif yang lewat SLA, dan evaluasi riwayat selesai terlambat."
+    );
+  } else {
+    lines.push("Belum ada data cukup untuk membuat analisis cabang.");
+  }
+  return lines.join("\n");
+}
+
+function normalizeDireksiAiReply(text: string): string {
+  const empty = "Belum ada jawaban yang bisa dibuat dari data saat ini.";
+  let t = String(text || "").trim();
+  if (!t) return empty;
+  t = t
+    .replace(/\r/g, "")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/\*\*([^*\n][\s\S]*?[^*\n])\*\*/g, "*$1*")
+    .replace(/__([^_\n][\s\S]*?[^_\n])__/g, "*$1*")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/^\s*[-*]\s+/gm, "• ")
+    .replace(/\blewat_sla_total\b/gi, "total lewat/telat SLA")
+    .replace(/\blewat_sla_aktif\b/gi, "aktif lewat SLA")
+    .replace(/\bselesai_terlambat_sla\b/gi, "selesai terlambat SLA")
+    .replace(/\baduan_lewat_sla\b/gi, "aduan lewat SLA")
+    .replace(/^(Selamat\s+(pagi|siang|sore|malam),?\s+[^.\n]+\.?\s*)\n+/i, "")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return fixUnbalancedWhatsAppBold(t) || empty;
+}
+
+/** Potong jawaban panjang di batas paragraf/kalimat (maks 5 bagian). */
+function splitForWhatsApp(text: string, maxLen = 1850): string[] {
+  const parts: string[] = [];
+  let rest = text.trim();
+  while (rest.length > maxLen && parts.length < 4) {
+    const slice = rest.slice(0, maxLen);
+    const best = Math.max(...["\n\n", "\n• ", "\n", ". ", "? ", "! "].map((sep) => slice.lastIndexOf(sep)));
+    let cut = maxLen;
+    if (best > Math.floor(maxLen * 0.55)) cut = /[.?!]/.test(rest.charAt(best)) ? best + 1 : best;
+    else {
+      const space = slice.lastIndexOf(" ");
+      if (space > Math.floor(maxLen * 0.7)) cut = space;
+    }
+    parts.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) parts.push(rest);
+  return parts.filter(Boolean);
+}
+
+async function direksiAiQuestion(ctx: Ctx, rawQuestion: string, sessionData: SessionData): Promise<WaReply> {
+  const question = rawQuestion.trim().slice(0, 1500);
+  let history = (Array.isArray(sessionData.history) ? sessionData.history : []) as DireksiHistory[];
+  const [data, cfg] = await Promise.all([getInsight("month"), getAiConfig()]);
+  // Cabang yang disebut di pertanyaan (nama terpanjang dulu: "Praya Barat Daya" sebelum "Praya").
+  const qKey = normalizeCaptionMatchText(question);
+  const target =
+    [...data.cabangList]
+      .sort((a, b) => b.cabang.length - a.cabang.length)
+      .find((c) => qKey.includes(normalizeCaptionMatchText(c.cabang.replace(/^cabang\s+/i, "")))) || null;
+
+  let ai: AiResult;
+  if (!cfg.direksiEnabled) ai = { success: false, error: "AI Direksi nonaktif." };
+  else {
+    const messages: AiMessage[] = [];
+    for (const h of history.slice(-4)) {
+      if (h?.q) messages.push({ role: "user", content: String(h.q) });
+      if (h?.a) messages.push({ role: "assistant", content: String(h.a).slice(0, 1200) });
+    }
+    messages.push({ role: "user", content: direksiAiPrompt(question, ctx, history, data, target) });
+    ai = await callSharedAi(messages, {
+      system:
+        "Kamu adalah TIARA Asisten Virtual PERUMDA Tirta Ardhia Rinjani untuk Executive Insight SIAGA TIARA. Jawab berdasarkan data yang diberikan. Jangan mengarang data.",
+      maxTokens: 1400,
+      temperature: 0.35,
+      timeoutSeconds: Math.max(cfg.timeoutSeconds, 25),
+    });
+  }
+
+  const ok = ai.success && Boolean(ai.text);
+  const reply = normalizeDireksiAiReply(ok ? ai.text || "" : direksiRuleBasedReply(question, data, target, ai.error || ""));
+  history = [...history, { q: question, a: reply.slice(0, 700) }].slice(-4);
+  const parts = splitForWhatsApp(reply);
+  const first = parts.shift() || reply;
+  await setSessionState(ctx.phone, "DIREKSI_AI_CHAT", { history, pendingReplyParts: parts });
+
+  const footer = parts.length
+    ? "_Jawaban masih ada lanjutannya. Ketik *lanjut* untuk sambungan._"
+    : "_Anda bisa tanya lanjutan. Ketik *selesai* untuk menutup sesi AI._";
+  return sendWaReply(ctx.phone, `${first}\n\n${footer}`, ok ? "DIREKSI_AI_REPLY" : "DIREKSI_AI_FALLBACK");
+}
+
+async function direksiAiContinuation(ctx: Ctx): Promise<WaReply> {
+  const data = ctx.session.data;
+  const pending = (Array.isArray(data.pendingReplyParts) ? [...data.pendingReplyParts] : []) as string[];
+  if (!pending.length) {
+    return sendWaReply(
+      ctx.phone,
+      "Tidak ada lanjutan jawaban yang tertunda.\n\nSilakan tulis pertanyaan berikutnya, atau ketik *selesai* untuk menutup sesi AI.",
+      "DIREKSI_AI_NO_CONTINUATION"
+    );
+  }
+  const next = String(pending.shift() || "").trim();
+  await setSessionState(ctx.phone, "DIREKSI_AI_CHAT", { ...data, pendingReplyParts: pending });
+  const footer = pending.length
+    ? "_Masih ada sambungan. Ketik *lanjut* lagi._"
+    : "_Sambungan selesai. Anda bisa tanya lanjutan atau ketik *selesai* untuk menutup sesi AI._";
+  return sendWaReply(ctx.phone, `${next}\n\n${footer}`, "DIREKSI_AI_CONTINUATION");
+}
+
+/** handleDireksiWhatsAppMessage_ */
 async function handleDireksiMessage(ctx: Ctx): Promise<WaReply> {
   const { phone, session } = ctx;
   const lower = ctx.lower.replace(/[*_`~]/g, "").replace(/^[.!?,;:\s]+|[.!?,;:\s]+$/g, "");
@@ -1883,6 +2176,15 @@ async function handleDireksiMessage(ctx: Ctx): Promise<WaReply> {
   if (isMenu) {
     await clearSessionState(phone);
     return sendDireksiMenu(ctx);
+  }
+
+  if (session.state === "DIREKSI_AI_CHAT") {
+    if (["selesai", "keluar", "stop", "akhiri", "tutup"].includes(lower)) {
+      await clearSessionState(phone);
+      return sendDireksiMenu(ctx, "Baik, sesi *Tanya Asisten Virtual* ditutup.");
+    }
+    if (["lanjut", "lanjutkan", "sambung", "next"].includes(lower)) return direksiAiContinuation(ctx);
+    return direksiAiQuestion(ctx, ctx.message, session.data);
   }
 
   if (session.state === "DIREKSI_SELECT_CABANG_ANALYSIS") {
@@ -1981,6 +2283,13 @@ async function handleDireksiMessage(ctx: Ctx): Promise<WaReply> {
     const d = await findAduanByFlexibleId(directId);
     if (d) return sendWaReply(phone, buildTrackingReply(d, d.dokumentasi.length), "DIREKSI_ADUAN_DETAIL", MENU_DIREKSI_BTN);
   }
+
+  if (lower === "5" || lower.includes("asisten virtual") || lower.includes("tanya ai") || lower.startsWith("ai")) {
+    await setSessionState(phone, "DIREKSI_AI_CHAT", { history: [] });
+    return sendWaReply(phone, DIREKSI_AI_START, "DIREKSI_AI_START");
+  }
+  // Direksi langsung bertanya tanpa membuka menu 5: masuk mode tanya.
+  if (looksLikeDireksiQuestion(lower)) return direksiAiQuestion(ctx, ctx.message, { history: [] });
   return sendDireksiMenu(ctx);
 }
 

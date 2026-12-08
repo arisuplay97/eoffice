@@ -31,6 +31,7 @@ import {
   startCekTagihan,
   tryStartAduanFromFreeText,
 } from "@/lib/wa-customer-flow";
+import { handleCustomerVirtualAssistant } from "@/lib/wa-ai-customer";
 
 /**
  * SIAGA TIARA WhatsApp Bot Engine — Kirimin.id Webhook + State Machine V12.13
@@ -378,14 +379,14 @@ async function enterAdminHandoff(
 // SEND PELANGGAN MAIN MENU
 // =====================================================================
 
-async function sendPelangganMainMenu(phone: string, customerName: string, showAdminOption = false) {
+async function sendPelangganMainMenu(phone: string, customerName: string, showAdminOption = false, bodyOverride = "") {
   const useInteractive = await getRuntimeSettingBool("WHATSAPP_USE_INTERACTIVE_MENU", true);
 
   // Prepend active Pengumuman Layanan max once per PENGUMUMAN_REPEAT_HOURS
   let pengumumanBanner = "";
   const repeatHours = await getRuntimeSettingNumber("PENGUMUMAN_REPEAT_HOURS", 6);
   const bannerKey = `WA_PENGUMUMAN_SHOWN_${phone}`;
-  const alreadyShown = repeatHours > 0 && (await isBlockedKey(bannerKey));
+  const alreadyShown = Boolean(bodyOverride) || (repeatHours > 0 && (await isBlockedKey(bannerKey)));
   if (!alreadyShown) {
     const now = new Date();
     const activeAnn = await prisma.pengumumanLayanan.findFirst({
@@ -398,7 +399,7 @@ async function sendPelangganMainMenu(phone: string, customerName: string, showAd
     }
   }
 
-  const body =
+  const body = bodyOverride ||
     `${pengumumanBanner}Halo *${customerName || "Pelanggan"}* 👋\n` +
     `Selamat datang di *SIAGA TIARA* — Layanan Digital PERUMDAM Tirta Ardhia Rinjani.\n\n` +
     `Silakan pilih layanan yang Anda butuhkan:`;
@@ -649,8 +650,33 @@ export async function processWhatsAppWebhook(body: Record<string, unknown>): Pro
     return { ok: true, ...(await handleAwaitId(inbound.phone, inbound.text, session)) };
   }
 
-  // Default: tampilkan menu utama (opsi Hubungi Admin muncul setelah 2x pesan tidak dikenali)
   const confusedCount = Number(session.data.confused || 0) + 1;
+
+  // TIARA Asisten Virtual: hanya teks bebas/media di menu awal; null = nonaktif atau AI gagal -> menu biasa.
+  const ai = await handleCustomerVirtualAssistant(
+    inbound.phone,
+    isPlainText ? inbound.text : "",
+    Boolean(inbound.mediaUrl) || inbound.latitude !== null,
+    session.state,
+    confusedCount
+  ).catch(() => null);
+  if (ai) {
+    if (ai.primary === "STATUS") {
+      await setSessionState(inbound.phone, "AWAIT_ID", { source: "AI_STATUS" });
+    } else {
+      await setSessionState(inbound.phone, "MAIN", { confused: confusedCount >= 2 ? 0 : confusedCount });
+    }
+    if (ai.interactiveMenu && (await getRuntimeSettingBool("WHATSAPP_USE_INTERACTIVE_MENU", true))) {
+      await sendPelangganMainMenu(inbound.phone, inbound.customerName, ai.includeAdmin, ai.reply);
+    } else if (ai.reply.length <= 1000) {
+      await sendKiriminReplyButtons(inbound.phone, ai.reply, ai.navButtons, ai.action);
+    } else {
+      await sendKiriminText(inbound.phone, ai.reply, { messageType: ai.action });
+    }
+    return { ok: true, action: ai.action, reply: ai.reply };
+  }
+
+  // Default: tampilkan menu utama (opsi Hubungi Admin muncul setelah 2x pesan tidak dikenali)
   await setSessionState(inbound.phone, "MAIN", { ...session.data, confused: confusedCount });
   const reply = await sendPelangganMainMenu(inbound.phone, inbound.customerName, confusedCount >= 2);
   return { ok: true, action: "MAIN_MENU_GREETING", reply };

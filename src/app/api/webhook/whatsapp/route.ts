@@ -14,6 +14,7 @@ function verifyKiriminSignature(rawBody: string, signature: string, secret: stri
 }
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function OPTIONS(req: NextRequest) {
   return new NextResponse(null, { status: 204, headers: buildMobileCorsHeaders(req.headers.get("origin")) });

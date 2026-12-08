@@ -21,6 +21,7 @@ import type { DashboardPayload, DashboardSectionKey, DashboardTicketRow } from "
 import { BranchRankingView } from "./BranchRankingView";
 import { ReportsView } from "./ReportsView";
 import { SettingsView } from "./SettingsView";
+import { AiIntegrationCard } from "./AiIntegrationCard";
 import { ToggleSwitch } from "@/components/ui/Controls";
 import { formatDateTime } from "@/lib/utils";
 import { SUMBER_ADUAN_OPTIONS } from "@/lib/constants";
@@ -742,6 +743,8 @@ export function OperationalViews({
             </div>
           </div>
         )}
+
+        {section === "integrations" && isAdmin && <AiIntegrationCard />}
 
         <div className="card p-5 space-y-4">
           <div>
