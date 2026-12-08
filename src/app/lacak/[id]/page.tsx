@@ -1,14 +1,7 @@
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { display } from "@/lib/font-display";
 import LacakClient from "./lacak-client";
 
 export const dynamic = "force-dynamic";
-
-const display = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["600", "700", "800"],
-  variable: "--font-display",
-  display: "swap",
-});
 
 export const metadata = {
   title: "Pantau Aduan — SIAGA TIARA",

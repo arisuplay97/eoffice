@@ -1,16 +1,9 @@
 import { redirect } from "next/navigation";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { display } from "@/lib/font-display";
 import { getSession } from "@/lib/auth";
 import LoginClient from "./login-client";
 
 export const dynamic = "force-dynamic";
-
-const display = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["700", "800"],
-  variable: "--font-display",
-  display: "swap",
-});
 
 export const metadata = {
   title: "Masuk — SIAGA TIARA",
