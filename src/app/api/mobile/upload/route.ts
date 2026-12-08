@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildMobileCorsHeaders } from "@/lib/mobile-api";
 import { saveBase64Image, saveUpload } from "@/lib/storage";
+import { getClientIp } from "@/lib/client-ip";
 import { incrementRateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,7 @@ export async function OPTIONS(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const headers = buildMobileCorsHeaders(req.headers.get("origin"));
   try {
-    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+    const ip = getClientIp(req);
     const rl = await incrementRateLimit(`MOBILE_UPLOAD_${ip}`, 3600, 30);
     if (!rl.allowed) {
       return NextResponse.json(

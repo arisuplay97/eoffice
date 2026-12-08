@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { clearSessionCookie, getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { offlineLastSeen } from "@/lib/presence";
 
 export async function POST() {
   const user = await getSession();
@@ -9,7 +10,7 @@ export async function POST() {
     await prisma.user
       .update({
         where: { id: user.id },
-        data: { lastSeenAt: null },
+        data: { lastSeenAt: offlineLastSeen() },
       })
       .catch(() => {});
   }

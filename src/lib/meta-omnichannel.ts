@@ -1,3 +1,4 @@
+import { markChatWaiting } from "@/lib/chat-sla";
 import crypto from "node:crypto";
 import { SumberAduan } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -19,6 +20,23 @@ import { createAduan } from "@/lib/aduan-service";
  * - FACEBOOK_PAGE_TOKEN, INSTAGRAM_ACCESS_TOKEN, META_APP_SECRET dienkripsi AES-256-GCM at rest
  * - X-Hub-Signature-256 HMAC-SHA256 validation pada webhook inbound
  */
+
+class MetaTriageOnly extends Error {}
+
+/** Cabang yang nama/wilayah/kodenya disebut di dalam teks pesan (nama terpanjang didahulukan). */
+async function findCabangInText(text: string) {
+  const lower = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+  const all = await prisma.cabang.findMany({ where: { aktif: true } });
+  const candidates = all
+    .flatMap((c) =>
+      [c.nama.replace(/^cabang\s+/i, ""), c.wilayah]
+        .map((n) => n.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim())
+        .filter((n) => n.length >= 4)
+        .map((name) => ({ c, name }))
+    )
+    .sort((a, b) => b.name.length - a.name.length);
+  return candidates.find((x) => lower.includes(` ${x.name} `))?.c || null;
+}
 
 const GRAPH_API_BASE = "https://graph.facebook.com/v21.0";
 
@@ -84,6 +102,7 @@ export async function verifyMetaWebhookChallengeToken(candidate: string | null):
 
 export async function saveMetaConfig(input: Partial<{
   verifyToken: string;
+  appId: string;
   appSecret: string;
   facebookPageId: string;
   facebookPageToken: string;
@@ -98,6 +117,10 @@ export async function saveMetaConfig(input: Partial<{
       hashTokenSha256(input.verifyToken.trim()),
       "SHA-256 hash of Meta webhook verify token"
     );
+  }
+
+  if (input.appId !== undefined && input.appId.trim()) {
+    await upsertRuntimeSetting("META_APP_ID", input.appId.trim(), "Meta App ID (Login dengan Facebook)");
   }
 
   // Encrypt all outbound API tokens & app secret with AES-256-GCM before storing in PostgreSQL
@@ -138,12 +161,81 @@ export async function saveMetaConfig(input: Partial<{
   }
 }
 
+export interface MetaPageCandidate {
+  id: string;
+  name: string;
+  accessToken: string;
+  instagramId: string;
+  instagramUsername: string;
+}
+
+const PENDING_PAGES_TTL_MS = 10 * 60 * 1000;
+
+/** Simpan sementara (terenkripsi) daftar halaman hasil Login Facebook sampai admin memilih satu. */
+export async function savePendingMetaPages(pages: MetaPageCandidate[]) {
+  await upsertRuntimeSetting(
+    "META_OAUTH_PENDING",
+    pages.length ? encryptSecret(JSON.stringify({ at: Date.now(), pages })) : "",
+    "Halaman Facebook menunggu dipilih (sementara, terenkripsi)"
+  );
+}
+
+export async function getPendingMetaPages(): Promise<MetaPageCandidate[]> {
+  // Dibaca langsung dari DB: cache pengaturan bisa tertinggal di instance server lain.
+  const row = await prisma.systemSetting.findUnique({ where: { key: "META_OAUTH_PENDING" } });
+  const raw = decryptSecret(row?.value);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as { at: number; pages: MetaPageCandidate[] };
+    if (!Array.isArray(parsed.pages) || Date.now() - Number(parsed.at) > PENDING_PAGES_TTL_MS) return [];
+    return parsed.pages;
+  } catch {
+    return [];
+  }
+}
+
+/** Pakai satu halaman: simpan token terenkripsi, tautkan Instagram, daftarkan webhook pesan. */
+export async function connectMetaPage(page: MetaPageCandidate): Promise<string> {
+  const before = await getMetaConfig();
+  await saveMetaConfig({
+    facebookPageId: page.id,
+    facebookPageToken: page.accessToken,
+    ...(page.instagramId
+      ? { instagramAccountId: page.instagramId }
+      : before.facebookPageId && before.facebookPageId !== page.id
+        ? { instagramAccountId: "" }
+        : {}),
+  });
+
+  let subscribed = true;
+  try {
+    const sub = await fetch(`${GRAPH_API_BASE}/${page.id}/subscribed_apps`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        subscribed_fields: "messages,messaging_postbacks",
+        access_token: page.accessToken,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    subscribed = sub.ok;
+  } catch {
+    subscribed = false;
+  }
+
+  const parts = [`Terhubung ke halaman "${page.name}"`];
+  if (page.instagramId) parts.push(`Instagram @${page.instagramUsername || page.instagramId}`);
+  else parts.push("tidak ada akun Instagram bisnis yang tertaut");
+  if (!subscribed) parts.push("pendaftaran webhook halaman gagal, daftarkan manual di Meta App");
+  return parts.join("; ") + ".";
+}
+
 export function verifyMetaSignature(
   rawBody: string,
   signatureHeader: string | null,
   appSecret: string
 ): boolean {
-  if (!appSecret) return true;
+  if (!appSecret) return false;
   if (!signatureHeader || !signatureHeader.startsWith("sha256=")) return false;
   const expected =
     "sha256=" + crypto.createHmac("sha256", appSecret).update(rawBody, "utf8").digest("hex");
@@ -368,8 +460,22 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
 
       if (looksLikeComplaint) {
         try {
+          // Tiket hanya dibuat bila cabang/kecamatan disebut; selain itu pesan masuk inbox untuk ditangani admin.
+          const cabang = await findCabangInText(text);
+          if (!cabang) {
+            if (cfg.autoReplyEnabled && token) {
+              await sendMetaMessage({
+                channel,
+                recipientId: senderId,
+                text: `Halo ${senderName}, terima kasih atas laporannya. Mohon sebutkan kecamatan/cabang pelayanan dan nomor pelanggan Anda agar laporan dapat kami teruskan ke petugas yang tepat.`,
+              });
+            }
+            throw new MetaTriageOnly();
+          }
           const nopelMatch = text.match(/\b\d{5,20}\b/);
           const created = await createAduan({
+            cabangId: cabang.id,
+            wilayah: cabang.wilayah,
             namaPelanggan: senderName,
             noPelanggan: nopelMatch ? nopelMatch[0] : "-",
             noHp: queueKey,
@@ -394,7 +500,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
             });
           }
         } catch (err) {
-          console.warn("[meta] auto-ticket failed:", err);
+          if (!(err instanceof MetaTriageOnly)) console.warn("[meta] auto-ticket failed:", err);
         }
       }
 
@@ -424,6 +530,8 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           unreadCount: 1,
         },
       });
+
+      await markChatWaiting(queue.id, now);
 
       await prisma.crmMessage.create({
         data: {

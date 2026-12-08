@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession, canManageSettings } from "@/lib/auth";
+import { getSession, canManageSettings, revokeUserSessions } from "@/lib/auth";
 import {
   DEFAULT_RUNTIME_SETTINGS,
   getAllRuntimeSettings,
@@ -147,6 +147,7 @@ export async function POST(req: NextRequest) {
       // Hash PIN with bcrypt cost 12 — never store plaintext PIN!
       const hashedPin = await hashPasswordOrPin(newPin);
       await prisma.user.update({ where: { id: userId }, data: { pin: hashedPin } });
+      await revokeUserSessions(userId);
       return NextResponse.json({ ok: true, message: "PIN akun berhasil diubah & di-hash dengan bcrypt." });
     }
 
@@ -157,6 +158,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: false, error: "Akun Admin Pusat utama tidak dapat dinonaktifkan." }, { status: 400 });
       }
       await prisma.user.update({ where: { id: userId }, data: { aktif: Boolean(body.aktif) } });
+      if (!body.aktif) await revokeUserSessions(userId);
       return NextResponse.json({ ok: true, message: "Status akun berhasil diperbarui." });
     }
 

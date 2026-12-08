@@ -1,5 +1,11 @@
 import { JenisGangguan, Prioritas, StatusAduan, SumberAduan, TipeDokumentasi } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import {
+  extractAduanId,
+  inferJenisGangguanLabel,
+  inferPetugasIntent,
+  normalizePetugasStatusTypos,
+} from "@/lib/wa-keywords";
 
 /**
  * Domain Rules SIAGA TIARA — dipindahkan 1:1 dari Apps Script V11.10–V12.13
@@ -51,19 +57,7 @@ export async function generateUniqueAduanId(kodeCabang: string): Promise<string>
  * Mendukung format baru (PRY7K2A, BKU9M4X) maupun format legacy (PRY-20260503-0001, ADU-2026-0101)
  */
 export function extractAduanIdFromText(text: string): string | null {
-  const raw = String(text || "").toUpperCase();
-  if (!raw) return null;
-
-  // Legacy date-sequence format
-  const legacyMatch = raw.match(/\b(PBD|PRBD|PRY|PTE|PRB|PRT|PJT|JGT|KPG|JNP|BKU|BTU|BTK|PGR|LNY|ADU)-\d{4,8}-\d{3,6}\b/);
-  if (legacyMatch) return legacyMatch[0];
-
-  // Compact / hyphenated random format (order: PBD before PRB, BKU before BTK)
-  const newMatch = raw.match(/\b(PBD|PRBD|PRY|PTE|PRB|PRT|PJT|JGT|KPG|JNP|BKU|BTU|BTK|PGR|LNY|ADU)-?([A-Z0-9]{4,8})\b/);
-  if (newMatch) {
-    return `${newMatch[1]}${newMatch[2]}`;
-  }
-  return null;
+  return extractAduanId(text) || null;
 }
 
 export function normalizeAduanIdLookup(raw: string): { compact: string; rawUpper: string } {
@@ -72,8 +66,20 @@ export function normalizeAduanIdLookup(raw: string): { compact: string; rawUpper
   return { compact, rawUpper };
 }
 
+const JENIS_LABEL_TO_ENUM: Record<string, JenisGangguan> = {
+  "Air Mati": JenisGangguan.AIR_MATI,
+  "Tekanan Rendah": JenisGangguan.TEKANAN_RENDAH,
+  "Air Keruh": JenisGangguan.AIR_KERUH,
+  "Pipa Bocor": JenisGangguan.PIPA_BOCOR,
+  "Meter Bermasalah": JenisGangguan.METER_BERMASALAH,
+  Tagihan: JenisGangguan.TAGIHAN,
+  "Sambungan Baru": JenisGangguan.SAMBUNGAN_BARU,
+};
+
 export function normalizeJenisGangguan(input?: string | null): JenisGangguan {
   if (!input) return JenisGangguan.LAINNYA;
+  const label = inferJenisGangguanLabel(String(input));
+  if (label) return JENIS_LABEL_TO_ENUM[label];
   const s = String(input).toUpperCase().replace(/[^A-Z0-9]+/g, "_");
   if (s.includes("AIR_MATI") || s.includes("MATI") || s.includes("TIDAK_MENGALIR") || s.includes("MACET")) {
     return JenisGangguan.AIR_MATI;
@@ -245,6 +251,17 @@ export function isAdminRelatedJenis(jenis: JenisGangguan, keterangan?: string | 
  * Normalisasi Status dengan typo-fixer petugas & aturan kritis:
  * "selesai dicek" / "selesai di cek" -> DIRESPONS (BUKAN SELESAI!)
  */
+const STATUS_LABEL_ENUM: Record<string, StatusAduan> = {
+  Baru: StatusAduan.BARU,
+  Direspons: StatusAduan.DIRESPONS,
+  Proses: StatusAduan.PROSES,
+  "Dalam Pengerjaan": StatusAduan.DALAM_PENGERJAAN,
+  Kendala: StatusAduan.KENDALA,
+  Selesai: StatusAduan.SELESAI,
+  Ditunda: StatusAduan.DITUNDA,
+  Batal: StatusAduan.BATAL,
+};
+
 export function normalizeStatusInput(input?: string | null): StatusAduan | null {
   if (!input) return null;
   let s = String(input)
@@ -253,19 +270,19 @@ export function normalizeStatusInput(input?: string | null): StatusAduan | null 
     .replace(/[_-]+/g, " ")
     .replace(/\s+/g, " ");
 
-  // Typo corrections from PETUGAS_STATUS_TYPO_MAP_
-  s = s
-    .replace(/\b(selsai|selesei|slsai|selesi|slesai|done|beres|tuntas)\b/g, "selesai")
-    .replace(/\b(repon|respn|respo|direspon|merespon|merespons)\b/g, "respon")
-    .replace(/\b(prses|prosses|pengerjan|dikerjain|kerjakan)\b/g, "proses")
-    .replace(/\b(kndala|terkendala|hambatan)\b/g, "kendala")
+  s = normalizePetugasStatusTypos(s)
+    .replace(/\b(done|beres|tuntas)\b/g, "selesai")
     .replace(/\b(tunda|pending|di tunda)\b/g, "ditunda")
     .replace(/\b(cancel|dibatalkan|batalkan)\b/g, "batal");
 
-  // CRITICAL RULE: "selesai dicek" / "sudah cek" -> DIRESPONS, NOT SELESAI!
-  if (/(selesai\s+di\s*cek|sudah\s+di\s*cek|cek\s+awal|cek\s+lokasi|verifikasi\s+awal|survei|survey)/i.test(s)) {
-    return StatusAduan.DIRESPONS;
+  // Kalimat bebas petugas: hasil akhir menang atas "pengerjaan", "belum selesai" bukan Selesai,
+  // dan "selesai dicek" berarti Direspons.
+  if (s.includes(" ")) {
+    const intent = inferPetugasIntent(s, false);
+    if (intent && intent.status) return STATUS_LABEL_ENUM[intent.status] ?? null;
+    if (/\b(belum|tidak|blm)\s+selesai\b/.test(s)) return null;
   }
+  if (/(verifikasi\s+awal|survei|survey)/.test(s)) return StatusAduan.DIRESPONS;
 
   if (s === "baru" || s === "new") return StatusAduan.BARU;
   if (s.includes("respon")) return StatusAduan.DIRESPONS;

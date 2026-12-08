@@ -218,6 +218,7 @@ export function SettingsView({ isAdmin, onUpdated }: SettingsViewProps) {
                     <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 border-b border-line">
                       {[
                         { key: "SLA_RESPONS_HOURS", label: "Target SLA Respons (Jam)", type: "number" },
+                        { key: "CHAT_SLA_RESPONS_MENIT", label: "Target Balas Chat (Menit)", type: "number" },
                         { key: "BUSINESS_HOURS_START", label: "Jam Buka Layanan (WITA)", type: "text" },
                         { key: "BUSINESS_HOURS_END", label: "Jam Tutup Layanan (WITA)", type: "text" },
                         { key: "RATE_LIMIT_CUSTOMER_DAILY", label: "Batas WA / Pelanggan / Hari", type: "number" },

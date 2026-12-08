@@ -774,7 +774,7 @@ export function BranchRankingView({
                             <div className="p-3 rounded-xl bg-surface shadow-card">
                               <div className="text-[10px] text-fg-3 flex items-center gap-1">
                                 <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                                Status Login
+                                Terakhir Online
                               </div>
                               <div className="text-xs font-semibold text-fg truncate mt-1">
                                 {branch.isOnline

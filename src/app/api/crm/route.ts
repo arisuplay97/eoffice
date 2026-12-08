@@ -1,3 +1,4 @@
+import { chatReplySlaData, getChatSlaMenit } from "@/lib/chat-sla";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canAccessCrmInbox, getSession } from "@/lib/auth";
@@ -135,10 +136,26 @@ export async function GET(req: NextRequest) {
         ? normalizedQueues.filter((q) => q.channel === channelParam)
         : normalizedQueues;
 
+    const slaMenit = await getChatSlaMenit();
+    const batas = Date.now() - slaMenit * 60_000;
+    const menunggu = normalizedQueues.filter((q) => q.waitingSince && q.status !== "RESOLVED");
+    const dibalas = normalizedQueues.reduce((n, q) => n + q.responseCount, 0);
+    const totalDetik = normalizedQueues.reduce((n, q) => n + q.responseTotalSec, 0);
+    const pertama = normalizedQueues.filter((q) => q.firstResponseSec !== null);
+
     return NextResponse.json({
       ok: true,
       queues,
       channelCounts,
+      sla: {
+        targetMenit: slaMenit,
+        menunggu: menunggu.length,
+        lewat: menunggu.filter((q) => q.waitingSince!.getTime() < batas).length,
+        rataBalasDetik: dibalas ? Math.round(totalDetik / dibalas) : null,
+        rataBalasPertamaDetik: pertama.length
+          ? Math.round(pertama.reduce((n, q) => n + (q.firstResponseSec || 0), 0) / pertama.length)
+          : null,
+      },
       user: {
         id: user.id,
         nama: user.nama,
@@ -229,10 +246,10 @@ export async function POST(req: NextRequest) {
         );
         deliveryStatus = {
           channel: "MOBILE",
-          delivered: true,
+          delivered: pushRes.sent,
           note: pushRes.sent
-            ? "Terkirim ke aplikasi Tiara Mobile (FCM Push)"
-            : "Tersimpan di inbox Tiara Mobile",
+            ? "Terkirim ke aplikasi Tiara Mobile (notifikasi push)"
+            : `Tersimpan di inbox; notifikasi push tidak terkirim (${pushRes.reason || "gagal"}). Pelanggan melihatnya saat membuka chat.`,
         };
       } else {
         const win = await isWithinWhatsApp24hWindow(queue.phone);
@@ -281,6 +298,7 @@ export async function POST(req: NextRequest) {
           assignedTo: user.nama,
           unreadCount: 0,
           updatedAt: now,
+          ...chatReplySlaData(queue, now),
         },
       });
     } else if (status || aduanId !== undefined) {
@@ -288,6 +306,7 @@ export async function POST(req: NextRequest) {
         where: { id: queueId },
         data: {
           ...(status ? { status } : {}),
+          ...(status === "RESOLVED" ? { waitingSince: null } : {}),
           ...(aduanId !== undefined ? { aduanId: aduanId || null } : {}),
           updatedAt: now,
         },

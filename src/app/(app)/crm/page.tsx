@@ -37,6 +37,15 @@ import { TicketDrawer } from "@/components/dashboard/TicketDrawer";
 type ChannelKey = "ALL" | "WHATSAPP" | "INSTAGRAM" | "FACEBOOK" | "MOBILE";
 type StatusFilterKey = "ALL" | "OPEN" | "IN_PROGRESS" | "RESOLVED";
 
+function formatTunggu(ms: number): string {
+  const menit = Math.max(0, Math.round(ms / 60_000));
+  if (menit < 1) return "<1 mnt";
+  if (menit < 60) return `${menit} mnt`;
+  const jam = Math.floor(menit / 60);
+  if (jam < 24) return `${jam} j ${menit % 60} mnt`;
+  return `${Math.floor(jam / 24)} hr ${jam % 24} j`;
+}
+
 interface CrmQueueItem {
   id: string;
   phone: string;
@@ -52,6 +61,7 @@ interface CrmQueueItem {
   lastAdminMessage: string | null;
   lastAdminAt: string | null;
   windowExpiresAt: string | null;
+  waitingSince: string | null;
   updatedAt: string;
   messages?: Array<{
     id: string;
@@ -332,6 +342,19 @@ export default function CrmPage() {
   const [deliveryToast, setDeliveryToast] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
+  const [sla, setSla] = useState<{
+    targetMenit: number;
+    menunggu: number;
+    lewat: number;
+    rataBalasDetik: number | null;
+    rataBalasPertamaDetik: number | null;
+  } | null>(null);
+  const [onlyWaiting, setOnlyWaiting] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
   const [channelFilter, setChannelFilter] = useState<ChannelKey>("ALL");
   const [statusFilter, setStatusFilter] = useState<StatusFilterKey>("ALL");
   const [showInfoPanel, setShowInfoPanel] = useState(true);
@@ -382,6 +405,7 @@ export default function CrmPage() {
           const list = (json.queues || []) as CrmQueueItem[];
           setQueues(list);
           if (json.channelCounts) setChannelCounts(json.channelCounts);
+          if (json.sla) setSla(json.sla);
           setSelectedQueueId((prev) => {
             if (prev && list.some((q) => q.id === prev)) return prev;
             return list.length > 0 ? list[0].id : null;
@@ -556,6 +580,11 @@ export default function CrmPage() {
     });
   }, [queues, channelFilter, statusFilter, search]);
 
+  const visibleQueues = useMemo(
+    () => (onlyWaiting ? filteredQueues.filter((q) => q.waitingSince && q.status !== "RESOLVED") : filteredQueues),
+    [filteredQueues, onlyWaiting]
+  );
+
   const activeChannelMeta = selectedQueue ? CHANNEL_META[selectedQueue.channel] : null;
 
   return (
@@ -701,9 +730,34 @@ export default function CrmPage() {
           </div>
         </div>
 
+        {sla && (
+          <div className="px-3.5 py-2.5 border-b border-line flex items-center gap-2 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setOnlyWaiting((v) => !v)}
+              aria-pressed={onlyWaiting}
+              title={`Target balasan ${sla.targetMenit} menit`}
+              className={`h-7 px-2.5 rounded-md border font-semibold tabular transition-colors ${
+                onlyWaiting
+                  ? "bg-fg text-bg border-transparent"
+                  : sla.lewat > 0
+                  ? "border-rose-500/30 bg-rose-500/10 text-rose-500"
+                  : sla.menunggu > 0
+                  ? "border-amber-500/30 bg-amber-500/10 text-amber-600"
+                  : "border-line bg-surface-2 text-fg-2"
+              }`}
+            >
+              {sla.menunggu} menunggu{sla.lewat > 0 ? ` · ${sla.lewat} lewat ${sla.targetMenit} mnt` : ""}
+            </button>
+            <span className="ml-auto text-fg-3 tabular truncate">
+              Rata-rata balas {sla.rataBalasDetik === null ? "–" : formatTunggu(sla.rataBalasDetik * 1000)}
+            </span>
+          </div>
+        )}
+
         {/* Thread List */}
         <div className="flex-1 overflow-y-auto divide-y divide-[color:var(--c-line)]">
-          {filteredQueues.length === 0 ? (
+          {visibleQueues.length === 0 ? (
             <div className="py-16 px-6 text-center space-y-2">
               <div className="w-10 h-10 rounded-xl bg-surface-2 border border-line flex items-center justify-center mx-auto text-fg-3">
                 <MessageSquare className="w-4 h-4" />
@@ -714,7 +768,10 @@ export default function CrmPage() {
               </p>
             </div>
           ) : (
-            filteredQueues.map((item) => {
+            visibleQueues.map((item) => {
+              const tungguMs =
+                item.waitingSince && item.status !== "RESOLVED" ? nowTick - new Date(item.waitingSince).getTime() : null;
+              const lewatSla = tungguMs !== null && sla !== null && tungguMs > sla.targetMenit * 60_000;
               const isSelected = selectedQueueId === item.id;
               const chMeta = CHANNEL_META[item.channel];
               const lastMsg = item.messages?.[0] || null;
@@ -774,9 +831,16 @@ export default function CrmPage() {
                       ) : null}
                     </div>
 
-                    {item.aduanId && (
-                      <div className="mt-1">
-                        <span className="font-mono text-[10px] text-fg-3">#{item.aduanId}</span>
+                    {(item.aduanId || tungguMs !== null) && (
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] text-fg-3">{item.aduanId ? `#${item.aduanId}` : ""}</span>
+                        {tungguMs !== null && (
+                          <span
+                            className={`text-[10px] font-semibold tabular ${lewatSla ? "text-rose-500" : "text-amber-600"}`}
+                          >
+                            Menunggu {formatTunggu(tungguMs)}
+                          </span>
+                        )}
                       </div>
                     )}
                   </div>

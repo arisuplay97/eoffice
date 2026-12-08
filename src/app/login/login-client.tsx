@@ -2,23 +2,20 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import Image from "next/image";
 import {
   AlertCircle,
   ArrowRight,
   Building2,
   Check,
   ChevronDown,
-  Droplets,
   Eye,
   EyeOff,
   Loader2,
   Lock,
-  Moon,
   Search,
-  Sun,
 } from "lucide-react";
-import { useTheme } from "@/components/ThemeProvider";
+import { LoginScene } from "./login-scene";
 
 interface AccountOption {
   value: string;
@@ -63,7 +60,6 @@ export default function LoginClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "/dashboard";
-  const { theme, toggleTheme } = useTheme();
 
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
@@ -193,367 +189,140 @@ export default function LoginClient() {
   }
 
   return (
-    <div
-      className={`relative min-h-screen w-full overflow-hidden flex flex-col justify-between select-none transition-colors duration-500 ${
-        theme === "dark"
-          ? "bg-gradient-to-br from-[#040B18] via-[#081A38] to-[#051024] text-white"
-          : "bg-gradient-to-br from-[#0B2559] via-[#0F3878] to-[#081D47] text-white"
-      }`}
-    >
-      {/* ================= AMBIENT SAAS FLUID LIGHT & WAVE ANIMATION ================= */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-        {/* Slow Drifting Luminous Aurora Orbs */}
-        <motion.div
-          animate={{
-            x: [0, 48, -24, 0],
-            y: [0, -36, 28, 0],
-            scale: [1, 1.08, 0.96, 1],
-          }}
-          transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute -top-40 -left-24 w-[640px] h-[640px] rounded-full blur-[120px] opacity-40"
-          style={{
-            background:
-              "radial-gradient(circle, rgba(56,189,248,0.55) 0%, rgba(37,99,235,0.25) 50%, transparent 72%)",
-          }}
-        />
-        <motion.div
-          animate={{
-            x: [0, -52, 30, 0],
-            y: [0, 40, -30, 0],
-            scale: [1, 0.94, 1.1, 1],
-          }}
-          transition={{ duration: 24, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute -bottom-48 right-0 w-[680px] h-[680px] rounded-full blur-[130px] opacity-35"
-          style={{
-            background:
-              "radial-gradient(circle, rgba(14,165,233,0.5) 0%, rgba(99,102,241,0.28) 48%, transparent 72%)",
-          }}
-        />
+    <div className="lg-root relative min-h-[100dvh] w-full overflow-hidden">
+      <LoginScene />
 
-        {/* Animated Hydrodynamic Silk Wave Ribbons (Stripe / Linear SaaS Grade) */}
-        <svg
-          viewBox="0 0 1440 900"
-          fill="none"
-          preserveAspectRatio="none"
-          className="absolute inset-0 w-full h-full opacity-55"
-        >
-          <defs>
-            <linearGradient id="ribbon-a" x1="0%" y1="20%" x2="100%" y2="80%">
-              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0" />
-              <stop offset="35%" stopColor="#38BDF8" stopOpacity="0.26" />
-              <stop offset="70%" stopColor="#818CF8" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
-            </linearGradient>
-            <linearGradient id="ribbon-b" x1="100%" y1="10%" x2="0%" y2="90%">
-              <stop offset="0%" stopColor="#22D3EE" stopOpacity="0" />
-              <stop offset="45%" stopColor="#38BDF8" stopOpacity="0.2" />
-              <stop offset="80%" stopColor="#2563EB" stopOpacity="0.15" />
-              <stop offset="100%" stopColor="#2563EB" stopOpacity="0" />
-            </linearGradient>
-            <linearGradient id="stroke-glow" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#7DD3FC" stopOpacity="0" />
-              <stop offset="50%" stopColor="#BAE6FD" stopOpacity="0.45" />
-              <stop offset="100%" stopColor="#7DD3FC" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-
-          <motion.path
-            animate={{
-              d: [
-                "M-120 560 C 260 410, 620 710, 1040 500 C 1260 390, 1420 450, 1600 380 L 1600 960 L -120 960 Z",
-                "M-120 520 C 300 640, 680 380, 1080 540 C 1290 620, 1440 420, 1600 440 L 1600 960 L -120 960 Z",
-                "M-120 560 C 260 410, 620 710, 1040 500 C 1260 390, 1420 450, 1600 380 L 1600 960 L -120 960 Z",
-              ],
-            }}
-            transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
-            fill="url(#ribbon-a)"
-          />
-
-          <motion.path
-            animate={{
-              d: [
-                "M-120 670 C 340 540, 740 780, 1140 600 C 1320 520, 1460 580, 1600 520 L 1600 960 L -120 960 Z",
-                "M-120 630 C 290 740, 710 510, 1110 660 C 1310 730, 1460 540, 1600 570 L 1600 960 L -120 960 Z",
-                "M-120 670 C 340 540, 740 780, 1140 600 C 1320 520, 1460 580, 1600 520 L 1600 960 L -120 960 Z",
-              ],
-            }}
-            transition={{ duration: 22, repeat: Infinity, ease: "easeInOut" }}
-            fill="url(#ribbon-b)"
-          />
-
-          <motion.path
-            animate={{
-              d: [
-                "M-100 540 C 280 390, 640 690, 1060 480 C 1280 370, 1430 430, 1580 360",
-                "M-100 500 C 320 620, 700 360, 1100 520 C 1300 600, 1450 400, 1580 420",
-                "M-100 540 C 280 390, 640 690, 1060 480 C 1280 370, 1430 430, 1580 360",
-              ],
-            }}
-            transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
-            stroke="url(#stroke-glow)"
-            strokeWidth="1.5"
-            fill="none"
-          />
-        </svg>
-
-        {/* Subtle Architectural Dot Matrix Vignette */}
-        <div
-          className="absolute inset-0 opacity-[0.14]"
-          style={{
-            backgroundImage: "radial-gradient(rgba(255,255,255,0.55) 1px, transparent 1px)",
-            backgroundSize: "28px 28px",
-            maskImage: "radial-gradient(ellipse at center, black 35%, transparent 80%)",
-            WebkitMaskImage: "radial-gradient(ellipse at center, black 35%, transparent 80%)",
-          }}
-        />
-      </div>
-
-      {/* ================= TOP BAR ================= */}
-      <header className="relative z-20 w-full max-w-7xl mx-auto px-6 sm:px-10 pt-6 sm:pt-8 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-white/12 backdrop-blur-md border border-white/20 text-sky-300 flex items-center justify-center shadow-[0_8px_28px_rgba(14,165,233,0.28)]">
-            <Droplets className="w-5 h-5" />
+      <div className="relative z-10 mx-auto flex min-h-[100dvh] w-full max-w-[1240px] flex-col px-5 sm:px-10">
+        <header className="lg-rise flex items-center gap-3 pt-6 sm:pt-8">
+          <Image src="/logo.png" alt="" width={40} height={40} className="h-10 w-10 object-contain" priority />
+          <div className="leading-tight">
+            <div className="lg-display text-[16px] font-extrabold">SIAGA TIARA</div>
+            <div className="text-[12px] text-[#5b6b7d]">PERUMDAM Tirta Ardhia Rinjani</div>
           </div>
-          <div>
-            <div className="text-[15px] font-bold tracking-tight text-white leading-tight">
-              SIAGA TIARA
-            </div>
-            <div className="text-[11.5px] text-sky-100/75 leading-tight mt-0.5">
-              PERUMDAM Tirta Ardhia Rinjani
-            </div>
-          </div>
-        </div>
+        </header>
 
-        <button
-          type="button"
-          onClick={toggleTheme}
-          title={theme === "dark" ? "Nuansa Terang" : "Nuansa Gelap"}
-          className="h-9 w-9 rounded-xl bg-white/10 hover:bg-white/16 border border-white/15 text-white/90 flex items-center justify-center backdrop-blur-md transition-colors"
-        >
-          {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-        </button>
-      </header>
-
-      {/* ================= MAIN SAAS STAGE ================= */}
-      <main className="relative z-20 w-full max-w-7xl mx-auto px-6 sm:px-10 py-8 lg:py-12 my-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-        {/* Left Editorial Brand Headline — Pure Typography, ZERO Cards, ZERO Slop */}
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="lg:col-span-7 space-y-5 text-left"
-        >
-          <h1 className="text-3xl sm:text-4xl xl:text-[46px] font-bold tracking-tight leading-[1.14] text-white max-w-xl">
-            SIAGA TIARA —{" "}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-200 via-white to-cyan-200">
-              Layanan Pengaduan Terpadu
-            </span>
-          </h1>
-          <p className="text-sm sm:text-[15.5px] text-sky-100/80 leading-relaxed max-w-md font-normal">
-            Portal kerja resmi penanganan gangguan air minum dan tindak lanjut pelayanan cabang PERUMDAM Tirta Ardhia Rinjani.
-          </p>
-        </motion.div>
-
-        {/* Right Elevated SaaS Sign-In Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 18, scale: 0.985 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.42, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
-          className="lg:col-span-5 w-full max-w-[420px] mx-auto lg:ml-auto lg:mr-0"
-        >
-          <div
-            className={`relative rounded-2xl p-7 sm:p-8 transition-colors select-text ${
-              theme === "dark"
-                ? "bg-[#0B1526]/88 text-slate-100 border border-white/12 shadow-[0_28px_80px_rgba(0,0,0,0.65)] backdrop-blur-2xl"
-                : "bg-white text-slate-900 border border-white/60 shadow-[0_28px_80px_rgba(4,12,32,0.42)]"
-            }`}
-          >
-            {/* Subtle Top Edge Specular Highlight */}
-            <div className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-sky-400/50 to-transparent" />
-
-            <div className="space-y-1.5 mb-6">
-              <h2
-                className={`text-[21px] font-semibold tracking-tight ${
-                  theme === "dark" ? "text-white" : "text-slate-900"
-                }`}
-              >
-                Masuk ke Akun
-              </h2>
-              <p
-                className={`text-[13px] ${
-                  theme === "dark" ? "text-slate-400" : "text-slate-500"
-                }`}
-              >
-                Pilih unit kerja Anda untuk melanjutkan ke dashboard.
+        <div className="flex flex-1 flex-col items-center gap-7 pb-[176px] pt-6 sm:pb-[240px] lg:flex-row lg:justify-between lg:gap-14 lg:pb-[clamp(150px,14vw,220px)] lg:pt-4">
+          {/* Judul + alur layanan */}
+          <div className="w-full max-w-[400px] lg:max-w-[620px]">
+            <div className="lg-rise" style={{ ["--i" as string]: 1 }}>
+              <h1 className="lg-display text-[28px] font-extrabold leading-[1.1] text-[#0b1f33] sm:text-[34px] lg:max-w-[560px] lg:text-[46px]">
+                Setiap laporan pelanggan ditangani sampai <span className="text-[#0b5cab]">tuntas</span>.
+              </h1>
+              <p className="mt-4 hidden max-w-[460px] text-[15.5px] leading-relaxed text-[#40505f] lg:block">
+                Satu tempat untuk menerima aduan, meneruskannya ke cabang, dan memantau perbaikan di kantor pusat dan 12 cabang
+                Lombok Tengah.
               </p>
             </div>
+          </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Form masuk */}
+          <div className="lg-card lg-rise w-full max-w-[400px] shrink-0 p-6 sm:p-8" style={{ ["--i" as string]: 2 }}>
+            <h2 className="lg-display text-[22px] font-bold text-[#0b1f33]">Masuk ke dashboard</h2>
+            <p className="mt-1.5 text-[13.5px] text-[#5b6b7d]">Pilih unit kerja, lalu masukkan kata sandi.</p>
+
+            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
               {error && (
-                <motion.div
-                  initial={{ opacity: 0, y: -4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-500/12 border border-rose-500/25 text-xs font-medium text-rose-600 dark:text-rose-400"
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 p-3 text-[12.5px] font-medium text-rose-700"
                 >
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{error}</span>
-                </motion.div>
+                </div>
               )}
 
-              {/* Searchable Unit Kerja Selector */}
               <div ref={pickerRef} className="relative">
-                <label
-                  className={`block text-xs font-medium mb-1.5 ${
-                    theme === "dark" ? "text-slate-300" : "text-slate-700"
-                  }`}
-                >
-                  Unit Kerja
-                </label>
+                <label className="mb-1.5 block text-[12.5px] font-medium text-slate-700">Unit kerja</label>
                 <button
                   type="button"
                   disabled={loading}
                   onClick={() => setPickerOpen((v) => !v)}
                   aria-expanded={pickerOpen}
                   aria-haspopup="listbox"
-                  className={`w-full h-11 px-3.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-all ${
-                    theme === "dark"
-                      ? pickerOpen
-                        ? "bg-slate-900/90 border-sky-400/60 ring-2 ring-sky-400/20 text-white"
-                        : "bg-slate-900/65 border-white/12 hover:border-white/25 text-white"
-                      : pickerOpen
-                      ? "bg-white border-sky-500 ring-2 ring-sky-500/15 text-slate-900"
-                      : "bg-slate-50/80 border-slate-200 hover:border-slate-300 text-slate-900"
+                  className={`flex h-12 w-full items-center justify-between gap-2 rounded-xl border bg-white px-3.5 text-left transition-colors ${
+                    pickerOpen
+                      ? "border-[#0B5CAB] ring-2 ring-[#0B5CAB]/15"
+                      : "border-slate-300 hover:border-slate-400"
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Building2
-                      className={`w-4 h-4 shrink-0 ${
-                        theme === "dark" ? "text-sky-400" : "text-sky-600"
-                      }`}
-                    />
-                    <span className="text-[13.5px] font-medium truncate">
-                      {selectedAccount.label}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span
-                      className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] font-semibold ${
-                        theme === "dark"
-                          ? "bg-white/10 text-slate-300"
-                          : "bg-slate-200/80 text-slate-600"
-                      }`}
-                    >
-                      {selectedAccount.roleTag}
-                    </span>
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Building2 className="h-4 w-4 shrink-0 text-slate-400" />
+                    <span className="truncate text-[14px] font-medium text-slate-900">{selectedAccount.label}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-2">
+                    <span className="font-mono text-[11px] text-slate-400">{selectedAccount.roleTag}</span>
                     <ChevronDown
-                      className={`w-4 h-4 opacity-60 transition-transform duration-150 ${
+                      className={`h-4 w-4 text-slate-400 transition-transform duration-150 ${
                         pickerOpen ? "rotate-180" : ""
                       }`}
                     />
-                  </div>
+                  </span>
                 </button>
 
-                <AnimatePresence>
-                  {pickerOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 6, scale: 0.99 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 4, scale: 0.99 }}
-                      transition={{ duration: 0.14 }}
-                      className={`absolute left-0 right-0 mt-1.5 rounded-xl border shadow-2xl z-40 overflow-hidden ${
-                        theme === "dark"
-                          ? "bg-[#0F1B30] border-white/15 text-slate-100"
-                          : "bg-white border-slate-200 text-slate-900"
-                      }`}
-                    >
-                      <div
-                        className={`p-2 border-b ${
-                          theme === "dark" ? "border-white/10" : "border-slate-100"
-                        }`}
-                      >
-                        <div className="relative">
-                          <Search className="w-3.5 h-3.5 opacity-45 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            ref={searchRef}
-                            type="text"
-                            value={accountQuery}
-                            onChange={(e) => setAccountQuery(e.target.value)}
-                            placeholder="Cari unit atau cabang..."
-                            className={`w-full h-8 pl-8 pr-2.5 rounded-lg text-xs outline-none ${
-                              theme === "dark"
-                                ? "bg-white/8 text-white placeholder:text-slate-400"
-                                : "bg-slate-100 text-slate-900 placeholder:text-slate-400"
-                            }`}
-                          />
-                        </div>
+                {pickerOpen && (
+                  <div className="absolute left-0 right-0 z-40 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_16px_40px_-12px_rgba(15,23,42,0.25)]">
+                    <div className="border-b border-slate-100 p-2">
+                      <div className="relative">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                        <input
+                          ref={searchRef}
+                          type="text"
+                          value={accountQuery}
+                          onChange={(e) => setAccountQuery(e.target.value)}
+                          placeholder="Cari unit atau cabang"
+                          className="h-8 w-full rounded-md bg-slate-100 pl-8 pr-2.5 text-[12.5px] text-slate-900 outline-none placeholder:text-slate-400"
+                        />
                       </div>
-
-                      <div className="max-h-56 overflow-y-auto p-1.5 space-y-2" role="listbox">
-                        {groupedAccounts.length === 0 ? (
-                          <div className="py-6 text-center text-xs opacity-60">
-                            Unit kerja tidak ditemukan.
-                          </div>
-                        ) : (
-                          groupedAccounts.map((grp) => (
-                            <div key={grp.label}>
-                              <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider opacity-50">
-                                {grp.label}
-                              </div>
-                              <div className="space-y-0.5">
-                                {grp.items.map((opt) => {
-                                  const isSel = opt.value === username;
-                                  return (
-                                    <button
-                                      key={opt.value}
-                                      type="button"
-                                      role="option"
-                                      aria-selected={isSel}
-                                      onClick={() => {
-                                        setUsername(opt.value);
-                                        setPickerOpen(false);
-                                      }}
-                                      className={`w-full px-2.5 py-2 rounded-lg text-left flex items-center justify-between gap-2 text-xs transition-colors ${
-                                        isSel
-                                          ? theme === "dark"
-                                            ? "bg-sky-500/20 text-sky-300 font-semibold"
-                                            : "bg-sky-50 text-sky-700 font-semibold"
-                                          : theme === "dark"
-                                          ? "text-slate-300 hover:bg-white/8 hover:text-white"
-                                          : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-                                      }`}
-                                    >
-                                      <span className="truncate">{opt.label}</span>
-                                      <span className="flex items-center gap-1.5 shrink-0">
-                                        <span className="font-mono text-[10px] opacity-60">
-                                          {opt.roleTag}
-                                        </span>
-                                        {isSel && <Check className="w-3.5 h-3.5 text-sky-500" />}
-                                      </span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
+                    </div>
+                    <div className="max-h-56 space-y-2 overflow-y-auto p-1.5" role="listbox">
+                      {groupedAccounts.length === 0 ? (
+                        <div className="py-6 text-center text-[12.5px] text-slate-500">Unit kerja tidak ditemukan.</div>
+                      ) : (
+                        groupedAccounts.map((grp) => (
+                          <div key={grp.label}>
+                            <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+                              {grp.label}
                             </div>
-                          ))
-                        )}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                            {grp.items.map((opt) => {
+                              const isSel = opt.value === username;
+                              return (
+                                <button
+                                  key={opt.value}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={isSel}
+                                  onClick={() => {
+                                    setUsername(opt.value);
+                                    setPickerOpen(false);
+                                  }}
+                                  className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors ${
+                                    isSel
+                                      ? "bg-slate-100 font-semibold text-slate-900"
+                                      : "text-slate-700 hover:bg-slate-50"
+                                  }`}
+                                >
+                                  <span className="truncate">{opt.label}</span>
+                                  <span className="flex shrink-0 items-center gap-1.5">
+                                    <span className="font-mono text-[10.5px] text-slate-400">{opt.roleTag}</span>
+                                    {isSel && <Check className="h-3.5 w-3.5 text-[#0B5CAB]" />}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* Discreet Password Field (Zero mention of PIN!) */}
               <div>
-                <label
-                  htmlFor="login-secret"
-                  className={`block text-xs font-medium mb-1.5 ${
-                    theme === "dark" ? "text-slate-300" : "text-slate-700"
-                  }`}
-                >
-                  Kata Sandi
+                <label htmlFor="login-secret" className="mb-1.5 block text-[12.5px] font-medium text-slate-700">
+                  Kata sandi
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 opacity-45 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <input
                     id="login-secret"
                     type={showPassword ? "text" : "password"}
@@ -562,82 +331,55 @@ export default function LoginClient() {
                     placeholder="Masukkan kata sandi"
                     autoComplete="current-password"
                     disabled={loading}
-                    className={`w-full h-11 pl-10 pr-10 rounded-xl border text-[13.5px] outline-none transition-all ${
-                      theme === "dark"
-                        ? "bg-slate-900/65 border-white/12 focus:border-sky-400/60 focus:ring-2 focus:ring-sky-400/20 text-white placeholder:text-slate-500"
-                        : "bg-slate-50/80 border-slate-200 focus:bg-white focus:border-sky-500 focus:ring-2 focus:ring-sky-500/15 text-slate-900 placeholder:text-slate-400"
-                    }`}
+                    className="h-12 w-full rounded-xl border border-slate-300 bg-white pl-10 pr-10 text-[16px] sm:text-[14px] text-slate-900 outline-none transition-colors placeholder:text-slate-400 hover:border-slate-400 focus:border-[#0B5CAB] focus:ring-2 focus:ring-[#0B5CAB]/15"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    tabIndex={-1}
                     aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 opacity-55 hover:opacity-100 transition-opacity"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-slate-400 transition-colors hover:text-slate-700"
                   >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
               </div>
 
-              {/* Ingat Saya Checkbox */}
-              <div className="flex items-center justify-between pt-0.5">
-                <label className="inline-flex items-center gap-2.5 cursor-pointer select-none group">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="sr-only"
-                  />
-                  <span
-                    className={`w-4 h-4 rounded-[5px] border flex items-center justify-center transition-all ${
-                      rememberMe
-                        ? "bg-sky-500 border-sky-500 text-white shadow-[0_2px_8px_rgba(14,165,233,0.4)]"
-                        : theme === "dark"
-                        ? "bg-slate-900/70 border-white/20 group-hover:border-white/40"
-                        : "bg-white border-slate-300 group-hover:border-slate-400"
-                    }`}
-                  >
-                    {rememberMe && <Check className="w-3 h-3 stroke-[2.6]" />}
-                  </span>
-                  <span
-                    className={`text-xs font-medium ${
-                      theme === "dark" ? "text-slate-300" : "text-slate-600"
-                    }`}
-                  >
-                    Ingat saya
-                  </span>
-                </label>
-              </div>
+              <label className="flex cursor-pointer select-none items-center gap-2.5 text-[13px] text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 accent-[#0B5CAB]"
+                />
+                Ingat saya selama 60 hari
+              </label>
 
-              {/* Primary SaaS Submit Button */}
               <button
                 type="submit"
                 disabled={loading}
-                className="group relative w-full h-11 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 active:scale-[0.99] text-white text-[13.5px] font-semibold shadow-[0_10px_24px_-6px_rgba(14,165,233,0.5)] flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+                className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0B5CAB] text-[14px] font-semibold text-white transition-colors hover:bg-[#094C8E] active:bg-[#083F77] disabled:opacity-60"
               >
                 {loading ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Memproses...</span>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Memproses
                   </>
                 ) : (
                   <>
-                    <span>Masuk</span>
-                    <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" />
+                    Masuk
+                    <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
                   </>
                 )}
               </button>
             </form>
-          </div>
-        </motion.div>
-      </main>
 
-      {/* ================= MINIMAL FOOTER ================= */}
-      <footer className="relative z-20 w-full max-w-7xl mx-auto px-6 sm:px-10 pb-6 text-xs text-sky-100/55 flex items-center justify-between">
-        <span>© {new Date().getFullYear()} PERUMDAM Tirta Ardhia Rinjani</span>
-        <span>SIAGA TIARA</span>
-      </footer>
+            <p className="mt-6 border-t border-slate-100 pt-4 text-[12px] leading-relaxed text-slate-500">
+              Lupa kata sandi? Hubungi Admin Pusat untuk mengatur ulang.
+            </p>
+          </div>
+        </div>
+
+      </div>
     </div>
   );
 }

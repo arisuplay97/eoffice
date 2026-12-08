@@ -1,50 +1,36 @@
+import { markChatWaiting } from "@/lib/chat-sla";
 import crypto from "node:crypto";
-import { StatusAduan, TipeDokumentasi } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { getWitaClockParts, normalizePhone, phoneLookupVariants } from "@/lib/phone";
+import { checkAndMarkDedup, incrementRateLimit, isBlockedKey, setBlockKey } from "@/lib/rate-limit";
+import { checkBusinessHours, getRuntimeSettingBool, getRuntimeSettingNumber } from "@/lib/settings";
+import { extractAduanIdFromText, extractCoordinatesFromText } from "@/lib/aduan-rules";
+import { sendKiriminInteractiveList, sendKiriminReplyButtons, sendKiriminText, sendKiriminTyping } from "@/lib/kirimin";
 import {
-  formatWitaDateTime,
-  getWitaClockParts,
-  normalizeNoPelanggan,
-  normalizePhone,
-  phoneLookupVariants,
-} from "@/lib/phone";
+  isAdminRequest,
+  isBuatAduanCommand,
+  isCancelCommand,
+  isCekStatusCommand,
+  isCekTagihanCommand,
+  isInfoLayananCommand,
+  isLihatFotoCommand,
+  isMainMenuOpeningText,
+  matchInfoLayananPage,
+} from "@/lib/wa-keywords";
+import { clearSessionState, getSessionState, setSessionState } from "@/lib/wa-shared";
+import { handleStaffWhatsAppMessage } from "@/lib/wa-staff-flow";
 import {
-  checkAndMarkDedup,
-  checkRateLimit,
-  incrementRateLimit,
-  isBlockedKey,
-  setBlockKey,
-} from "@/lib/rate-limit";
-import {
-  checkBusinessHours,
-  getRuntimeSettingBool,
-  getRuntimeSettingNumber,
-} from "@/lib/settings";
-import {
-  extractAduanIdFromText,
-  extractCoordinatesFromText,
-  findMatchingBlockingPengumuman,
-  normalizeJenisGangguan,
-  normalizeStatusInput,
-  resolveCabang,
-  TIPE_DOKUMENTASI_LABELS,
-} from "@/lib/aduan-rules";
-import {
-  AduanDomainError,
-  countActiveAduanByPhone,
-  createAduan,
-  findAduanByFlexibleId,
-  updateAduanStatus,
-  uploadAduanDocumentation,
-} from "@/lib/aduan-service";
-import {
-  sendKiriminInteractiveList,
-  sendKiriminReplyButtons,
-  sendKiriminText,
-} from "@/lib/kirimin";
-import { formatBillingWhatsAppReply, lookupCustomerBilling } from "@/lib/billing";
-import { JENIS_GANGGUAN_LABELS, STATUS_LABELS } from "@/lib/constants";
-import { calculateSlaInfo, isStatusAktif } from "@/lib/sla";
+  FAST_STATES,
+  handleAduanDraft,
+  handleAwaitId,
+  handleBillingInput,
+  replyStatusById,
+  sendLihatFoto,
+  startBuatAduan,
+  startCekStatus,
+  startCekTagihan,
+  tryStartAduanFromFreeText,
+} from "@/lib/wa-customer-flow";
 
 /**
  * SIAGA TIARA WhatsApp Bot Engine — Kirimin.id Webhook + State Machine V12.13
@@ -144,10 +130,13 @@ export function parseKiriminWebhookPayload(body: Record<string, unknown>): Parse
     pickStr([data, customerObj, body], ["customer_name", "push_name", "pushName", "name", "senderName"]) ||
     "Pelanggan";
 
-  const interactiveId = pickStr(
-    [data, listReply, buttonReply, contentObj, body],
-    ["list_reply_id", "button_reply_id", "reply_id", "selected_id", "interactive_id", "id"]
-  );
+  // "id" generik hanya diambil dari objek balasan list/tombol; data.id & body.id adalah ID pesan/event.
+  const interactiveId =
+    pickStr([listReply, buttonReply], ["id", "list_reply_id", "button_reply_id", "reply_id", "selected_id"]) ||
+    pickStr(
+      [data, contentObj, body],
+      ["list_reply_id", "button_reply_id", "reply_id", "selected_id", "interactive_id"]
+    );
   const interactiveTitle = pickStr([listReply, buttonReply, contentObj], ["title", "text"]);
 
   // Media extraction (Image & Video)
@@ -244,46 +233,6 @@ export function parseKiriminWebhookPayload(body: Record<string, unknown>): Parse
 }
 
 // =====================================================================
-// SESSION HELPERS (PostgreSQL WhatsAppSession)
-// =====================================================================
-
-interface SessionData {
-  [key: string]: unknown;
-}
-
-async function getSessionState(phone: string): Promise<{ state: string; data: SessionData; updatedAt: Date | null }> {
-  const row = await prisma.whatsAppSession.findUnique({ where: { phone } });
-  if (!row) return { state: "MAIN", data: {}, updatedAt: null };
-
-  // Auto-expire idle sessions (ADMIN_HANDOFF = 24h in V12.5, others = 15 min)
-  const ttlMs = row.state === "ADMIN_HANDOFF" ? 24 * 3600 * 1000 : 15 * 60 * 1000;
-  if (Date.now() - row.updatedAt.getTime() > ttlMs) {
-    await prisma.whatsAppSession.delete({ where: { phone } }).catch(() => {});
-    return { state: "MAIN", data: {}, updatedAt: null };
-  }
-
-  let data: SessionData = {};
-  try {
-    data = JSON.parse(row.dataJson || "{}");
-  } catch {
-    data = {};
-  }
-  return { state: row.state, data, updatedAt: row.updatedAt };
-}
-
-async function setSessionState(phone: string, state: string, data: SessionData = {}) {
-  await prisma.whatsAppSession.upsert({
-    where: { phone },
-    update: { state, dataJson: JSON.stringify(data) },
-    create: { phone, state, dataJson: JSON.stringify(data) },
-  });
-}
-
-async function clearSessionState(phone: string) {
-  await prisma.whatsAppSession.delete({ where: { phone } }).catch(() => {});
-}
-
-// =====================================================================
 // INFO LAYANAN CONTENT (8 Halaman Resmi PERUMDAM TIARA)
 // =====================================================================
 
@@ -377,6 +326,8 @@ async function enterAdminHandoff(
       unreadCount: 1,
     },
   });
+
+  await markChatWaiting(queue.id, now);
 
   await prisma.crmMessage.create({
     data: {
@@ -483,258 +434,6 @@ async function sendPelangganMainMenu(phone: string, customerName: string, showAd
 }
 
 // =====================================================================
-// PETUGAS / ADMIN / DIREKSI WHATSAPP FLOWS
-// =====================================================================
-
-async function handlePetugasOrAdminFlow(
-  inbound: ParsedWhatsAppInbound,
-  petugas: {
-    id: string;
-    nama: string;
-    noHp: string;
-    role: string;
-    cabangId: string;
-    cabang: { id: string; kode: string; nama: string; wilayah: string };
-  }
-): Promise<{ reply: string; action: string }> {
-  const isDireksi = /direksi|direktur|dirut|manajemen|executive/i.test(
-    `${petugas.role} ${petugas.cabang.nama} ${petugas.nama}`
-  );
-  const isAdmin = isDireksi || /admin|pusat/i.test(`${petugas.role} ${petugas.cabang.nama}`);
-  const session = await getSessionState(inbound.phone);
-  const textLower = inbound.text.toLowerCase().trim();
-  const choice = inbound.interactiveId || textLower;
-
-  // Global reset to menu
-  if (/^(menu|menu petugas|menu admin|halo|hai|start|batal)$/i.test(textLower) || choice === "PETUGAS_MENU") {
-    await clearSessionState(inbound.phone);
-    if (isDireksi && !textLower.includes("petugas")) {
-      const [totalBulan, aktif, selesai] = await Promise.all([
-        prisma.aduan.count(),
-        prisma.aduan.count({ where: { status: { notIn: [StatusAduan.SELESAI, StatusAduan.BATAL] } } }),
-        prisma.aduan.count({ where: { status: StatusAduan.SELESAI } }),
-      ]);
-      const reply = [
-        `📊 *RINGKASAN EKSEKUTIF DIREKSI — SIAGA TIARA*`,
-        `Total Aduan Tercatat: *${totalBulan}*`,
-        `Sedang Aktif/Ditangani: *${aktif}*`,
-        `Terselesaikan: *${selesai}*`,
-        ``,
-        `Ketik *rekap* untuk rekap harian, *daftar* untuk aduan aktif, atau kirim *ID Tiket* untuk melihat detail.`,
-      ].join("\n");
-      await sendKiriminText(inbound.phone, reply, { messageType: "DIREKSI_SUMMARY" });
-      return { reply, action: "DIREKSI_SUMMARY" };
-    }
-
-    const body = `👷 *MENU ${isAdmin ? "ADMIN PUSAT" : "PETUGAS"} — ${petugas.cabang.nama}*\nHalo *${petugas.nama}*, pilih menu atau langsung kirim perintah seperti:\n• \`PRY7K2A respon\` (+ foto)\n• \`PRY7K2A selesai\` (+ foto)`;
-    const rows = [
-      { id: "PETUGAS_DAFTAR", title: "1. Daftar Aduan Aktif", description: "Lihat aduan yang belum selesai" },
-      { id: "PETUGAS_CARI", title: "2. Cari Aduan", description: "Cari berdasarkan ID / No HP" },
-      ...(isAdmin
-        ? [{ id: "ADMIN_REKAP_HARI_INI", title: "3. Rekap Hari Ini", description: "Ringkasan aduan masuk hari ini" }]
-        : []),
-    ];
-    await sendKiriminInteractiveList(inbound.phone, body, "Pilih Menu", [{ title: "Menu Petugas", rows }], body);
-    return { reply: body, action: "PETUGAS_MENU" };
-  }
-
-  // Handle PETUGAS_AWAIT_PHOTO (after text command or status prompt)
-  if (session.state === "PETUGAS_AWAIT_PHOTO" && inbound.mediaUrl) {
-    const aduanId = String(session.data.aduanId || "");
-    const tipeFoto = String(session.data.tipeFoto || "FOTO_PROSES") as TipeDokumentasi;
-    const caption = inbound.mediaCaption || String(session.data.catatan || "");
-
-    const res = await uploadAduanDocumentation({
-      aduanId,
-      tipeFoto,
-      remoteUrl: inbound.mediaUrl,
-      caption,
-      actorNama: petugas.nama,
-      source: "WA_PETUGAS",
-      lockedCabangId: isAdmin ? null : petugas.cabangId,
-    });
-    await clearSessionState(inbound.phone);
-    const statusText = res.autoTransitionedTo
-      ? STATUS_LABELS[res.autoTransitionedTo]
-      : "Tersimpan";
-    const reply = `✅ *${TIPE_DOKUMENTASI_LABELS[tipeFoto]}* untuk tiket *${aduanId}* berhasil disimpan.\nStatus tiket: *${statusText}*`;
-    await sendKiriminText(inbound.phone, reply, { messageType: "PETUGAS_FOTO_SAVED" });
-    return { reply, action: "PETUGAS_FOTO_SAVED" };
-  }
-
-  // Direct Semi-AI command (with ID + status keyword, optional photo)
-  const detectedId = extractAduanIdFromText(inbound.text);
-  const detectedStatus = normalizeStatusInput(inbound.text);
-
-  if (detectedId && (detectedStatus || inbound.mediaUrl)) {
-    const aduan = await findAduanByFlexibleId(detectedId);
-    if (!aduan) {
-      const reply = `⚠️ Tiket *${detectedId}* tidak ditemukan.`;
-      await sendKiriminText(inbound.phone, reply, { messageType: "PETUGAS_NOT_FOUND" });
-      return { reply, action: "PETUGAS_NOT_FOUND" };
-    }
-    if (!isAdmin && aduan.cabangId !== petugas.cabangId) {
-      const reply = `⛔ Tiket *${aduan.id}* milik *${aduan.cabang.nama}*, di luar wilayah akses Anda.`;
-      await sendKiriminText(inbound.phone, reply, { messageType: "PETUGAS_FORBIDDEN" });
-      return { reply, action: "PETUGAS_FORBIDDEN" };
-    }
-
-    // Photo attached -> upload + immediate auto-status (V12.5 PETUGAS_CONFIRM_AFTER_PHOTO=TIDAK)
-    if (inbound.mediaUrl) {
-      const tipeFoto =
-        detectedStatus === StatusAduan.SELESAI
-          ? TipeDokumentasi.FOTO_SELESAI
-          : detectedStatus === StatusAduan.DIRESPONS
-          ? TipeDokumentasi.FOTO_RESPONS
-          : TipeDokumentasi.FOTO_PROSES;
-
-      const uploadRes = await uploadAduanDocumentation({
-        aduanId: aduan.id,
-        tipeFoto,
-        remoteUrl: inbound.mediaUrl,
-        caption: inbound.text,
-        actorNama: petugas.nama,
-        source: "WA_PETUGAS",
-      });
-
-      // Also apply explicit status if it's KENDALA/PROSES/DITUNDA/DALAM_PENGERJAAN
-      if (
-        detectedStatus &&
-        detectedStatus !== StatusAduan.DIRESPONS &&
-        detectedStatus !== StatusAduan.SELESAI
-      ) {
-        await updateAduanStatus({
-          aduanId: aduan.id,
-          status: detectedStatus,
-          catatan: inbound.text,
-          actorNama: petugas.nama,
-          source: "WA_PETUGAS",
-        });
-      }
-
-      const finalStatus = uploadRes.autoTransitionedTo || detectedStatus || aduan.status;
-      const reply = `✅ Foto & update tiket *${aduan.id}* berhasil dicatat oleh *${petugas.nama}*.\nStatus terbaru: *${STATUS_LABELS[finalStatus]}*`;
-      await sendKiriminText(inbound.phone, reply, { messageType: "PETUGAS_UPDATE_STATUS_OK" });
-      return { reply, action: "PETUGAS_UPDATE_STATUS_OK" };
-    }
-
-    // Text-only command: enforce photo for DIRESPONS / SELESAI
-    if (detectedStatus === StatusAduan.DIRESPONS || detectedStatus === StatusAduan.SELESAI) {
-      const tipeFoto =
-        detectedStatus === StatusAduan.SELESAI
-          ? TipeDokumentasi.FOTO_SELESAI
-          : TipeDokumentasi.FOTO_RESPONS;
-      await setSessionState(inbound.phone, "PETUGAS_AWAIT_PHOTO", {
-        aduanId: aduan.id,
-        tipeFoto,
-        catatan: inbound.text,
-      });
-      const reply = `📸 Untuk mengubah tiket *${aduan.id}* ke *${STATUS_LABELS[detectedStatus]}*, silakan kirim *${TIPE_DOKUMENTASI_LABELS[tipeFoto]}* sekarang (tanpa caption juga bisa).`;
-      await sendKiriminText(inbound.phone, reply, { messageType: "PETUGAS_NEED_PHOTO" });
-      return { reply, action: "PETUGAS_NEED_PHOTO" };
-    }
-
-    if (detectedStatus) {
-      await updateAduanStatus({
-        aduanId: aduan.id,
-        status: detectedStatus,
-        catatan: inbound.text,
-        actorNama: petugas.nama,
-        source: "WA_PETUGAS",
-      });
-      const reply = `✅ Status tiket *${aduan.id}* diperbarui ke *${STATUS_LABELS[detectedStatus]}* oleh *${petugas.nama}*.`;
-      await sendKiriminText(inbound.phone, reply, { messageType: "PETUGAS_UPDATE_STATUS_OK" });
-      return { reply, action: "PETUGAS_UPDATE_STATUS_OK" };
-    }
-  }
-
-  // Daftar Aduan Aktif
-  if (choice === "PETUGAS_DAFTAR" || textLower === "1" || textLower.includes("daftar")) {
-    const items = await prisma.aduan.findMany({
-      where: {
-        ...(isAdmin ? {} : { cabangId: petugas.cabangId }),
-        status: { notIn: [StatusAduan.SELESAI, StatusAduan.BATAL] },
-      },
-      include: { cabang: { select: { nama: true } } },
-      orderBy: { waktuMasuk: "desc" },
-      take: 10,
-    });
-
-    const reply =
-      items.length === 0
-        ? `✅ Tidak ada aduan aktif saat ini${isAdmin ? "" : ` untuk ${petugas.cabang.nama}`}.`
-        : `📋 *DAFTAR ADUAN AKTIF (${items.length})*\n\n` +
-          items
-            .map(
-              (a, idx) =>
-                `${idx + 1}. *${a.id}* [${STATUS_LABELS[a.status]}]\n` +
-                `   ${a.namaPelanggan} • ${JENIS_GANGGUAN_LABELS[a.jenisGangguan]}\n` +
-                `   ${a.cabang.nama} • ${formatWitaDateTime(a.waktuMasuk)}`
-            )
-            .join("\n\n") +
-          `\n\n_Kirim ID Tiket + aksi (mis. \`${items[0].id} respon\` + foto) untuk update cepat._`;
-    await sendKiriminText(inbound.phone, reply, { messageType: "PETUGAS_LIST" });
-    return { reply, action: "PETUGAS_LIST" };
-  }
-
-  // Rekap Hari Ini (Admin/Direksi)
-  if (choice === "ADMIN_REKAP_HARI_INI" || textLower === "3" || textLower.includes("rekap")) {
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
-    const todayRows = await prisma.aduan.findMany({
-      where: {
-        waktuMasuk: { gte: startOfDay },
-        ...(isAdmin ? {} : { cabangId: petugas.cabangId }),
-      },
-    });
-    const baru = todayRows.filter((a) => a.status === StatusAduan.BARU).length;
-    const selesai = todayRows.filter((a) => a.status === StatusAduan.SELESAI).length;
-    const proses = todayRows.length - baru - selesai;
-    const reply = [
-      `📈 *REKAP ADUAN HARI INI*`,
-      `Total Masuk: *${todayRows.length}*`,
-      `• Baru: ${baru}`,
-      `• Diproses/Aktif: ${proses}`,
-      `• Selesai: ${selesai}`,
-    ].join("\n");
-    await sendKiriminText(inbound.phone, reply, { messageType: "ADMIN_REKAP" });
-    return { reply, action: "ADMIN_REKAP" };
-  }
-
-  // Ticket detail lookup by ID
-  if (detectedId) {
-    const aduan = await findAduanByFlexibleId(detectedId);
-    if (!aduan) {
-      const reply = `⚠️ Tiket *${detectedId}* tidak ditemukan.`;
-      await sendKiriminText(inbound.phone, reply, { messageType: "PETUGAS_NOT_FOUND" });
-      return { reply, action: "PETUGAS_NOT_FOUND" };
-    }
-    const sla = calculateSlaInfo(aduan);
-    const reply = [
-      `🔎 *DETAIL TIKET ${aduan.id}*`,
-      `Status: *${STATUS_LABELS[aduan.status]}* (${sla.statusLabel})`,
-      `Cabang: ${aduan.cabang.nama}`,
-      `Pelanggan: ${aduan.namaPelanggan} (${aduan.noPelanggan})`,
-      `No HP: ${aduan.noHp}`,
-      `Gangguan: ${JENIS_GANGGUAN_LABELS[aduan.jenisGangguan]}`,
-      `Keluhan: ${aduan.keterangan || "-"}`,
-      aduan.lokasiDetail ? `Lokasi: ${aduan.lokasiDetail}` : null,
-      aduan.linkMaps ? `Maps: ${aduan.linkMaps}` : null,
-      ``,
-      `_Kirim foto + caption \`${aduan.id} respon\` atau \`${aduan.id} selesai\` untuk memperbarui tiket._`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-    await sendKiriminText(inbound.phone, reply, { messageType: "PETUGAS_DETAIL" });
-    return { reply, action: "PETUGAS_DETAIL" };
-  }
-
-  const fallback = `👷 Ketik *menu* untuk membuka menu petugas, *daftar* untuk aduan aktif, atau kirim perintah seperti \`PRY7K2A respon\` beserta foto.`;
-  await sendKiriminText(inbound.phone, fallback, { messageType: "PETUGAS_HELP" });
-  return { reply: fallback, action: "PETUGAS_HELP" };
-}
-
-// =====================================================================
 // MASTER WHATSAPP WEBHOOK ORCHESTRATOR
 // =====================================================================
 
@@ -759,6 +458,9 @@ export async function processWhatsAppWebhook(body: Record<string, unknown>): Pro
   if (isDup) {
     return { ok: true, action: "WEBHOOK_DUPLICATE_SKIP", skipped: true };
   }
+
+  // Indikator mengetik: tidak ditunggu, kegagalan diabaikan, sehingga tidak menambah lama balasan.
+  void sendKiriminTyping(inbound.customerId || inbound.phone);
 
   // 3. Log inbound message to WhatsAppLog (also refreshes 24h window!)
   await prisma.whatsAppLog
@@ -795,7 +497,7 @@ export async function processWhatsAppWebhook(body: Record<string, unknown>): Pro
   });
 
   if (petugas) {
-    const res = await handlePetugasOrAdminFlow(inbound, petugas);
+    const res = await handleStaffWhatsAppMessage(inbound, petugas);
     return { ok: true, ...res };
   }
 
@@ -839,57 +541,54 @@ export async function processWhatsAppWebhook(body: Record<string, unknown>): Pro
     }
   }
 
-  // 8. Pelanggan Global Commands
+  // 8. Pelanggan: menu / batal
+  const customerInbound = inbound;
+  const handoff = (context: string) => enterAdminHandoff(inbound, context, false);
+  const inDraft = FAST_STATES.includes(session.state);
+  const isPlainText = !inbound.interactiveId;
+
   if (
-    /^(hubungi admin|admin|cs|operator|chat admin|customer service|manusia)$/i.test(textLower) ||
-    choice === "PAY_ADMIN"
+    choice === "NAV_MENU" ||
+    isCancelCommand(textLower) ||
+    /^(menu|menu utama|home)$/.test(textLower) ||
+    (!inDraft && isPlainText && isMainMenuOpeningText(inbound.text))
   ) {
+    await clearSessionState(inbound.phone);
+    const reply = await sendPelangganMainMenu(inbound.phone, inbound.customerName);
+    return { ok: true, action: "MAIN_MENU", reply };
+  }
+
+  // 9. Hubungi Admin (di tengah draf aduan hanya lewat tombol atau kata persis)
+  const wantsAdmin =
+    choice === "PAY_ADMIN" ||
+    /^(hubungi admin|admin|cs|operator|chat admin|customer service)$/.test(textLower) ||
+    (!inDraft && isPlainText && (isAdminRequest(textLower) || (session.state === "MAIN" && textLower === "5")));
+  if (wantsAdmin) {
     const bh = await checkBusinessHours();
     if (!bh.allowed) {
       const reply = `⏰ ${bh.message}\nAnda tetap dapat menggunakan layanan *Cek Status Aduan*, *Cek Tagihan*, dan *Info Layanan* 24 jam.`;
       await sendKiriminText(inbound.phone, reply, { messageType: "OUTSIDE_HOURS" });
       return { ok: true, action: "OUTSIDE_BUSINESS_HOURS", reply };
     }
-    const handoffRes = await enterAdminHandoff(inbound, "Permintaan Hubungi Admin", false);
-    return { ok: true, ...handoffRes };
+    return { ok: true, ...(await enterAdminHandoff(inbound, "Permintaan Hubungi Admin", false)) };
   }
 
-  if (/^(menu|menu utama|home|batal|cancel|reset|ulang)$/i.test(textLower) || choice === "NAV_MENU") {
-    await clearSessionState(inbound.phone);
-    const reply = await sendPelangganMainMenu(inbound.phone, inbound.customerName);
-    return { ok: true, action: "MAIN_MENU", reply };
+  // 10. Draf aduan berjalan: didahulukan agar isi keluhan tidak dialihkan ke menu lain
+  if (inDraft) {
+    return { ok: true, ...(await handleAduanDraft(customerInbound, session, handoff)) };
   }
 
-  // Direct Cek Tiket / Ticket ID anywhere
-  const directTicketId =
-    choice.startsWith("CEK_TIKET_")
-      ? choice.replace(/^CEK_TIKET_/, "")
-      : extractAduanIdFromText(inbound.text);
-  if (directTicketId && session.state !== "FAST_TEXT") {
-    const aduan = await findAduanByFlexibleId(directTicketId);
-    if (aduan) {
-      const reply = [
-        `🔎 *STATUS ADUAN ${aduan.id}*`,
-        `Status: *${STATUS_LABELS[aduan.status]}*`,
-        `Jenis: ${JENIS_GANGGUAN_LABELS[aduan.jenisGangguan]}`,
-        `Cabang: ${aduan.cabang.nama}`,
-        `Waktu Masuk: ${formatWitaDateTime(aduan.waktuMasuk)}`,
-        aduan.waktuSelesai ? `Waktu Selesai: ${formatWitaDateTime(aduan.waktuSelesai)}` : null,
-      ]
-        .filter(Boolean)
-        .join("\n");
-      await sendKiriminReplyButtons(inbound.phone, reply, [
-        { id: "MENU_2_STATUS", title: "Cek Aduan Lain" },
-        { id: "NAV_MENU", title: "Menu Utama" },
-      ]);
-      return { ok: true, action: "STATUS_BY_ID", reply };
-    }
+  // 11. Tombol / list interaktif
+  if (choice.startsWith("CEK_TIKET_")) {
+    return { ok: true, ...(await replyStatusById(inbound.phone, inbound.interactiveId.replace(/^CEK_TIKET_/, ""))) };
+  }
+  if (choice.startsWith("LIHAT_FOTO_")) {
+    return { ok: true, ...(await sendLihatFoto(inbound.phone, inbound.interactiveId.replace(/^LIHAT_FOTO_/, ""), session)) };
   }
 
-  // 9. Info Layanan Menu & Detail
-  if (choice in INFO_LAYANAN_PAGES) {
-    const page = INFO_LAYANAN_PAGES[choice];
-    await setSessionState(inbound.phone, "INFO_LAYANAN_DETAIL", { page: choice });
+  const sendInfoPage = async (pageId: string) => {
+    const page = INFO_LAYANAN_PAGES[pageId];
+    await setSessionState(inbound.phone, "INFO_LAYANAN_DETAIL", { page: pageId });
     const btns = [
       ...(page.showAdminBtn ? [{ id: "PAY_ADMIN", title: "Hubungi Admin" }] : []),
       { id: "MENU_5_INFO_LAYANAN", title: "Info Lainnya" },
@@ -897,390 +596,59 @@ export async function processWhatsAppWebhook(body: Record<string, unknown>): Pro
     ];
     await sendKiriminReplyButtons(inbound.phone, page.body, btns, "INFO_LAYANAN");
     return { ok: true, action: "INFO_LAYANAN_DETAIL", reply: page.body };
+  };
+  if (inbound.interactiveId in INFO_LAYANAN_PAGES) return sendInfoPage(inbound.interactiveId);
+
+  const isMainNumber = (n: string) => session.state === "MAIN" && textLower === n;
+
+  // 12. ID aduan di mana saja
+  const directTicketId = isPlainText ? extractAduanIdFromText(inbound.text) : null;
+  if (directTicketId) {
+    return { ok: true, ...(await replyStatusById(inbound.phone, directTicketId)) };
   }
 
-  if (choice === "MENU_5_INFO_LAYANAN" || (session.state === "MAIN" && textLower === "4") || /info layanan|cara bayar/.test(textLower)) {
-    await setSessionState(inbound.phone, "INFO_LAYANAN_MENU", {});
-    const rows = Object.entries(INFO_LAYANAN_PAGES).map(([id, p]) => ({
-      id,
-      title: p.title,
-    }));
-    const body = "ℹ️ *INFO LAYANAN PERUMDAM TIARA*\nSilakan pilih topik informasi yang ingin Anda ketahui:";
-    await sendKiriminInteractiveList(inbound.phone, body, "Pilih Info", [{ title: "Informasi Layanan", rows }], body);
-    return { ok: true, action: "INFO_LAYANAN_MENU", reply: body };
+  // 13a. Pelanggan langsung mengirim data aduan lengkap tanpa membuka menu
+  if (isPlainText) {
+    const freeText = await tryStartAduanFromFreeText(customerInbound);
+    if (freeText) return { ok: true, ...freeText };
   }
 
-  // 10. Cek Tagihan Flow (BILLING_AWAIT_NOPEL)
-  if (
-    choice === "MENU_4_CEK_TAGIHAN" ||
-    (session.state === "MAIN" && textLower === "3") ||
-    /cek tagihan|cek rekening|tagihan air/i.test(textLower)
-  ) {
-    await setSessionState(inbound.phone, "BILLING_AWAIT_NOPEL", {});
-    const reply = "💳 *CEK TAGIHAN AIR*\nSilakan ketik *Nomor Pelanggan* Anda (contoh: `0010082341`):";
-    await sendKiriminText(inbound.phone, reply, { messageType: "BILLING_PROMPT" });
-    return { ok: true, action: "BILLING_AWAIT_NOPEL", reply };
+  // 13. Kata kunci layanan
+  if (choice === "MENU_4_CEK_TAGIHAN" || isMainNumber("3") || (isPlainText && textLower !== "3" && isCekTagihanCommand(textLower))) {
+    return { ok: true, ...(await startCekTagihan(inbound.phone)) };
+  }
+  if (isPlainText && isLihatFotoCommand(textLower)) {
+    return { ok: true, ...(await sendLihatFoto(inbound.phone, "", session)) };
+  }
+  if (choice === "MENU_2_STATUS" || isMainNumber("2") || (isPlainText && isCekStatusCommand(textLower))) {
+    return { ok: true, ...(await startCekStatus(inbound.phone)) };
+  }
+  {
+    const infoPage = isPlainText ? matchInfoLayananPage(textLower) : null;
+    if (infoPage && !isBuatAduanCommand(inbound.text)) return sendInfoPage(infoPage);
+    if (choice === "MENU_5_INFO_LAYANAN" || isMainNumber("4") || (isPlainText && isInfoLayananCommand(textLower))) {
+      await setSessionState(inbound.phone, "INFO_LAYANAN_MENU", {});
+      const rows = Object.entries(INFO_LAYANAN_PAGES).map(([id, p]) => ({ id, title: p.title }));
+      const body = "ℹ️ *INFO LAYANAN PERUMDAM TIARA*\nSilakan pilih topik informasi yang ingin Anda ketahui:";
+      await sendKiriminInteractiveList(inbound.phone, body, "Pilih Info", [{ title: "Informasi Layanan", rows }], body);
+      return { ok: true, action: "INFO_LAYANAN_MENU", reply: body };
+    }
+    if (choice === "MENU_2_ADUAN_CEPAT" || isMainNumber("1") || (isPlainText && textLower !== "1" && isBuatAduanCommand(inbound.text))) {
+      return { ok: true, ...(await startBuatAduan(inbound.phone)) };
+    }
   }
 
+  // 14. Sesi yang menunggu input
   if (session.state === "BILLING_AWAIT_NOPEL") {
-    const billingRes = await lookupCustomerBilling(inbound.text);
-    const reply = formatBillingWhatsAppReply(billingRes);
-    await sendKiriminReplyButtons(inbound.phone, reply, [{ id: "NAV_MENU", title: "Menu Utama" }], "BILLING_RESULT");
-    return { ok: true, action: "BILLING_RESULT", reply };
+    return { ok: true, ...(await handleBillingInput(inbound.phone, inbound.text)) };
   }
-
-  // 11. Cek Status Aduan Flow
-  if (choice === "MENU_2_STATUS" || (session.state === "MAIN" && textLower === "2") || /cek status/i.test(textLower)) {
-    const recent = await prisma.aduan.findFirst({
-      where: {
-        OR: [{ noHp: v.normalized }, { noHp: v.localZero }, { noHp: { endsWith: v.last8 } }],
-      },
-      include: { cabang: true },
-      orderBy: [{ waktuMasuk: "desc" }],
-    });
-
-    if (recent) {
-      const reply = [
-        `🔎 *STATUS ADUAN TERAKHIR ANDA*`,
-        `ID Tiket: *${recent.id}*`,
-        `Status: *${STATUS_LABELS[recent.status]}*`,
-        `Jenis: ${JENIS_GANGGUAN_LABELS[recent.jenisGangguan]}`,
-        `Cabang: ${recent.cabang.nama}`,
-        `Waktu Masuk: ${formatWitaDateTime(recent.waktuMasuk)}`,
-        recent.waktuSelesai ? `Selesai: ${formatWitaDateTime(recent.waktuSelesai)}` : null,
-        ``,
-        `_Untuk mengecek tiket lain, balas dengan ID Tiket atau Nomor Pelanggan Anda._`,
-      ]
-        .filter(Boolean)
-        .join("\n");
-      await setSessionState(inbound.phone, "AWAIT_ID", {});
-      await sendKiriminReplyButtons(inbound.phone, reply, [{ id: "NAV_MENU", title: "Menu Utama" }], "STATUS_LATEST");
-      return { ok: true, action: "STATUS_LATEST", reply };
-    }
-
-    await setSessionState(inbound.phone, "AWAIT_ID", {});
-    const reply = "🔎 *CEK STATUS ADUAN*\nSilakan ketik *ID Tiket* (contoh: `PRY7K2A`) atau *Nomor Pelanggan* Anda:";
-    await sendKiriminText(inbound.phone, reply, { messageType: "AWAIT_ID" });
-    return { ok: true, action: "AWAIT_ID", reply };
-  }
-
   if (session.state === "AWAIT_ID") {
-    const byId = await findAduanByFlexibleId(inbound.text);
-    const byNopel = !byId
-      ? await prisma.aduan.findFirst({
-          where: { noPelanggan: inbound.text.replace(/[^0-9]/g, "") },
-          include: { cabang: true },
-          orderBy: { waktuMasuk: "desc" },
-        })
-      : null;
-    const found = byId || byNopel;
-    if (!found) {
-      const fails = Number(session.data.fails || 0) + 1;
-      await setSessionState(inbound.phone, "AWAIT_ID", { fails });
-      const reply =
-        fails >= 3
-          ? "⚠️ Data tidak ditemukan. Ketik *Hubungi Admin* jika Anda butuh bantuan petugas, atau ketik *menu*."
-          : "⚠️ Tiket/Nomor Pelanggan tidak ditemukan. Pastikan penulisan benar, atau ketik *menu*.";
-      await sendKiriminText(inbound.phone, reply, { messageType: "AWAIT_ID_NOT_FOUND" });
-      return { ok: true, action: "AWAIT_ID_NOT_FOUND", reply };
-    }
-    const reply = [
-      `🔎 *STATUS ADUAN ${found.id}*`,
-      `Status: *${STATUS_LABELS[found.status]}*`,
-      `Jenis: ${JENIS_GANGGUAN_LABELS[found.jenisGangguan]}`,
-      `Cabang: ${found.cabang.nama}`,
-      `Waktu Masuk: ${formatWitaDateTime(found.waktuMasuk)}`,
-      found.waktuSelesai ? `Selesai: ${formatWitaDateTime(found.waktuSelesai)}` : null,
-    ]
-      .filter(Boolean)
-      .join("\n");
-    await clearSessionState(inbound.phone);
-    await sendKiriminReplyButtons(inbound.phone, reply, [{ id: "NAV_MENU", title: "Menu Utama" }], "STATUS_FOUND");
-    return { ok: true, action: "STATUS_FOUND", reply };
+    return { ok: true, ...(await handleAwaitId(inbound.phone, inbound.text, session)) };
   }
 
-  // 12. Buat Aduan Flow (FAST_CABANG -> FAST_TEXT -> FAST_CONFIRM -> FAST_LOKASI)
-  if (
-    choice === "MENU_2_ADUAN_CEPAT" ||
-    (session.state === "MAIN" && textLower === "1") ||
-    /^(buat aduan|lapor|pengaduan)$/i.test(textLower)
-  ) {
-    const bh = await checkBusinessHours();
-    if (!bh.allowed) {
-      const reply = `⏰ ${bh.message}`;
-      await sendKiriminText(inbound.phone, reply, { messageType: "OUTSIDE_HOURS" });
-      return { ok: true, action: "OUTSIDE_BUSINESS_HOURS", reply };
-    }
-    const active = await countActiveAduanByPhone(inbound.phone);
-    if (active.count > 0) {
-      const reply = `ℹ️ Anda masih memiliki aduan aktif dengan ID *${active.activeId}*. Mohon tunggu hingga selesai sebelum membuat aduan baru.`;
-      await sendKiriminReplyButtons(inbound.phone, reply, [
-        { id: `CEK_TIKET_${active.activeId}`, title: "Cek Tiket Ini" },
-        { id: "NAV_MENU", title: "Menu Utama" },
-      ]);
-      return { ok: true, action: "ACTIVE_LIMIT_REACHED", reply };
-    }
-
-    const cabangs = await prisma.cabang.findMany({ where: { aktif: true }, orderBy: { createdAt: "asc" } });
-    await setSessionState(inbound.phone, "FAST_CABANG", {
-      cabangIds: cabangs.map((c) => ({ id: c.id, nama: c.nama, kode: c.kode, wilayah: c.wilayah })),
-      fails: 0,
-    });
-    const reply =
-      `📝 *BUAT ADUAN GANGGUAN*\nPilih nomor *Cabang Pelayanan* Anda:\n\n` +
-      cabangs.map((c, i) => `${i + 1}. ${c.nama}`).join("\n") +
-      `\n\n_Balas dengan angka 1–${cabangs.length} atau ketik nama kecamatan Anda._`;
-    await sendKiriminText(inbound.phone, reply, { messageType: "FAST_CABANG" });
-    return { ok: true, action: "FAST_CABANG", reply };
-  }
-
-  if (session.state === "FAST_CABANG") {
-    const list = (session.data.cabangIds as Array<{ id: string; nama: string; kode: string; wilayah: string }>) || [];
-    const num = Number(textLower);
-    let picked =
-      Number.isInteger(num) && num >= 1 && num <= list.length ? list[num - 1] : null;
-    if (!picked) {
-      const resolved = await resolveCabang(inbound.text);
-      if (resolved) {
-        picked = { id: resolved.id, nama: resolved.nama, kode: resolved.kode, wilayah: resolved.wilayah };
-      }
-    }
-
-    if (!picked) {
-      const fails = Number(session.data.fails || 0) + 1;
-      if (fails >= 3) {
-        return { ok: true, ...(await enterAdminHandoff(inbound, "Auto-handoff 3x gagal pilih cabang", false)) };
-      }
-      await setSessionState(inbound.phone, "FAST_CABANG", { ...session.data, fails });
-      const reply = "⚠️ Cabang tidak dikenali. Balas dengan angka `1–12` atau nama cabang/kecamatan Anda.";
-      await sendKiriminText(inbound.phone, reply, { messageType: "FAST_CABANG_INVALID" });
-      return { ok: true, action: "FAST_CABANG_INVALID", reply };
-    }
-
-    await setSessionState(inbound.phone, "FAST_TEXT", {
-      cabangId: picked.id,
-      cabangNama: picked.nama,
-      wilayah: picked.wilayah,
-      fails: 0,
-    });
-    const reply =
-      `✅ Cabang dipilih: *${picked.nama}*\n\n` +
-      `Silakan kirim data aduan Anda dalam *1 pesan* dengan format:\n` +
-      `Nama: ...\nNo Pelanggan: ...\nKeluhan: ...\nLokasi/Patokan: ...\n\n` +
-      `_Contoh: Budi Santoso, 0010082341, Pipa bocor depan rumah, Jl. Gajah Mada dekat Masjid_`;
-    await sendKiriminText(inbound.phone, reply, { messageType: "FAST_TEXT_PROMPT" });
-    return { ok: true, action: "FAST_TEXT", reply };
-  }
-
-  if (session.state === "FAST_TEXT") {
-    // Parse labeled lines OR comma-separated fields
-    const lines = inbound.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    let nama = inbound.customerName || "Pelanggan";
-    let noPel = "";
-    let keluhan = "";
-    let lokasi = "";
-
-    const extractLabel = (re: RegExp) => {
-      const found = lines.find((l) => re.test(l));
-      return found ? found.replace(re, "").trim() : "";
-    };
-
-    const lNama = extractLabel(/^nama(?:\s+pelanggan)?\s*[:=-]\s*/i);
-    const lNopel = extractLabel(/^(?:no\.?\s*pel(?:anggan)?|id\s*pel(?:anggan)?|nosamw)\s*[:=-]\s*/i);
-    const lKeluhan = extractLabel(/^(?:keluhan|gangguan|aduan|keterangan)\s*[:=-]\s*/i);
-    const lLokasi = extractLabel(/^(?:lokasi(?:\s*\/\s*patokan)?|alamat|patokan)\s*[:=-]\s*/i);
-
-    if (lNama || lNopel || lKeluhan) {
-      nama = lNama || nama;
-      noPel = lNopel;
-      keluhan = lKeluhan || inbound.text;
-      lokasi = lLokasi || String(session.data.wilayah || "");
-    } else {
-      const parts = inbound.text.split(",").map((p) => p.trim()).filter(Boolean);
-      if (parts.length >= 3) {
-        nama = parts[0];
-        noPel = parts[1];
-        keluhan = parts[2];
-        lokasi = parts.slice(3).join(", ") || String(session.data.wilayah || "");
-      } else {
-        const nopelMatch = inbound.text.match(/\b\d{5,20}\b/);
-        noPel = nopelMatch ? nopelMatch[0] : "";
-        keluhan = inbound.text;
-        lokasi = String(session.data.wilayah || "");
-      }
-    }
-
-    const nopelCheck = normalizeNoPelanggan(noPel, { allowBlank: false, minLen: 5, maxLen: 20 });
-    if (!nopelCheck.valid || keluhan.length < 5) {
-      const fails = Number(session.data.fails || 0) + 1;
-      if (fails >= 3) {
-        return { ok: true, ...(await enterAdminHandoff(inbound, "Auto-handoff 3x gagal format aduan", false)) };
-      }
-      await setSessionState(inbound.phone, "FAST_TEXT", { ...session.data, fails });
-      const reply =
-        "⚠️ Mohon sertakan *Nomor Pelanggan (5–20 digit)* dan *Keluhan minimal 5 karakter*.\n" +
-        "Contoh: `Ahmad, 0010082341, Air mati sejak pagi, Dusun Tengari`";
-      await sendKiriminText(inbound.phone, reply, { messageType: "FAST_TEXT_MISSING" });
-      return { ok: true, action: "FAST_TEXT_MISSING", reply };
-    }
-
-    const jenis = normalizeJenisGangguan(keluhan);
-    const blocking = await findMatchingBlockingPengumuman({
-      cabangId: String(session.data.cabangId),
-      wilayah: String(session.data.wilayah || ""),
-      jenisGangguan: jenis,
-    });
-
-    const draft = {
-      ...session.data,
-      namaPelanggan: nama,
-      noPelanggan: nopelCheck.value,
-      jenisGangguan: jenis,
-      keterangan: keluhan,
-      lokasiDetail: lokasi,
-      latitude: inbound.latitude,
-      longitude: inbound.longitude,
-      photoUrl: inbound.mediaUrl || null,
-    };
-
-    await setSessionState(inbound.phone, "FAST_CONFIRM", draft);
-
-    const pengumumanWarn = blocking
-      ? `📢 *Pemberitahuan Layanan:* ${blocking.judul} — ${blocking.isi}\n\n`
-      : "";
-
-    const reply =
-      `${pengumumanWarn}📋 *KONFIRMASI DATA ADUAN*\n` +
-      `Cabang: *${String(session.data.cabangNama || "-")}*\n` +
-      `Nama: ${draft.namaPelanggan}\n` +
-      `No Pelanggan: ${draft.noPelanggan}\n` +
-      `Jenis: ${JENIS_GANGGUAN_LABELS[jenis]}\n` +
-      `Keluhan: ${draft.keterangan}\n` +
-      `Lokasi: ${draft.lokasiDetail}\n\n` +
-      `Apakah data sudah benar?`;
-
-    await sendKiriminReplyButtons(
-      inbound.phone,
-      reply,
-      [
-        { id: "FAST_CONFIRM_YES", title: "Ya, Buat Aduan" },
-        { id: "FAST_ADD_LOCATION", title: "Tambah Lokasi" },
-        { id: "FAST_EDIT", title: "Ubah Data" },
-      ],
-      "FAST_CONFIRM"
-    );
-    return { ok: true, action: "FAST_CONFIRM", reply };
-  }
-
-  if (session.state === "FAST_CONFIRM") {
-    // Allow direct share-location while on FAST_CONFIRM
-    if (inbound.latitude !== null && inbound.longitude !== null) {
-      const updatedDraft = {
-        ...session.data,
-        latitude: inbound.latitude,
-        longitude: inbound.longitude,
-        lokasiDetail: inbound.locationAddress || session.data.lokasiDetail,
-      };
-      await setSessionState(inbound.phone, "FAST_CONFIRM", updatedDraft);
-      const reply = "📍 Lokasi GPS berhasil ditambahkan! Tekan *Ya, Buat Aduan* untuk mengirim laporan.";
-      await sendKiriminReplyButtons(inbound.phone, reply, [
-        { id: "FAST_CONFIRM_YES", title: "Ya, Buat Aduan" },
-        { id: "FAST_EDIT", title: "Ubah Data" },
-      ]);
-      return { ok: true, action: "FAST_LOCATION_ATTACHED", reply };
-    }
-
-    if (choice === "FAST_ADD_LOCATION") {
-      await setSessionState(inbound.phone, "FAST_LOKASI", session.data);
-      const reply = "📍 Silakan kirim *Share Location WhatsApp* atau ketik patokan lokasi Anda (atau ketik *lewati*).";
-      await sendKiriminText(inbound.phone, reply, { messageType: "FAST_LOKASI" });
-      return { ok: true, action: "FAST_LOKASI", reply };
-    }
-
-    if (choice === "FAST_EDIT") {
-      await setSessionState(inbound.phone, "FAST_TEXT", {
-        cabangId: session.data.cabangId,
-        cabangNama: session.data.cabangNama,
-        wilayah: session.data.wilayah,
-        fails: 0,
-      });
-      const reply = "✏️ Silakan kirim ulang data aduan Anda (Nama, No Pelanggan, Keluhan, Lokasi):";
-      await sendKiriminText(inbound.phone, reply, { messageType: "FAST_EDIT" });
-      return { ok: true, action: "FAST_EDIT", reply };
-    }
-
-    if (choice === "FAST_CONFIRM_YES" || /^(ya|oke|ok|kirim|setuju|benar)$/i.test(textLower)) {
-      try {
-        const res = await createAduan({
-          cabangId: String(session.data.cabangId),
-          wilayah: String(session.data.wilayah || ""),
-          namaPelanggan: String(session.data.namaPelanggan || inbound.customerName),
-          noPelanggan: String(session.data.noPelanggan || "-"),
-          noHp: inbound.phone,
-          jenisGangguan: String(session.data.jenisGangguan || "LAINNYA"),
-          keterangan: String(session.data.keterangan || "-"),
-          lokasiDetail: String(session.data.lokasiDetail || ""),
-          latitude: (session.data.latitude as number | null) ?? null,
-          longitude: (session.data.longitude as number | null) ?? null,
-          photoUrls: session.data.photoUrl ? [String(session.data.photoUrl)] : [],
-          sumberAduan: "WHATSAPP",
-          source: "WA_PELANGGAN",
-          actorNama: `WhatsApp (${session.data.namaPelanggan || inbound.customerName})`,
-          enforceBusinessHours: true,
-          enforceActiveLimit: true,
-        });
-        await clearSessionState(inbound.phone);
-        const reply = [
-          `✅ *ADUAN BERHASIL DIBUAT*`,
-          `ID Tiket: *${res.aduan.id}*`,
-          `Cabang: ${res.aduan.cabang.nama}`,
-          `Status: *Baru*`,
-          ``,
-          `Simpan ID Tiket ini untuk memantau progres penanganan. Anda akan menerima notifikasi saat status diperbarui.`,
-        ].join("\n");
-        await sendKiriminReplyButtons(
-          inbound.phone,
-          reply,
-          [
-            { id: `CEK_TIKET_${res.aduan.id}`, title: "Cek Tiket Ini" },
-            { id: "MENU_2_STATUS", title: "Cek Status Aduan" },
-            { id: "NAV_MENU", title: "Menu Utama" },
-          ],
-          "FAST_ADUAN_CREATED"
-        );
-        return { ok: true, action: "FAST_ADUAN_CREATED", reply };
-      } catch (err) {
-        const msg =
-          err instanceof AduanDomainError
-            ? err.message
-            : "Maaf, terjadi kendala saat menyimpan aduan. Silakan coba lagi.";
-        await clearSessionState(inbound.phone);
-        await sendKiriminText(inbound.phone, `⚠️ ${msg}`, { messageType: "FAST_ADUAN_ERROR" });
-        return { ok: false, action: "FAST_ADUAN_ERROR", reply: msg };
-      }
-    }
-  }
-
-  if (session.state === "FAST_LOKASI") {
-    const updatedDraft = {
-      ...session.data,
-      ...(inbound.latitude !== null ? { latitude: inbound.latitude, longitude: inbound.longitude } : {}),
-      ...(textLower !== "lewati" && inbound.text !== "[LOKASI_WHATSAPP]"
-        ? { lokasiDetail: inbound.text }
-        : {}),
-    };
-    await setSessionState(inbound.phone, "FAST_CONFIRM", updatedDraft);
-    const reply = "✅ Lokasi disimpan. Tekan *Ya, Buat Aduan* untuk menyelesaikan laporan.";
-    await sendKiriminReplyButtons(inbound.phone, reply, [
-      { id: "FAST_CONFIRM_YES", title: "Ya, Buat Aduan" },
-      { id: "FAST_EDIT", title: "Ubah Data" },
-    ]);
-    return { ok: true, action: "FAST_LOKASI_SAVED", reply };
-  }
-
-  // Default fallback: show main menu (show Hubungi Admin after 2+ confused messages)
+  // Default: tampilkan menu utama (opsi Hubungi Admin muncul setelah 2x pesan tidak dikenali)
   const confusedCount = Number(session.data.confused || 0) + 1;
-  await setSessionState(inbound.phone, "MAIN", { confused: confusedCount });
+  await setSessionState(inbound.phone, "MAIN", { ...session.data, confused: confusedCount });
   const reply = await sendPelangganMainMenu(inbound.phone, inbound.customerName, confusedCount >= 2);
   return { ok: true, action: "MAIN_MENU_GREETING", reply };
 }

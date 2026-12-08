@@ -55,6 +55,10 @@ export const DEFAULT_RUNTIME_SETTINGS: Record<string, { value: string; descripti
     value: "Asia/Makassar",
     description: "Zona waktu operasional PDAM",
   },
+  CHAT_SLA_RESPONS_MENIT: {
+    value: "15",
+    description: "Target waktu balasan admin untuk chat pelanggan (menit)",
+  },
   RATE_LIMIT_ENABLED: {
     value: "YA",
     description: "Aktifkan anti-spam rate limit pelanggan WhatsApp",
@@ -102,6 +106,14 @@ export const DEFAULT_RUNTIME_SETTINGS: Record<string, { value: string; descripti
   MOBILE_LOOKUP_MAX_FAIL_PER_HOUR: {
     value: "300",
     description: "Maksimum lookup gagal trackAduan/registerDevice per jam",
+  },
+  MOBILE_CHAT_TOKEN_REQUIRED: {
+    value: "TIDAK",
+    description: "Wajibkan chatToken/ID aduan untuk sendChat & getChatHistory Tiara Mobile (aktifkan setelah aplikasi mengirim chatToken)",
+  },
+  MOBILE_BILLING_MAX_PER_HOUR: {
+    value: "600",
+    description: "Maksimum cekTagihan Mobile App global per jam",
   },
 };
 

@@ -1,26 +1,26 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   BarChart3,
   Bot,
-  Droplets,
   Inbox,
   LayoutDashboard,
   LogOut,
+  MapPinned,
+  Star,
+  MessagesSquare,
   Monitor,
-  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Plug,
   Settings,
-  Sun,
   Ticket,
   Trophy,
   X,
 } from "lucide-react";
-import { useTheme } from "@/components/ThemeProvider";
 import type { DashboardSectionKey, DashboardUser } from "./types";
 import { ROLE_LABELS } from "@/lib/constants";
 
@@ -35,6 +35,7 @@ interface DashboardSidebarProps {
   openInboxCount: number;
   activeTicketsCount: number;
   overdueCount: number;
+  coordinationUnread?: number;
   onOpenInputAduan?: () => void;
   onLogout: () => void;
 }
@@ -60,9 +61,9 @@ export function DashboardSidebar({
   openInboxCount,
   activeTicketsCount,
   overdueCount,
+  coordinationUnread = 0,
   onLogout,
 }: DashboardSidebarProps) {
-  const { theme, toggleTheme } = useTheme();
   const isAdmin =
     Boolean(user?.isAdmin) ||
     user?.role === "ADMIN_PUSAT" ||
@@ -70,23 +71,29 @@ export function DashboardSidebar({
 
   const navGroups = [
     {
-      label: "Workspace",
+      label: "Operasional",
       items: [
         {
           id: "dashboard" as const,
           label: "Ringkasan",
           icon: LayoutDashboard,
-          iconTone: "text-amber-500",
           type: "section" as const,
         },
         {
           id: "ticketing" as const,
           label: "Daftar Aduan",
           icon: Ticket,
-          iconTone: "text-emerald-500",
           type: "section" as const,
           badge: activeTicketsCount > 0 ? activeTicketsCount : undefined,
           badgeTone: overdueCount > 0 ? ("danger" as const) : ("default" as const),
+        },
+        {
+          id: "coordination" as const,
+          label: "Koordinasi Internal",
+          icon: MessagesSquare,
+          type: "section" as const,
+          badge: coordinationUnread > 0 ? coordinationUnread : undefined,
+          badgeTone: "accent" as const,
         },
         ...(isAdmin
           ? [
@@ -94,7 +101,6 @@ export function DashboardSidebar({
                 id: "inbox" as const,
                 label: "Chat Pelanggan",
                 icon: Inbox,
-                iconTone: "text-sky-500",
                 type: "link" as const,
                 href: "/crm",
                 badge: openInboxCount > 0 ? openInboxCount : undefined,
@@ -104,27 +110,40 @@ export function DashboardSidebar({
       ],
     },
     {
-      label: "Analitik & Cabang",
+      label: "Analitik",
       items: [
+        {
+          id: "map" as const,
+          label: "Peta Aduan",
+          icon: MapPinned,
+          type: "section" as const,
+        },
+        ...(isAdmin
+          ? [
+              {
+                id: "feedback" as const,
+                label: "Feedback Pelanggan",
+                icon: Star,
+                type: "section" as const,
+              },
+            ]
+          : []),
         {
           id: "ranking" as const,
           label: "Ranking Cabang",
           icon: Trophy,
-          iconTone: "text-amber-400",
           type: "section" as const,
         },
         {
           id: "reports" as const,
           label: "Laporan & Ekspor",
           icon: BarChart3,
-          iconTone: "text-violet-400",
           type: "section" as const,
         },
         {
           id: "tv" as const,
           label: "Mode Layar TV",
           icon: Monitor,
-          iconTone: "text-pink-400",
           type: "link" as const,
           href: "/tv",
         },
@@ -133,27 +152,24 @@ export function DashboardSidebar({
     ...(isAdmin
       ? [
           {
-            label: "Admin & API",
+            label: "Administrasi",
             items: [
               {
                 id: "integrations" as const,
                 label: "Integrasi API",
                 icon: Plug,
-                iconTone: "text-cyan-400",
                 type: "section" as const,
               },
               {
                 id: "automation" as const,
                 label: "Otomatisasi SLA",
                 icon: Bot,
-                iconTone: "text-rose-400",
                 type: "section" as const,
               },
               {
                 id: "settings" as const,
                 label: "Pengaturan",
                 icon: Settings,
-                iconTone: "text-fg-2",
                 type: "section" as const,
               },
             ],
@@ -169,7 +185,7 @@ export function DashboardSidebar({
       <div className="flex flex-col h-full bg-surface border-r border-line select-none w-full">
         {/* Single Unified Header with Brand Logo (64px matching Topbar) */}
         <div
-          className={`h-16 border-b border-line flex items-center shrink-0 ${
+          className={`h-14 border-b border-line flex items-center shrink-0 ${
             isCompact ? "justify-center px-2" : "justify-between px-4"
           }`}
         >
@@ -182,12 +198,12 @@ export function DashboardSidebar({
             title="SIAGA TIARA"
             className="flex items-center gap-3 min-w-0 text-left"
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center shrink-0 shadow-[0_2px_12px_rgba(56,189,248,0.28)]">
-              <Droplets className="w-[18px] h-[18px]" />
-            </div>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white ring-1 ring-black/5">
+              <Image src="/logo.png" alt="" width={28} height={28} className="h-7 w-7 object-contain" priority />
+            </span>
             {!isCompact && (
               <div className="min-w-0">
-                <div className="text-[14.5px] font-bold tracking-tight text-fg truncate leading-tight">
+                <div className="text-[14px] font-semibold tracking-tight text-fg truncate leading-tight">
                   SIAGA TIARA
                 </div>
                 <div className="text-[11px] text-fg-3 truncate mt-0.5">
@@ -221,7 +237,7 @@ export function DashboardSidebar({
         </div>
 
         {/* Navigation Groups (Comfortable Proportions, Zero "+ Catat aduan baru" Duplication) */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
           {isCompact && (
             <div className="flex justify-center pb-1">
               <button
@@ -238,11 +254,11 @@ export function DashboardSidebar({
           {navGroups.map((group) => (
             <div key={group.label}>
               {!isCompact && (
-                <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-fg-3">
+                <div className="px-3 mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-fg-3">
                   {group.label}
                 </div>
               )}
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const isActive = item.type === "section" && activeSection === item.id;
@@ -250,15 +266,14 @@ export function DashboardSidebar({
                   const inner = (
                     <>
                       <Icon
-                        className={`w-[18px] h-[18px] shrink-0 transition-colors ${
-                          isActive
-                            ? item.iconTone
-                            : `${item.iconTone} opacity-80 group-hover:opacity-100`
+                        className={`w-[17px] h-[17px] shrink-0 transition-colors ${
+                          isActive ? "text-primary" : "text-fg-3 group-hover:text-fg-2"
                         }`}
+                        strokeWidth={isActive ? 2.2 : 1.9}
                       />
                       {!isCompact && (
                         <span
-                          className={`flex-1 text-left truncate text-[13.5px] ${
+                          className={`flex-1 text-left truncate text-[13px] ${
                             isActive
                               ? "text-fg font-semibold"
                               : "text-fg-2 group-hover:text-fg font-medium"
@@ -269,9 +284,11 @@ export function DashboardSidebar({
                       )}
                       {!isCompact && "badge" in item && item.badge !== undefined && (
                         <span
-                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-md tabular ${
+                          className={`text-[10.5px] font-semibold min-w-[20px] text-center px-1.5 py-0.5 rounded-md tabular ${
                             "badgeTone" in item && item.badgeTone === "danger"
-                              ? "bg-rose-500/15 text-rose-500"
+                              ? "bg-rose-500/12 text-rose-500"
+                              : "badgeTone" in item && item.badgeTone === "accent"
+                              ? "bg-primary text-primary-fg"
                               : "bg-surface-3/80 text-fg-2"
                           }`}
                         >
@@ -281,13 +298,9 @@ export function DashboardSidebar({
                     </>
                   );
 
-                  const itemClass = `group w-full h-10 rounded-xl flex items-center transition-colors border ${
-                    isCompact ? "justify-center px-0" : "gap-3 px-3.5"
-                  } ${
-                    isActive
-                      ? "bg-surface-2 border-line shadow-card"
-                      : "border-transparent hover:bg-surface-2/60"
-                  }`;
+                  const itemClass = `group relative w-full h-9 rounded-lg flex items-center transition-colors ${
+                    isCompact ? "justify-center px-0" : "gap-3 px-3"
+                  } ${isActive ? "bg-surface-2" : "hover:bg-surface-2/60"}`;
 
                   if (item.type === "link") {
                     return (
@@ -323,38 +336,29 @@ export function DashboardSidebar({
           ))}
         </nav>
 
-        {/* Bottom Operator Profile + Theme & Logout */}
+        {/* Profil operator + keluar */}
         <div className="p-3 border-t border-line shrink-0">
           {isCompact ? (
             <div className="flex flex-col items-center gap-2">
-              <button
-                type="button"
-                onClick={toggleTheme}
-                title={theme === "dark" ? "Mode Terang" : "Mode Gelap"}
-                className="btn-outline h-9 w-9 p-0"
+              <div
+                title={user?.nama || "Operator"}
+                className="w-8 h-8 rounded-full bg-surface-2 text-[11px] font-semibold text-fg flex items-center justify-center border border-line"
               >
-                {theme === "dark" ? (
-                  <Sun className="w-4 h-4 text-fg-2" />
-                ) : (
-                  <Moon className="w-4 h-4 text-fg-2" />
-                )}
-              </button>
+                {getInitials(user?.nama)}
+              </div>
               <button
                 type="button"
                 onClick={onLogout}
-                title="Keluar sesi"
+                title="Keluar"
                 className="btn-ghost h-9 w-9 p-0 text-fg-3 hover:text-rose-500"
               >
                 <LogOut className="w-4 h-4" />
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 bg-surface-2/70 border border-line">
-              <div className="relative shrink-0">
-                <div className="w-8 h-8 rounded-full bg-surface text-xs font-bold text-fg flex items-center justify-center border border-line">
-                  {getInitials(user?.nama)}
-                </div>
-                <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-surface" />
+            <div className="flex items-center gap-2.5 px-2 py-1.5">
+              <div className="w-8 h-8 rounded-full bg-surface-2 text-[11px] font-semibold text-fg flex items-center justify-center border border-line shrink-0">
+                {getInitials(user?.nama)}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-[12.5px] font-semibold text-fg truncate leading-tight">
@@ -369,16 +373,8 @@ export function DashboardSidebar({
               </div>
               <button
                 type="button"
-                onClick={toggleTheme}
-                title={theme === "dark" ? "Mode Terang" : "Mode Gelap"}
-                className="btn-ghost h-8 w-8 p-0 text-fg-3 hover:text-fg shrink-0"
-              >
-                {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
-              <button
-                type="button"
                 onClick={onLogout}
-                title="Keluar sesi"
+                title="Keluar"
                 className="btn-ghost h-8 w-8 p-0 text-fg-3 hover:text-rose-500 shrink-0"
               >
                 <LogOut className="w-4 h-4" />
@@ -394,7 +390,7 @@ export function DashboardSidebar({
     <>
       <aside
         className={`hidden lg:block shrink-0 h-screen sticky top-0 z-30 transition-[width] duration-200 ease-out ${
-          collapsed ? "w-[74px]" : "w-[260px]"
+          collapsed ? "w-[68px]" : "w-[248px]"
         }`}
       >
         {renderSidebarBody(false)}

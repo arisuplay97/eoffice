@@ -32,7 +32,16 @@ export async function GET(req: NextRequest, ctx: { params: { filename: string } 
     const stat = await fs.stat(filePath);
     const totalSize = stat.size;
     const ext = path.extname(safeName).toLowerCase();
-    const contentType = EXT_TO_MIME[ext] || "application/octet-stream";
+    const contentType = EXT_TO_MIME[ext];
+    if (!contentType) {
+      return NextResponse.json({ ok: false, error: "File not found" }, { status: 404 });
+    }
+    const inline = contentType.startsWith("image/") || contentType.startsWith("video/") || contentType.startsWith("audio/");
+    const safeHeaders = {
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+      "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${safeName}"`,
+    };
 
     const rangeHeader = req.headers.get("range");
     if (rangeHeader && contentType.startsWith("video/")) {
@@ -56,6 +65,7 @@ export async function GET(req: NextRequest, ctx: { params: { filename: string } 
               "Content-Type": contentType,
               "Cache-Control": "public, max-age=31536000, immutable",
               "Cross-Origin-Resource-Policy": "cross-origin",
+              ...safeHeaders,
             },
           });
         }
@@ -71,6 +81,7 @@ export async function GET(req: NextRequest, ctx: { params: { filename: string } 
         "Accept-Ranges": "bytes",
         "Cache-Control": "public, max-age=31536000, immutable",
         "Cross-Origin-Resource-Policy": "cross-origin",
+        ...safeHeaders,
       },
     });
   } catch {

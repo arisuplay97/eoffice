@@ -48,7 +48,15 @@ export async function POST(req: NextRequest) {
     const cfg = await getMetaConfig();
     const sig = req.headers.get("x-hub-signature-256");
 
-    if (cfg.appSecret && !verifyMetaSignature(rawBody, sig, cfg.appSecret)) {
+    // Tanpa App Secret, keaslian pesan tidak bisa dibuktikan: ditolak di production.
+    if (!cfg.appSecret) {
+      if (process.env.NODE_ENV === "production") {
+        return NextResponse.json(
+          { ok: false, error: "Meta App Secret belum diisi; webhook ditolak." },
+          { status: 401 }
+        );
+      }
+    } else if (!verifyMetaSignature(rawBody, sig, cfg.appSecret)) {
       return NextResponse.json({ ok: false, error: "Invalid X-Hub-Signature-256" }, { status: 401 });
     }
 

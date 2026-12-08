@@ -1,3 +1,5 @@
+import { markChatWaiting } from "@/lib/chat-sla";
+import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import {
   AduanDomainError,
@@ -10,7 +12,7 @@ import {
   normalizePhone,
 } from "@/lib/phone";
 import { checkRateLimit, incrementRateLimit } from "@/lib/rate-limit";
-import { getRuntimeSettingNumber } from "@/lib/settings";
+import { getRuntimeSettingBool, getRuntimeSettingNumber } from "@/lib/settings";
 import { TIPE_DOKUMENTASI_LABELS } from "@/lib/aduan-rules";
 import { JENIS_GANGGUAN_LABELS, STATUS_LABELS } from "@/lib/constants";
 import { lookupCustomerBilling } from "@/lib/billing";
@@ -72,6 +74,49 @@ function toAbsoluteUrl(url: string): string {
   if (/^https?:\/\//i.test(url)) return url;
   const base = (process.env.NEXT_PUBLIC_APP_URL || "").replace(/\/+$/, "");
   return base ? `${base}${url.startsWith("/") ? "" : "/"}${url}` : url;
+}
+
+// ---------------------------------------------------------------------
+// Pengaman chat Tiara Mobile
+// chatToken = HMAC(nomor HP). Diberikan saat submitAduan dan saat percakapan pertama dibuat,
+// lalu wajib dikirim ulang oleh aplikasi bila MOBILE_CHAT_TOKEN_REQUIRED = YA.
+// ---------------------------------------------------------------------
+function mobileChatToken(normalizedPhone: string): string {
+  const secret = process.env.JWT_SECRET || "";
+  return crypto.createHmac("sha256", secret).update(`mobile-chat:${normalizedPhone}`).digest("hex");
+}
+
+function isValidChatToken(normalizedPhone: string, token: string): boolean {
+  if (!token || !process.env.JWT_SECRET) return false;
+  const a = Buffer.from(mobileChatToken(normalizedPhone));
+  const b = Buffer.from(token);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+/** Bukti kepemilikan nomor: chatToken, atau ID aduan yang dibuat dengan nomor tersebut. */
+async function hasChatProof(normalizedPhone: string, payload: Record<string, unknown>): Promise<boolean> {
+  const token = String(payload.chatToken ?? payload.token ?? "").trim();
+  if (isValidChatToken(normalizedPhone, token)) return true;
+  const proofId = String(payload.aduanId ?? payload.id ?? "").trim();
+  if (!proofId || proofId.length > 40) return false;
+  const aduan = await findAduanByFlexibleId(proofId);
+  return Boolean(aduan && normalizePhone(aduan.noHp || "") === normalizedPhone);
+}
+
+async function chatAccessDenied(
+  normalizedPhone: string,
+  payload: Record<string, unknown>
+): Promise<MobileApiResponse | null> {
+  const required = await getRuntimeSettingBool("MOBILE_CHAT_TOKEN_REQUIRED", false);
+  if (!required) return null;
+  if (await hasChatProof(normalizedPhone, payload)) return null;
+  await incrementRateLimit("MOBILE_LOOKUP_FAIL", 3600);
+  return fail("UNAUTHORIZED", "Sesi chat tidak valid. Buka ulang chat dari aplikasi.");
+}
+
+async function mobileThrottle(key: string, limit: number, ttlSeconds: number): Promise<boolean> {
+  const res = await incrementRateLimit(key, ttlSeconds, limit);
+  return res.allowed;
 }
 
 /**
@@ -247,6 +292,7 @@ export async function handleMobileSubmitAduan(
       status: STATUS_LABELS[result.aduan.status] || result.aduan.status,
       cabang: result.aduan.cabang.nama,
       createdAt: formatWitaDateTime(result.aduan.waktuMasuk),
+      chatToken: mobileChatToken(normalizePhone(result.aduan.noHp || "")),
     });
   } catch (err) {
     if (err instanceof AduanDomainError) {
@@ -322,8 +368,10 @@ export async function handleMobileRegisterDevice(
   const id = String(payload.id ?? "").trim();
   const fcmToken = String(payload.fcmToken ?? "").trim();
   const platform = String(payload.platform ?? "").trim().slice(0, 20) || null;
+  const chatPhone = normalizePhone(String(payload.phone ?? payload.noHp ?? "").trim());
+  const chatToken = String(payload.chatToken ?? "").trim();
 
-  if (!id || !fcmToken) {
+  if (!fcmToken || (!id && !(chatPhone && chatToken))) {
     return fail("VALIDATION_ERROR", "id dan fcmToken wajib diisi.");
   }
   if (id.length > 40 || fcmToken.length > 4096) {
@@ -337,9 +385,15 @@ export async function handleMobileRegisterDevice(
     return fail("RATE_LIMITED", "Terlalu banyak permintaan. Coba lagi beberapa saat lagi.");
   }
 
-  const aduan = await findAduanByFlexibleId(id);
-  const phone = normalizePhone(aduan?.noHp || "");
-  if (!aduan || !phone) {
+  // Pelanggan yang hanya chat (belum punya aduan) mendaftarkan perangkat dengan phone + chatToken.
+  let phone = "";
+  if (id) {
+    const aduan = await findAduanByFlexibleId(id);
+    phone = normalizePhone(aduan?.noHp || "");
+  } else if (isValidChatToken(chatPhone, chatToken)) {
+    phone = chatPhone;
+  }
+  if (!phone) {
     await incrementRateLimit(failKey, 3600);
     return fail("NOT_FOUND", "Aduan tidak ditemukan.");
   }
@@ -403,8 +457,19 @@ export async function handleMobileCekTagihan(
   if (!noPelanggan) {
     return fail("VALIDATION_ERROR", "noPelanggan wajib diisi.");
   }
+  if (!/^\d{4,20}$/.test(noPelanggan)) {
+    return fail("VALIDATION_ERROR", "Nomor pelanggan harus 4 sampai 20 digit angka.");
+  }
+  // Anti coba-coba massal: batas global per jam + batas nomor tidak ditemukan per jam.
+  const maxPerHour = await getRuntimeSettingNumber("MOBILE_BILLING_MAX_PER_HOUR", 600);
+  const maxFail = await getRuntimeSettingNumber("MOBILE_LOOKUP_MAX_FAIL_PER_HOUR", 300);
+  const failCheck = await checkRateLimit("MOBILE_BILLING_FAIL", maxFail);
+  if (!failCheck.allowed || !(await mobileThrottle("MOBILE_BILLING_GLOBAL", maxPerHour, 3600))) {
+    return fail("RATE_LIMITED", "Terlalu banyak permintaan. Coba lagi beberapa saat lagi.");
+  }
   const res = await lookupCustomerBilling(noPelanggan);
   if (!res.ok) {
+    if (res.status === "CUSTOMER_NOT_FOUND") await incrementRateLimit("MOBILE_BILLING_FAIL", 3600);
     return fail(res.status, res.message);
   }
   return ok(res as unknown as Record<string, unknown>);
@@ -433,8 +498,18 @@ export async function handleMobileSendChat(
   const message = rawMessage || (isVideo ? "[Video Pelanggan]" : "[Foto Pelanggan]");
 
   const normalized = normalizePhone(phoneRaw) || phoneRaw.replace(/[^0-9]/g, "");
+  if (normalized.length < 9 || normalized.length > 16) {
+    return fail("VALIDATION_ERROR", "Nomor HP tidak valid.");
+  }
   const queueKey = `mobile:${normalized}`;
   const now = new Date();
+
+  const denied = await chatAccessDenied(normalized, payload);
+  if (denied) return denied;
+  const maxChat = await getRuntimeSettingNumber("MOBILE_CHAT_MAX_PER_MINUTE", 20);
+  if (!(await mobileThrottle(`MOBILE_CHAT_SEND_${normalized}`, maxChat, 60))) {
+    return fail("RATE_LIMITED", "Terlalu banyak pesan. Coba lagi sebentar lagi.");
+  }
 
   const queue = await prisma.chatAdminQueue.upsert({
     where: { phone: queueKey },
@@ -461,6 +536,8 @@ export async function handleMobileSendChat(
     },
   });
 
+  await markChatWaiting(queue.id, now);
+
   const saved = await prisma.crmMessage.create({
     data: {
       queueId: queue.id,
@@ -475,6 +552,7 @@ export async function handleMobileSendChat(
     queueId: queue.id,
     messageId: saved.id,
     createdAt: saved.createdAt.toISOString(),
+    chatToken: mobileChatToken(normalized),
   });
 }
 
@@ -491,20 +569,43 @@ export async function handleMobileGetChatHistory(
   const normalized = normalizePhone(phoneRaw) || phoneRaw.replace(/[^0-9]/g, "");
   const queueKey = `mobile:${normalized}`;
 
-  const queue = await prisma.chatAdminQueue.findUnique({
-    where: { phone: queueKey },
-    include: {
-      messages: {
-        orderBy: { createdAt: "asc" },
-        take: 100,
-      },
-    },
-  });
+  const denied = await chatAccessDenied(normalized, payload);
+  if (denied) return denied;
+  if (!(await mobileThrottle(`MOBILE_CHAT_HISTORY_${normalized}`, 120, 60))) {
+    return fail("RATE_LIMITED", "Terlalu banyak permintaan. Coba lagi sebentar lagi.");
+  }
+
+  // Default: 100 pesan TERBARU. `before` (ISO) untuk memuat pesan lebih lama, `after` untuk polling pesan baru.
+  const limit = Math.min(Math.max(Number(payload.limit) || 100, 1), 200);
+  const parseDate = (v: unknown) => {
+    const d = v ? new Date(String(v)) : null;
+    return d && !Number.isNaN(d.getTime()) ? d : null;
+  };
+  const before = parseDate(payload.before);
+  const after = parseDate(payload.after);
+
+  const queue = await prisma.chatAdminQueue.findUnique({ where: { phone: queueKey } });
+  const rows = queue
+    ? await prisma.crmMessage.findMany({
+        where: {
+          queueId: queue.id,
+          ...(before || after
+            ? { createdAt: { ...(before ? { lt: before } : {}), ...(after ? { gt: after } : {}) } }
+            : {}),
+        },
+        orderBy: { createdAt: after && !before ? "asc" : "desc" },
+        take: limit + 1,
+      })
+    : [];
+  const hasMore = rows.length > limit;
+  const page = rows.slice(0, limit);
+  if (!(after && !before)) page.reverse();
 
   return ok({
     queueId: queue?.id || null,
     status: queue?.status || "NONE",
-    messages: (queue?.messages || []).map((m) => ({
+    hasMore,
+    messages: page.map((m) => ({
       id: m.id,
       sender: m.sender,
       message: m.message,
@@ -554,4 +655,21 @@ export async function routeMobileApiRequest(
     console.error("[mobile-api] route error:", err);
     return fail("SERVER_ERROR", "Terjadi kesalahan internal server.");
   }
+}
+
+/** Membuka akses stream chat: pengecekan sama dengan getChatHistory. */
+export async function authorizeMobileChatStream(
+  payload: Record<string, unknown>
+): Promise<{ denied: MobileApiResponse } | { queueKey: string; after: Date }> {
+  const phoneRaw = String(payload.phone ?? payload.noHp ?? "").trim();
+  if (!phoneRaw) return { denied: fail("VALIDATION_ERROR", "phone wajib diisi.") };
+  const normalized = normalizePhone(phoneRaw) || phoneRaw.replace(/[^0-9]/g, "");
+  const denied = await chatAccessDenied(normalized, payload);
+  if (denied) return { denied };
+  if (!(await mobileThrottle(`MOBILE_CHAT_STREAM_${normalized}`, 30, 60))) {
+    return { denied: fail("RATE_LIMITED", "Terlalu banyak permintaan. Coba lagi sebentar lagi.") };
+  }
+  const parsed = payload.after ? new Date(String(payload.after)) : null;
+  const after = parsed && !Number.isNaN(parsed.getTime()) ? parsed : new Date();
+  return { queueKey: `mobile:${normalized}`, after };
 }

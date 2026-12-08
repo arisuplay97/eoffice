@@ -103,6 +103,7 @@ model User {
   cabang      Cabang?   @relation(fields: [cabangId], references: [id])
   aktif       Boolean   @default(true)
   pin         String?
+  sessionVersion Int    @default(0)
   lastLoginAt DateTime?
   lastSeenAt  DateTime?
   createdAt   DateTime  @default(now())
@@ -161,6 +162,8 @@ model Aduan {
   idAduanLama     String?
   alasanAlih      String?
   rating          Int?
+  ratingKomentar  String?
+  ratingAt        DateTime?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
@@ -253,6 +256,10 @@ model ChatAdminQueue {
   lastAdminMessage     String?
   lastAdminAt          DateTime?
   windowExpiresAt      DateTime?
+  waitingSince         DateTime?
+  firstResponseSec     Int?
+  responseCount        Int           @default(0)
+  responseTotalSec     Int           @default(0)
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
@@ -342,4 +349,27 @@ model ExportReportLog {
 
   @@index([reportCode])
   @@index([createdAt])
+}
+
+// Chat koordinasi internal (Admin Pusat <-> cabang, antar cabang, dan kanal umum).
+// channelKey: "UMUM" atau "PAIR:<unitA>:<unitB>" (unit = id cabang atau "PUSAT", terurut).
+model InternalChatMessage {
+  id         String   @id @default(cuid())
+  channelKey String
+  senderId   String
+  senderNama String
+  senderUnit String
+  message    String
+  createdAt  DateTime @default(now())
+
+  @@index([channelKey, createdAt])
+}
+
+model InternalChatRead {
+  id         String   @id @default(cuid())
+  userId     String
+  channelKey String
+  lastReadAt DateTime @default(now())
+
+  @@unique([userId, channelKey])
 }

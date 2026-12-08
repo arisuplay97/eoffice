@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { normalizePhone, phoneLookupVariants } from "@/lib/phone";
 import { getRuntimeSettingNumber } from "@/lib/settings";
+import { markOwnWaContent, markOwnWaMessageId } from "@/lib/wa-phone-echo";
 
 /**
  * Kirimin.id WhatsApp Outbound Gateway Client
@@ -77,6 +78,7 @@ async function postKirimin(payload: Record<string, unknown>): Promise<KiriminSen
   }
 
   try {
+    await markOwnWaContent(payload.content);
     const res = await fetch(cfg.endpoint, {
       method: "POST",
       headers: {
@@ -97,6 +99,7 @@ async function postKirimin(payload: Record<string, unknown>): Promise<KiriminSen
     }
 
     const accepted = isKiriminAcceptedResponse(res.status, json);
+    if (accepted) await markOwnWaMessageId(json);
     return {
       ok: accepted,
       httpStatus: res.status,
@@ -108,6 +111,39 @@ async function postKirimin(payload: Record<string, unknown>): Promise<KiriminSen
       ok: false,
       reason: err instanceof Error ? err.message : "Network error",
     };
+  }
+}
+
+const TYPING_COOLDOWN_MS = 3_000;
+const typingLastSent = new Map<string, number>();
+
+/**
+ * Indikator "sedang mengetik" (sendKiriminTypingIndicator_). Batas Kirimin: 1 request / 3 detik per pelanggan.
+ * Tidak pernah melempar error; pemanggil tidak perlu menunggu hasilnya.
+ */
+export async function sendKiriminTyping(customerIdentifier: string): Promise<void> {
+  try {
+    const cfg = getKiriminConfig();
+    const identifier = String(customerIdentifier || "").trim();
+    if (!cfg.configured || !identifier) return;
+    if ((process.env.WHATSAPP_TYPING_ENABLED || "YA").trim().toUpperCase() === "TIDAK") return;
+
+    const now = Date.now();
+    if (now - (typingLastSent.get(identifier) || 0) < TYPING_COOLDOWN_MS) return;
+    if (typingLastSent.size > 5000) typingLastSent.clear();
+    typingLastSent.set(identifier, now);
+
+    const template =
+      (process.env.WHATSAPP_TYPING_ENDPOINT || "").trim() ||
+      `${cfg.endpoint.replace(/\/messages\/send.*$/i, "")}/conversations/{customerIdentifier}/typing`;
+    await fetch(template.replace("{customerIdentifier}", encodeURIComponent(identifier)), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" },
+      body: "{}",
+      signal: AbortSignal.timeout(4_000),
+    });
+  } catch {
+    // diabaikan
   }
 }
 

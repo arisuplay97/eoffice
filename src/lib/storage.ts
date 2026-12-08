@@ -1,3 +1,4 @@
+import { promises as dns } from "node:dns";
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -97,6 +98,57 @@ function sniffWebp(buf: Buffer) {
     buf.slice(0, 4).toString("ascii") === "RIFF" &&
     buf.slice(8, 12).toString("ascii") === "WEBP"
   );
+}
+
+function sniffImageMime(buf: Buffer): string | null {
+  if (sniffJpg(buf)) return "image/jpeg";
+  if (sniffPng(buf)) return "image/png";
+  if (sniffWebp(buf)) return "image/webp";
+  return null;
+}
+
+/** Cocokkan isi berkas dengan tipe media CRM yang diklaim (gambar/video). */
+export function matchesMediaSignature(buf: Buffer, mime: string): boolean {
+  if (mime === "image/gif") return buf.slice(0, 4).toString("ascii") === "GIF8";
+  if (mime.startsWith("image/")) return validateMagicBytes(buf, mime);
+  if (mime === "video/webm") return buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3;
+  if (mime.startsWith("video/")) return buf.length >= 12 && buf.slice(4, 8).toString("ascii") === "ftyp";
+  return false;
+}
+
+/** Hanya URL https publik; cegah server diarahkan ke alamat internal (SSRF). */
+function isSafeRemoteUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:") return false;
+    const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")) return false;
+    if (h.includes(":")) return false; // literal IPv6
+    if (/^\d+(\.\d+){3}$/.test(h) && isPrivateIpv4(h)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isPrivateIpv4(ip: string): boolean {
+  const [a, b] = ip.split(".").map(Number);
+  if (a === 10 || a === 127 || a === 0 || a >= 224) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  return a === 100 && b >= 64 && b <= 127;
+}
+
+/** Nama host publik yang ternyata mengarah ke alamat internal juga ditolak. */
+async function resolvesToPublicAddress(raw: string): Promise<boolean> {
+  try {
+    const host = new URL(raw).hostname;
+    const addrs = await dns.lookup(host, { all: true });
+    return addrs.length > 0 && addrs.every((x) => x.family === 4 && !isPrivateIpv4(x.address));
+  } catch {
+    return false;
+  }
 }
 
 function validateMagicBytes(buf: Buffer, mime: string) {
@@ -201,12 +253,16 @@ export async function saveBase64Image(
  */
 export async function saveRemoteImage(remoteUrl: string, displayName = "wa_foto.jpg"): Promise<StoredFile | null> {
   try {
-    const res = await fetch(remoteUrl, { signal: AbortSignal.timeout(15000) });
+    if (!isSafeRemoteUrl(remoteUrl)) return null;
+    if (!(await resolvesToPublicAddress(remoteUrl))) return null;
+    const res = await fetch(remoteUrl, { signal: AbortSignal.timeout(15000), redirect: "error" });
     if (!res.ok) return null;
-    const rawMime = (res.headers.get("content-type") || "image/jpeg").split(";")[0].trim().toLowerCase();
-    const mime = ALLOWED_MIME.has(rawMime) && rawMime.startsWith("image/") ? rawMime : "image/jpeg";
+    if (Number(res.headers.get("content-length") || 0) > MAX_UPLOAD_BYTES) return null;
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) return null;
+    // Tipe ditentukan dari isi berkas, bukan dari header pengirim.
+    const mime = sniffImageMime(buf);
+    if (!mime) return null;
     const ext = MIME_TO_EXT[mime] || ".jpg";
     const checksum = crypto.createHash("sha256").update(buf).digest("hex");
     const useBlob = !!process.env.BLOB_READ_WRITE_TOKEN;

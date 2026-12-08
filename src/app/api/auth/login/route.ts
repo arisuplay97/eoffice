@@ -6,6 +6,8 @@ import { checkRateLimit, incrementRateLimit } from "@/lib/rate-limit";
 import { Role } from "@prisma/client";
 
 const MAX_LOGIN_FAILS = 5;
+const MAX_LOGIN_FAILS_PER_USER = 15;
+const MAX_LOGIN_FAILS_PER_IP = 40;
 const LOGIN_LOCK_SECONDS = 15 * 60; // 15 minutes
 
 export async function POST(req: NextRequest) {
@@ -33,8 +35,21 @@ export async function POST(req: NextRequest) {
       req.headers.get("x-real-ip") ||
       "local";
     const failKey = `AUTH_FAIL_${username.toLowerCase()}_${clientIp}`;
-    const rlCheck = await checkRateLimit(failKey, MAX_LOGIN_FAILS);
-    if (!rlCheck.allowed) {
+    // Batas tambahan per akun dan per IP agar tidak bisa diakali dengan mengganti IP atau akun.
+    const userFailKey = `AUTH_FAIL_USER_${username.toLowerCase()}`;
+    const ipFailKey = `AUTH_FAIL_IP_${clientIp}`;
+    const [rlCheck, rlUser, rlIp] = await Promise.all([
+      checkRateLimit(failKey, MAX_LOGIN_FAILS),
+      checkRateLimit(userFailKey, MAX_LOGIN_FAILS_PER_USER),
+      checkRateLimit(ipFailKey, MAX_LOGIN_FAILS_PER_IP),
+    ]);
+    const recordFail = () =>
+      Promise.all([
+        incrementRateLimit(failKey, LOGIN_LOCK_SECONDS),
+        incrementRateLimit(userFailKey, LOGIN_LOCK_SECONDS),
+        incrementRateLimit(ipFailKey, LOGIN_LOCK_SECONDS),
+      ]);
+    if (!rlCheck.allowed || !rlUser.allowed || !rlIp.allowed) {
       return NextResponse.json(
         {
           ok: false,
@@ -52,7 +67,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (!user || !user.aktif) {
-      await incrementRateLimit(failKey, LOGIN_LOCK_SECONDS);
+      await recordFail();
       return NextResponse.json(
         { ok: false, error: "Akun atau kredensial tidak valid." },
         { status: 401 }
@@ -81,9 +96,9 @@ export async function POST(req: NextRequest) {
     }
 
     if (!isValid) {
-      await incrementRateLimit(failKey, LOGIN_LOCK_SECONDS);
+      await recordFail();
       return NextResponse.json(
-        { ok: false, error: "Kredensial akun tidak sesuai." },
+        { ok: false, error: "Akun atau kredensial tidak valid." },
         { status: 401 }
       );
     }
@@ -106,7 +121,7 @@ export async function POST(req: NextRequest) {
       .catch(() => {});
 
     // Clear failed attempt bucket on successful auth
-    await prisma.rateLimitBucket.delete({ where: { key: failKey } }).catch(() => {});
+    await prisma.rateLimitBucket.deleteMany({ where: { key: { in: [failKey, userFailKey] } } }).catch(() => {});
 
     const sessionUser: SessionUser = {
       id: user.id,
@@ -121,9 +136,9 @@ export async function POST(req: NextRequest) {
         user.role === Role.SUPER_ADMIN,
     };
 
-    // 30 days when "Ingat saya" is checked, 12 hours otherwise
-    const maxAgeSeconds = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 12;
-    const token = await signSession(sessionUser, maxAgeSeconds);
+    // 60 days when "Ingat saya" is checked, 12 hours otherwise
+    const maxAgeSeconds = rememberMe ? 60 * 60 * 24 * 60 : 60 * 60 * 12;
+    const token = await signSession(sessionUser, maxAgeSeconds, user.sessionVersion);
     await setSessionCookie(token, maxAgeSeconds);
 
     return NextResponse.json({

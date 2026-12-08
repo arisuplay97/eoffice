@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { ONLINE_WINDOW_MS } from "@/lib/presence";
 import { getSession, isAdminRole } from "@/lib/auth";
 import {
   calculateSlaInfo,
@@ -16,7 +17,6 @@ import { Role, StatusAduan, SumberAduan } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
-const ONLINE_WINDOW_MS = 3 * 60 * 1000; // 3 minutes active heartbeat window
 
 function calcPercentDelta(current: number, previous: number): number {
   if (previous <= 0) return current > 0 ? 100 : 0;
@@ -80,7 +80,7 @@ export async function GET(req: NextRequest) {
       trendDays = 7;
     } else if (period === "last_30_days") {
       rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29, 0, 0, 0);
-      trendDays = 14;
+      trendDays = 30;
     } else if (period === "last_month") {
       rangeStart = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0);
       rangeEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
@@ -275,10 +275,12 @@ export async function GET(req: NextRequest) {
         if (online && u.cabangId) {
           onlineBranchIds.add(u.cabangId);
         }
-        if (u.cabangId && u.lastLoginAt) {
+        // Terakhir aktif = heartbeat terakhir; login terakhir hanya cadangan untuk akun lama.
+        const lastActive = u.lastSeenAt || u.lastLoginAt;
+        if (u.cabangId && lastActive) {
           const prev = branchLastLoginMap.get(u.cabangId);
-          if (!prev || u.lastLoginAt.getTime() > prev.getTime()) {
-            branchLastLoginMap.set(u.cabangId, u.lastLoginAt);
+          if (!prev || lastActive.getTime() > prev.getTime()) {
+            branchLastLoginMap.set(u.cabangId, lastActive);
           }
         }
         return {

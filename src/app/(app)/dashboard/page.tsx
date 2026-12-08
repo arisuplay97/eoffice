@@ -8,11 +8,14 @@ import {
   Bot,
   Building2,
   LayoutDashboard,
+  MessagesSquare,
   Plug,
   RefreshCw,
   Settings,
   Ticket,
   Trophy,
+  MapPinned,
+  Star,
 } from "lucide-react";
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
 import { DashboardTopbar } from "@/components/dashboard/DashboardTopbar";
@@ -21,6 +24,9 @@ import { WorkloadSection } from "@/components/dashboard/WorkloadSection";
 import { AnalyticsSection } from "@/components/dashboard/AnalyticsSection";
 import { AgentPerformanceSection } from "@/components/dashboard/AgentPerformanceSection";
 import { RecentActivitySection } from "@/components/dashboard/RecentActivitySection";
+import { InternalChatView } from "@/components/dashboard/InternalChatView";
+import { FeedbackView } from "@/components/dashboard/FeedbackView";
+import { AduanMapView } from "@/components/dashboard/AduanMapView";
 import { RightInfoPanel } from "@/components/dashboard/RightInfoPanel";
 import { OperationalViews } from "@/components/dashboard/OperationalViews";
 import { CreateTicketDrawer } from "@/components/dashboard/CreateTicketDrawer";
@@ -48,6 +54,21 @@ const SECTION_HEADER: Record<
     title: "Daftar Aduan",
     subtitle: "Kelola antrean tiket aktif, prioritas SLA, dokumentasi lapangan, dan tindak lanjut",
     icon: Ticket,
+  },
+  coordination: {
+    title: "Koordinasi Internal",
+    subtitle: "Chat antara Admin Pusat dan cabang, serta antar cabang",
+    icon: MessagesSquare,
+  },
+  map: {
+    title: "Peta Aduan",
+    subtitle: "Sebaran aduan dari titik lokasi WhatsApp dan Tiara Mobile, beserta aduan tanpa titik",
+    icon: MapPinned,
+  },
+  feedback: {
+    title: "Feedback Pelanggan",
+    subtitle: "Penilaian bintang dan komentar pelanggan dari link pantau aduan",
+    icon: Star,
   },
   ranking: {
     title: "Ranking & Performa Cabang",
@@ -87,7 +108,7 @@ export default function DashboardPage() {
   const [rightDrawerOpen, setRightDrawerOpen] = useState(false);
 
   // Filters
-  const [period, setPeriod] = useState("all");
+  const [period, setPeriod] = useState("last_30_days");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
   const [filterCabang, setFilterCabang] = useState("Semua");
@@ -103,6 +124,19 @@ export default function DashboardPage() {
 
   // Slide-Over Drawers
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false);
+  const [coordinationUnread, setCoordinationUnread] = useState(0);
+
+  // Jumlah pesan koordinasi yang belum dibaca untuk badge sidebar
+  useEffect(() => {
+    const load = () =>
+      fetch("/api/internal-chat", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((j) => j.ok && setCoordinationUnread(j.totalUnread))
+        .catch(() => {});
+    load();
+    const id = setInterval(load, 30_000);
+    return () => clearInterval(id);
+  }, []);
   const [activeTicket, setActiveTicket] = useState<{
     id: string;
     tab: "ringkasan" | "aksi" | "docs" | "wa" | "alihkan";
@@ -117,12 +151,16 @@ export default function DashboardPage() {
       const sec = sp.get("section");
       if (
         sec === "ticketing" ||
+        sec === "coordination" ||
+        sec === "map" ||
+        sec === "feedback" ||
         sec === "ranking" ||
         sec === "reports" ||
         sec === "dashboard"
       ) {
         setActiveSection(sec);
       }
+      if (sp.get("meta_oauth")) setActiveSection("integrations");
     } catch {
       // ignore
     }
@@ -184,23 +222,12 @@ export default function DashboardPage() {
     fetchDashboard(false);
   }, [fetchDashboard]);
 
-  // Auto-refresh every 45s + Real Online Presence Heartbeat
+  // Auto-refresh every 45s (status online dijaga oleh PresenceHeartbeat di layout)
   useEffect(() => {
     const id = setInterval(() => {
       fetchDashboard(true);
     }, 45_000);
-
-    const handlePageHide = () => {
-      if (typeof navigator !== "undefined" && navigator.sendBeacon) {
-        navigator.sendBeacon("/api/auth/heartbeat?offline=1");
-      }
-    };
-    window.addEventListener("pagehide", handlePageHide);
-
-    return () => {
-      clearInterval(id);
-      window.removeEventListener("pagehide", handlePageHide);
-    };
+    return () => clearInterval(id);
   }, [fetchDashboard]);
 
   const isAdmin =
@@ -213,7 +240,8 @@ export default function DashboardPage() {
     if (
       data &&
       !isAdmin &&
-      (activeSection === "integrations" ||
+      (activeSection === "feedback" ||
+        activeSection === "integrations" ||
         activeSection === "automation" ||
         activeSection === "settings")
     ) {
@@ -258,6 +286,7 @@ export default function DashboardPage() {
         openInboxCount={isAdmin ? data?.chatAdmin?.openCount ?? 0 : 0}
         activeTicketsCount={(data?.cards?.aduanAktif ?? 0) + (data?.cards?.aduanBaru ?? 0)}
         overdueCount={data?.cards?.lewatSla ?? 0}
+        coordinationUnread={coordinationUnread}
         onOpenInputAduan={() => setCreateDrawerOpen(true)}
         onLogout={handleLogout}
       />
@@ -273,7 +302,6 @@ export default function DashboardPage() {
           rightPanelMinimized={rightPanelMinimized}
           onToggleRightPanelDesktop={toggleRightPanelDesktop}
           onOpenRightPanelMobile={() => setRightDrawerOpen(true)}
-          onOpenReports={() => setActiveSection("reports")}
           onOpenInputAduan={() => setCreateDrawerOpen(true)}
           onRefresh={() => fetchDashboard(true)}
           refreshing={refreshing}
@@ -398,6 +426,19 @@ export default function DashboardPage() {
                 onViewAll={() => setActiveSection("ticketing")}
               />
             </div>
+          ) : activeSection === "coordination" ? (
+            <InternalChatView onUnreadChange={setCoordinationUnread} />
+          ) : activeSection === "map" && data ? (
+            <AduanMapView
+              branches={data.branches || []}
+              canSeeAll={Boolean(data.user?.canSeeAll)}
+              onOpenTicket={(id) => setActiveTicket({ id, tab: "ringkasan" })}
+            />
+          ) : activeSection === "feedback" && data ? (
+            <FeedbackView
+              branches={data.branches || []}
+              onOpenTicket={(id) => setActiveTicket({ id, tab: "ringkasan" })}
+            />
           ) : data ? (
             <OperationalViews
               section={activeSection}
@@ -425,18 +466,8 @@ export default function DashboardPage() {
         data={data?.rightPanel}
         loading={loading && !data}
         minimized={rightPanelMinimized}
-        onToggleMinimize={toggleRightPanelDesktop}
         drawerOpen={rightDrawerOpen}
         onCloseDrawer={() => setRightDrawerOpen(false)}
-        onOpenInputAduan={() => {
-          setRightDrawerOpen(false);
-          setCreateDrawerOpen(true);
-        }}
-        onOpenReports={() => {
-          setRightDrawerOpen(false);
-          setActiveSection("reports");
-        }}
-        onRefresh={() => fetchDashboard(true)}
       />
 
       {/* SLIDE-OVER DRAWERS */}

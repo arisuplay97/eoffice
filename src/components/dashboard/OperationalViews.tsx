@@ -96,6 +96,7 @@ export function OperationalViews({
   const [generatedVerifyToken, setGeneratedVerifyToken] = useState<string | null>(null);
   const [metaForm, setMetaForm] = useState({
     verifyToken: "",
+    appId: "",
     appSecret: "",
     facebookPageId: "",
     facebookPageToken: "",
@@ -109,6 +110,25 @@ export function OperationalViews({
     data.user.role === "ADMIN_PUSAT" ||
     data.user.role === "SUPER_ADMIN";
 
+  const [hasAppSecret, setHasAppSecret] = useState(false);
+  const [pendingPages, setPendingPages] = useState<
+    Array<{ id: string; name: string; instagramUsername: string; hasInstagram: boolean }>
+  >([]);
+  const [selectingPage, setSelectingPage] = useState<string | null>(null);
+
+  // Hasil kembali dari Login dengan Facebook (?meta_oauth=ok|error&meta_msg=...)
+  useEffect(() => {
+    if (section !== "integrations") return;
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("meta_oauth");
+    if (!result) return;
+    setMetaMessage({ ok: result !== "error", text: params.get("meta_msg") || "" });
+    params.delete("meta_oauth");
+    params.delete("meta_msg");
+    const qs = params.toString();
+    window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : ""));
+  }, [section]);
+
   useEffect(() => {
     if (section !== "integrations" || !isAdmin) return;
     setMetaLoading(true);
@@ -116,6 +136,8 @@ export function OperationalViews({
       .then((r) => r.json())
       .then((json) => {
         if (json.ok && json.config) {
+          setHasAppSecret(Boolean(json.config.hasAppSecret));
+          setPendingPages(Array.isArray(json.pendingPages) ? json.pendingPages : []);
           setMetaStatus({
             hasVerifyToken: Boolean(json.config.hasVerifyToken),
             facebookConfigured: Boolean(json.config.facebookConfigured),
@@ -127,6 +149,7 @@ export function OperationalViews({
           });
           setMetaForm((prev) => ({
             ...prev,
+            appId: json.config.appId || "",
             facebookPageId: json.config.facebookPageId || "",
             instagramAccountId: json.config.instagramAccountId || "",
             autoReplyEnabled: json.config.autoReplyEnabled !== false,
@@ -181,6 +204,7 @@ export function OperationalViews({
       }));
       const fresh = await fetch("/api/integrations/meta").then((r) => r.json());
       if (fresh.ok && fresh.config) {
+        setHasAppSecret(Boolean(fresh.config.hasAppSecret));
         setMetaStatus({
           hasVerifyToken: Boolean(fresh.config.hasVerifyToken),
           facebookConfigured: Boolean(fresh.config.facebookConfigured),
@@ -198,6 +222,43 @@ export function OperationalViews({
       });
     } finally {
       setMetaSaving(false);
+    }
+  };
+
+  const handleSelectPage = async (pageId: string | null) => {
+    setSelectingPage(pageId || "cancel");
+    setMetaMessage(null);
+    try {
+      const res = await fetch("/api/integrations/meta", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pageId ? { action: "select_page", pageId } : { action: "cancel_select_page" }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "Gagal memilih halaman.");
+      setPendingPages([]);
+      setMetaMessage({ ok: true, text: json.message });
+      const fresh = await fetch("/api/integrations/meta").then((r) => r.json());
+      if (fresh.ok && fresh.config) {
+        setMetaStatus({
+          hasVerifyToken: Boolean(fresh.config.hasVerifyToken),
+          facebookConfigured: Boolean(fresh.config.facebookConfigured),
+          instagramConfigured: Boolean(fresh.config.instagramConfigured),
+          facebookTokenPreview: fresh.config.facebookTokenPreview || "",
+          instagramTokenPreview: fresh.config.instagramTokenPreview || "",
+          facebookThreads: fresh.stats?.facebookThreads || 0,
+          instagramThreads: fresh.stats?.instagramThreads || 0,
+        });
+        setMetaForm((prev) => ({
+          ...prev,
+          facebookPageId: fresh.config.facebookPageId || "",
+          instagramAccountId: fresh.config.instagramAccountId || "",
+        }));
+      }
+    } catch (err: unknown) {
+      setMetaMessage({ ok: false, text: err instanceof Error ? err.message : "Gagal memilih halaman." });
+    } finally {
+      setSelectingPage(null);
     }
   };
 
@@ -387,7 +448,80 @@ export function OperationalViews({
                 </div>
               )}
 
+              {pendingPages.length > 0 && (
+                <div className="inset-panel overflow-hidden">
+                  <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+                    <div>
+                      <div className="text-[13px] font-semibold text-fg">Pilih halaman yang dipakai</div>
+                      <div className="mt-0.5 text-[11.5px] text-fg-3">
+                        Pesan Messenger dan Instagram dari halaman ini yang masuk ke Chat Pelanggan.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={selectingPage !== null}
+                      onClick={() => handleSelectPage(null)}
+                      className="text-[11.5px] font-medium text-fg-3 hover:text-fg"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                  <ul className="divide-y divide-[color:var(--c-line)]">
+                    {pendingPages.map((p) => (
+                      <li key={p.id} className="flex items-center justify-between gap-4 px-4 py-3">
+                        <div className="min-w-0">
+                          <div className="truncate text-[13px] font-medium text-fg">
+                            {p.name}
+                            {p.id === metaForm.facebookPageId && (
+                              <span className="ml-2 text-[11px] font-normal text-fg-3">sedang dipakai</span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 truncate text-[11.5px] text-fg-3">
+                            <span className="font-mono">{p.id}</span>
+                            {" · "}
+                            {p.hasInstagram
+                              ? `Instagram @${p.instagramUsername || "tertaut"}`
+                              : "tanpa Instagram bisnis"}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={selectingPage !== null}
+                          onClick={() => handleSelectPage(p.id)}
+                          className="btn-outline h-8 shrink-0 px-3 text-xs"
+                        >
+                          {selectingPage === p.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                          Pakai halaman ini
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 inset-panel p-4">
+                <div className="md:col-span-2">
+                  <div className="text-[10.5px] font-semibold uppercase tracking-wider text-fg-3 mb-1.5">
+                    URL Redirect Login Facebook (Facebook Login → Valid OAuth Redirect URIs)
+                  </div>
+                  <div className="flex items-center gap-2 bg-surface rounded-lg border border-line px-3 h-9">
+                    <code className="text-xs font-mono text-fg truncate flex-1">
+                      {baseUrl}/api/integrations/meta/oauth
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => copyText("meta_oauth", `${baseUrl}/api/integrations/meta/oauth`)}
+                      className="text-fg-3 hover:text-fg"
+                      title="Salin"
+                    >
+                      {copiedKey === "meta_oauth" ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
                 <div>
                   <div className="text-[10.5px] font-semibold uppercase tracking-wider text-fg-3 mb-1.5">
                     URL Callback (Meta App Dashboard)
@@ -552,15 +686,38 @@ export function OperationalViews({
 
               <div className="pt-3 border-t border-line flex flex-wrap items-center justify-between gap-4">
                 <div className="flex flex-wrap items-center gap-4 flex-1">
+                  <div className="w-44">
+                    <input
+                      type="text"
+                      value={metaForm.appId}
+                      onChange={(e) => setMetaForm({ ...metaForm, appId: e.target.value })}
+                      placeholder="Meta App ID"
+                      className="field text-xs font-mono"
+                    />
+                  </div>
                   <div className="w-64">
                     <input
                       type="password"
                       value={metaForm.appSecret}
                       onChange={(e) => setMetaForm({ ...metaForm, appSecret: e.target.value })}
-                      placeholder="Meta App Secret (opsional, untuk HMAC)"
+                      placeholder={hasAppSecret ? "App Secret tersimpan — isi untuk mengganti" : "Meta App Secret (wajib)"}
                       className="field text-xs font-mono"
                     />
                   </div>
+                  <a
+                    href="/api/integrations/meta/oauth"
+                    aria-disabled={!metaForm.appId || !hasAppSecret}
+                    title={
+                      !metaForm.appId || !hasAppSecret
+                        ? "Simpan App ID dan App Secret terlebih dahulu"
+                        : "Pilih halaman; token dan webhook disetel otomatis"
+                    }
+                    className={`btn-outline h-9 px-3 text-xs ${
+                      !metaForm.appId || !hasAppSecret ? "pointer-events-none opacity-50" : ""
+                    }`}
+                  >
+                    Login dengan Facebook
+                  </a>
                   <ToggleSwitch
                     checked={metaForm.autoReplyEnabled}
                     onChange={(val) => setMetaForm({ ...metaForm, autoReplyEnabled: val })}

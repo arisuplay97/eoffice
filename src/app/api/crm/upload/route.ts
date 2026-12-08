@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { canAccessCrmInbox, getSession } from "@/lib/auth";
+import { matchesMediaSignature } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -77,6 +78,9 @@ export async function POST(req: NextRequest) {
     const ext = isImage ? ALLOWED_IMAGE_MIME[mime] : ALLOWED_VIDEO_MIME[mime];
     const filename = `crm_${Date.now()}_${crypto.randomBytes(6).toString("hex")}${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
+    if (!matchesMediaSignature(buffer, mime === "image/jpg" ? "image/jpeg" : mime)) {
+      return NextResponse.json({ ok: false, error: "Isi berkas tidak sesuai dengan tipe yang diklaim." }, { status: 400 });
+    }
 
     // Optional Vercel Blob support if configured in production
     if (process.env.BLOB_READ_WRITE_TOKEN) {

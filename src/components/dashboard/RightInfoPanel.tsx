@@ -1,17 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   BadgeCheck,
   Building2,
-  Download,
-  Monitor,
-  PanelRightClose,
-  Plus,
-  RefreshCw,
-  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -24,12 +17,8 @@ interface RightInfoPanelProps {
   data?: DashboardPayload["rightPanel"];
   loading?: boolean;
   minimized: boolean;
-  onToggleMinimize: () => void;
   drawerOpen: boolean;
   onCloseDrawer: () => void;
-  onOpenInputAduan: () => void;
-  onOpenReports: () => void;
-  onRefresh: () => void;
 }
 
 function getInitials(name?: string) {
@@ -47,12 +36,8 @@ export function RightInfoPanel({
   data,
   loading,
   minimized,
-  onToggleMinimize,
   drawerOpen,
   onCloseDrawer,
-  onOpenInputAduan,
-  onOpenReports,
-  onRefresh,
 }: RightInfoPanelProps) {
   const [sessionFilter, setSessionFilter] = useState<"online" | "all">("all");
   const [clockWita, setClockWita] = useState("");
@@ -107,81 +92,33 @@ export function RightInfoPanel({
     return (
       <div className="flex flex-col h-full bg-surface border-l border-line overflow-y-auto">
         {/* Aligned 64px Top Strip */}
-        <div className="h-16 px-4 border-b border-line flex items-center justify-between shrink-0">
+        <div className="h-14 px-4 border-b border-line flex items-center justify-between shrink-0">
           <span className="text-[12.5px] font-semibold text-fg">Profil &amp; Kehadiran</span>
-          {isDrawer ? (
-            <button
-              type="button"
-              onClick={onCloseDrawer}
-              aria-label="Tutup panel"
-              className="btn-ghost h-7 w-7 p-0"
-            >
+          {isDrawer && (
+            <button type="button" onClick={onCloseDrawer} aria-label="Tutup panel" className="btn-ghost h-8 w-8 p-0">
               <X className="w-4 h-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onToggleMinimize}
-              title="Ciutkan panel kanan"
-              className="btn-ghost h-7 px-2 text-[11px] text-fg-3 hover:text-fg"
-            >
-              <PanelRightClose className="w-3.5 h-3.5" />
-              <span>Ciutkan</span>
             </button>
           )}
         </div>
 
         <div className="p-3.5 space-y-3 flex-1 flex flex-col">
-          {/* 1. Operator Hero (Exact Tessera Aurora Banner + Avatar Overlap) */}
-          <div>
-            <div className="h-[58px] w-full rounded-xl aurora-banner relative overflow-hidden" />
-            <div className="px-1 -mt-5 relative z-10">
-              <div className="w-11 h-11 rounded-full bg-surface-2 border-[3px] border-surface text-xs font-bold text-fg flex items-center justify-center shadow-card">
-                {getInitials(user?.nama)}
+          {/* Operator */}
+          <div className="flex items-center gap-3 px-0.5">
+            <div className="w-10 h-10 rounded-full bg-surface-2 border border-line text-xs font-bold text-fg flex items-center justify-center shrink-0">
+              {getInitials(user?.nama)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[13.5px] font-semibold text-fg truncate">{user?.nama || "Operator"}</span>
+                <BadgeCheck className="w-4 h-4 text-sky-500 shrink-0" />
               </div>
-
-              <div className="mt-2.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[14px] font-semibold text-fg truncate">
-                    {user?.nama || "Operator"}
-                  </span>
-                  <BadgeCheck className="w-4 h-4 text-sky-500 shrink-0" />
-                </div>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <span className="text-[11px] text-fg-3 truncate">
-                    @{user?.username || "admin"}
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/12 text-[10px] font-semibold text-emerald-500">
-                    Online
-                  </span>
-                </div>
-              </div>
-
-              {/* 3 Hairline Micro-Buttons (Tessera Message / Assign / Share style) */}
-              <div className="mt-3 grid grid-cols-3 gap-1.5">
-                <button
-                  type="button"
-                  onClick={onOpenInputAduan}
-                  className="btn-outline h-7 text-[11px] px-1.5"
-                >
-                  <Plus className="w-3 h-3 text-fg-2" />
-                  <span>Aduan</span>
-                </button>
-                <Link
-                  href="/tv"
-                  className="btn-outline h-7 text-[11px] px-1.5"
-                >
-                  <Monitor className="w-3 h-3 text-fg-2" />
-                  <span>TV</span>
-                </Link>
-                <button
-                  type="button"
-                  onClick={onRefresh}
-                  className="btn-outline h-7 text-[11px] px-1.5"
-                >
-                  <RefreshCw className="w-3 h-3 text-fg-2" />
-                  <span>Sync</span>
-                </button>
+              <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-fg-3">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span className="truncate">
+                  Online ·{" "}
+                  {user?.cabangNama ||
+                    (user?.role ? ROLE_LABELS[user.role as keyof typeof ROLE_LABELS] || user.role : "Operator")}
+                </span>
               </div>
             </div>
           </div>
@@ -273,8 +210,8 @@ export function RightInfoPanel({
                     ? acc.isSelf
                       ? "Aktif sekarang (Anda)"
                       : "Sedang online"
-                    : acc.lastLoginAt
-                    ? `Login ${formatRelative(acc.lastLoginAt)}`
+                    : acc.lastSeenAt || acc.lastLoginAt
+                    ? `Terakhir online ${formatRelative(acc.lastSeenAt || acc.lastLoginAt)}`
                     : "Belum pernah login";
 
                   return (
@@ -326,30 +263,6 @@ export function RightInfoPanel({
                 })
               )}
             </div>
-          </div>
-
-          {/* 4. Bottom Ambient Recap Card (Exact Tessera "Your week, summarized" Signature) */}
-          <div className="rounded-xl border border-line aurora-card p-3.5 space-y-3 mt-auto shrink-0">
-            <div className="w-7 h-7 rounded-lg bg-surface/80 border border-line flex items-center justify-center text-fg">
-              <Sparkles className="w-3.5 h-3.5" />
-            </div>
-            <div>
-              <div className="text-[13px] font-semibold text-fg leading-snug">
-                Ringkasan Layanan
-              </div>
-              <p className="text-[11px] text-fg-2 mt-1 leading-relaxed">
-                <strong className="text-fg tabular">{data.quickInsights.aduanToday}</strong> aduan masuk hari ini dari{" "}
-                <strong className="text-fg tabular">{data.quickInsights.totalCustomersServed}</strong> pelanggan terlayani.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenReports}
-              className="btn-solid w-full h-8 text-[11.5px]"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Buat Laporan PDF / Excel</span>
-            </button>
           </div>
         </div>
       </div>

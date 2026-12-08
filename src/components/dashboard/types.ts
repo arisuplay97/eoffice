@@ -189,6 +189,9 @@ export interface DashboardPayload {
 export type DashboardSectionKey =
   | "dashboard"
   | "ticketing"
+  | "coordination"
+  | "map"
+  | "feedback"
   | "ranking"
   | "reports"
   | "integrations"

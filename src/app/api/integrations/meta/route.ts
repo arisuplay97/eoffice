@@ -1,13 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSession, canManageSettings } from "@/lib/auth";
 import {
+  connectMetaPage,
   getMetaConfig,
+  getPendingMetaPages,
+  savePendingMetaPages,
   saveMetaConfig,
   sendMetaMessage,
   testMetaConnection,
 } from "@/lib/meta-omnichannel";
 import { generateSecureToken } from "@/lib/crypto";
 import { prisma } from "@/lib/prisma";
+import { getAllRuntimeSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -27,8 +31,10 @@ export async function GET() {
     );
   }
 
-  const [cfg, fbCount, igCount] = await Promise.all([
+  const [cfg, pending, rt, fbCount, igCount] = await Promise.all([
     getMetaConfig(),
+    getPendingMetaPages(),
+    getAllRuntimeSettings(),
     prisma.chatAdminQueue.count({ where: { channel: "FACEBOOK" } }).catch(() => 0),
     prisma.chatAdminQueue.count({ where: { channel: "INSTAGRAM" } }).catch(() => 0),
   ]);
@@ -39,6 +45,7 @@ export async function GET() {
     config: {
       hasVerifyToken: cfg.hasVerifyToken,
       hasAppSecret: Boolean(cfg.appSecret),
+      appId: (rt.META_APP_ID || process.env.META_APP_ID || "").trim(),
       encryptionMode: "AES-256-GCM + SHA-256",
       facebookPageId: cfg.facebookPageId,
       facebookTokenPreview: maskSecret(cfg.facebookPageToken),
@@ -48,6 +55,12 @@ export async function GET() {
       instagramConfigured: cfg.instagramConfigured,
       autoReplyEnabled: cfg.autoReplyEnabled,
     },
+    pendingPages: pending.map((p) => ({
+      id: p.id,
+      name: p.name,
+      instagramUsername: p.instagramUsername,
+      hasInstagram: Boolean(p.instagramId),
+    })),
     stats: {
       facebookThreads: fbCount,
       instagramThreads: igCount,
@@ -82,6 +95,7 @@ export async function POST(req: NextRequest) {
     if (action === "save_meta_config") {
       await saveMetaConfig({
         verifyToken: typeof body.verifyToken === "string" && body.verifyToken.trim() ? body.verifyToken : undefined,
+        appId: typeof body.appId === "string" && body.appId.trim() ? body.appId : undefined,
         appSecret: typeof body.appSecret === "string" && body.appSecret.trim() ? body.appSecret : undefined,
         facebookPageId: typeof body.facebookPageId === "string" ? body.facebookPageId : undefined,
         facebookPageToken:
@@ -101,6 +115,25 @@ export async function POST(req: NextRequest) {
         ok: true,
         message: "Konfigurasi Meta Facebook Messenger & Instagram DM berhasil disimpan.",
       });
+    }
+
+    if (action === "select_page") {
+      const pending = await getPendingMetaPages();
+      const page = pending.find((p) => p.id === String(body.pageId || ""));
+      if (!page) {
+        return NextResponse.json(
+          { ok: false, error: "Pilihan halaman sudah kedaluwarsa. Ulangi Login dengan Facebook." },
+          { status: 400 }
+        );
+      }
+      const message = await connectMetaPage(page);
+      await savePendingMetaPages([]);
+      return NextResponse.json({ ok: true, message });
+    }
+
+    if (action === "cancel_select_page") {
+      await savePendingMetaPages([]);
+      return NextResponse.json({ ok: true, message: "Pemilihan halaman dibatalkan." });
     }
 
     if (action === "test_facebook") {

@@ -8,6 +8,20 @@ import { verifyHashedToken } from "@/lib/crypto";
 
 export const dynamic = "force-dynamic";
 
+function requireWebhookApiKey(req: NextRequest, headers: Record<string, string>) {
+  const configuredApiKey = (process.env.WEBHOOK_API_KEY || "").trim();
+  const providedKey =
+    req.headers.get("x-api-key") ||
+    req.headers.get("x-webhook-secret") ||
+    req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ||
+    "";
+  // Fail-closed: tanpa WEBHOOK_API_KEY di server, endpoint ini tertutup.
+  if (!configuredApiKey || !verifyHashedToken(providedKey, configuredApiKey)) {
+    return NextResponse.json({ ok: false, error: "Unauthorized: X-API-Key tidak valid." }, { status: 401, headers });
+  }
+  return null;
+}
+
 export async function OPTIONS(req: NextRequest) {
   return new NextResponse(null, { status: 204, headers: buildMobileCorsHeaders(req.headers.get("origin")) });
 }
@@ -22,6 +36,11 @@ export async function GET(req: NextRequest) {
   const headers = buildMobileCorsHeaders(req.headers.get("origin"));
   try {
     const { searchParams } = new URL(req.url);
+    // Pencarian berisi data pribadi (petugas/pelanggan) hanya untuk integrasi yang membawa API key.
+    if (Array.from(searchParams.keys()).length > 0) {
+      const denied = requireWebhookApiKey(req, headers);
+      if (denied) return denied;
+    }
     const id = searchParams.get("id");
     const noHp = searchParams.get("noHp");
     const noPelanggan = searchParams.get("noPelanggan");
@@ -150,23 +169,23 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const headers = buildMobileCorsHeaders(req.headers.get("origin"));
   try {
-    // Optional API Key enforcement (constant-time SHA-256 check when WEBHOOK_API_KEY is set)
-    const configuredApiKey = (process.env.WEBHOOK_API_KEY || "").trim();
-    if (configuredApiKey) {
-      const providedKey =
-        req.headers.get("x-api-key") ||
-        req.headers.get("x-webhook-secret") ||
-        req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ||
-        "";
-      if (!verifyHashedToken(providedKey, configuredApiKey)) {
-        return NextResponse.json(
-          { ok: false, error: "Unauthorized: X-API-Key tidak valid." },
-          { status: 401, headers }
-        );
+    const contentType = req.headers.get("content-type") || "";
+    // Aksi Tiara Mobile (JSON ber-"action") punya pengaman dan batas sendiri di mobile-api;
+    // selain itu pembuatan aduan lewat webhook wajib membawa API key.
+    let preParsed: Record<string, unknown> | null = null;
+    if (!contentType.includes("multipart/form-data") && !contentType.includes("application/x-www-form-urlencoded")) {
+      const rawText = await req.text();
+      try {
+        preParsed = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
+      } catch {
+        preParsed = { keterangan: rawText };
       }
     }
+    if (!preParsed || !isMobileApiAction(preParsed.action)) {
+      const denied = requireWebhookApiKey(req, headers);
+      if (denied) return denied;
+    }
 
-    const contentType = req.headers.get("content-type") || "";
     let body: Record<string, unknown> = {};
     const uploadedFileUrls: string[] = [];
 
@@ -186,12 +205,7 @@ export async function POST(req: NextRequest) {
         if (typeof val === "string") body[key] = val;
       });
     } else {
-      const rawText = await req.text();
-      try {
-        body = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : {};
-      } catch {
-        body = { keterangan: rawText };
-      }
+      body = preParsed || {};
     }
 
     // Auto-route GAS Mobile API V12.13 actions if sent here
