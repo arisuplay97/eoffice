@@ -222,6 +222,8 @@ export function SettingsView({ isAdmin, onUpdated }: SettingsViewProps) {
                         { key: "BUSINESS_HOURS_START", label: "Jam Buka Layanan (WITA)", type: "text" },
                         { key: "BUSINESS_HOURS_END", label: "Jam Tutup Layanan (WITA)", type: "text" },
                         { key: "RATE_LIMIT_CUSTOMER_DAILY", label: "Batas WA / Pelanggan / Hari", type: "number" },
+                        { key: "RATE_LIMIT_PER_MINUTE", label: "Batas WA / Pelanggan / Menit", type: "number" },
+                        { key: "RATE_LIMIT_BLOCK_MINUTES", label: "Lama Blokir Saat Spam (Menit)", type: "number" },
                         { key: "MOBILE_SUBMIT_MAX_PER_PHONE", label: "Batas Aduan Mobile (6 Jam)", type: "number" },
                         { key: "PENGUMUMAN_REPEAT_HOURS", label: "Jeda Pengumuman (Jam)", type: "number" },
                       ].map((f) => (
@@ -247,6 +249,14 @@ export function SettingsView({ isAdmin, onUpdated }: SettingsViewProps) {
                           onChange={(val) => setYn("BUSINESS_HOURS_ENABLED", val)}
                           label="Batasi Jam Operasional WA &amp; Tiara Mobile"
                           description="Kirim pemberitahuan otomatis di luar jam layanan WITA yang ditetapkan."
+                        />
+                      </div>
+                      <div className="py-3.5">
+                        <ToggleSwitch
+                          checked={isYnActive("RATE_LIMIT_ENABLED")}
+                          onChange={(val) => setYn("RATE_LIMIT_ENABLED", val)}
+                          label="Batasi Jumlah Pesan WA per Pelanggan"
+                          description="Bot berhenti membalas nomor yang melewati batas per menit atau per hari. Petugas dan chat dengan admin tidak dibatasi."
                         />
                       </div>
                       <div className="py-3.5">

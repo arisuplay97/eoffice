@@ -147,6 +147,28 @@ export async function sendKiriminTyping(customerIdentifier: string): Promise<voi
   }
 }
 
+/**
+ * Tandai pesan masuk sebagai dibaca (POST /messages/{messageId}/read).
+ * Tidak pernah melempar error; pemanggil tidak perlu menunggu hasilnya.
+ */
+export async function sendKiriminMarkRead(messageId: string): Promise<void> {
+  try {
+    const cfg = getKiriminConfig();
+    const id = String(messageId || "").trim();
+    if (!cfg.configured || !id) return;
+    if ((process.env.WHATSAPP_READ_ENABLED || "YA").trim().toUpperCase() === "TIDAK") return;
+    const base = cfg.endpoint.replace(/\/messages\/send.*$/i, "");
+    await fetch(`${base}/messages/${encodeURIComponent(id)}/read`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" },
+      body: "{}",
+      signal: AbortSignal.timeout(4_000),
+    });
+  } catch {
+    // diabaikan
+  }
+}
+
 export async function resolveKiriminCustomerIdByPhone(phone: string): Promise<string | null> {
   const cfg = getKiriminConfig();
   if (!cfg.configured) return null;

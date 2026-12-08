@@ -5,7 +5,7 @@ import { getWitaClockParts, normalizePhone, phoneLookupVariants } from "@/lib/ph
 import { checkAndMarkDedup, incrementRateLimit, isBlockedKey, setBlockKey } from "@/lib/rate-limit";
 import { checkBusinessHours, getRuntimeSettingBool, getRuntimeSettingNumber } from "@/lib/settings";
 import { extractAduanIdFromText, extractCoordinatesFromText } from "@/lib/aduan-rules";
-import { sendKiriminInteractiveList, sendKiriminReplyButtons, sendKiriminText, sendKiriminTyping } from "@/lib/kirimin";
+import { sendKiriminInteractiveList, sendKiriminReplyButtons, sendKiriminMarkRead, sendKiriminText, sendKiriminTyping } from "@/lib/kirimin";
 import {
   isAdminRequest,
   isBuatAduanCommand,
@@ -50,6 +50,7 @@ export interface ParsedWhatsAppInbound {
   customerName: string;
   channel: string;
   messageId: string;
+  kiriminMessageId: string;
   text: string;
   interactiveId: string;
   interactiveTitle: string;
@@ -210,6 +211,8 @@ export function parseKiriminWebhookPayload(body: Record<string, unknown>): Parse
   if (!text && mediaUrl) text = isVideoMedia ? "[VIDEO_WHATSAPP]" : "[FOTO_WHATSAPP]";
   if (!text && latitude !== null && longitude !== null) text = "[LOKASI_WHATSAPP]";
 
+  // ID pesan Kirimin (data.message_id) dipakai untuk menandai pesan dibaca.
+  const kiriminMessageId = pickStr([data, msgObj], ["message_id"]);
   const messageId =
     pickStr([data, msgObj, body], ["message_id", "wa_message_id", "msg_id", "uuid"]) ||
     crypto.createHash("sha256").update(JSON.stringify(body)).digest("hex").slice(0, 24);
@@ -220,6 +223,7 @@ export function parseKiriminWebhookPayload(body: Record<string, unknown>): Parse
     customerName,
     channel: pickStr([body, data], ["channel"]) || "whatsapp",
     messageId,
+    kiriminMessageId,
     text,
     interactiveId,
     interactiveTitle,
@@ -460,8 +464,10 @@ export async function processWhatsAppWebhook(body: Record<string, unknown>): Pro
     return { ok: true, action: "WEBHOOK_DUPLICATE_SKIP", skipped: true };
   }
 
-  // Indikator mengetik: tidak ditunggu, kegagalan diabaikan, sehingga tidak menambah lama balasan.
-  void sendKiriminTyping(inbound.customerId || inbound.phone);
+  // Tanda dibaca lalu indikator mengetik: tidak ditunggu, kegagalan diabaikan, sehingga tidak menambah lama balasan.
+  void sendKiriminMarkRead(inbound.kiriminMessageId).finally(() =>
+    sendKiriminTyping(inbound.customerId || inbound.phone)
+  );
 
   // 3. Log inbound message to WhatsAppLog (also refreshes 24h window!)
   await prisma.whatsAppLog
@@ -528,11 +534,15 @@ export async function processWhatsAppWebhook(body: Record<string, unknown>): Pro
     if (await isBlockedKey(blockKey)) {
       return { ok: true, action: "RATE_LIMIT_SILENT_DROP", skipped: true };
     }
-    const [perMin, perDay, blockMins] = await Promise.all([
+    const [perMinRaw, perDayRaw, blockMinsRaw] = await Promise.all([
       getRuntimeSettingNumber("RATE_LIMIT_PER_MINUTE", 10),
       getRuntimeSettingNumber("RATE_LIMIT_CUSTOMER_DAILY", 15),
       getRuntimeSettingNumber("RATE_LIMIT_BLOCK_MINUTES", 3),
     ]);
+    // Nilai kosong/nol dari Pengaturan tidak boleh membuat bot diam total.
+    const perMin = perMinRaw >= 1 ? Math.floor(perMinRaw) : 10;
+    const perDay = perDayRaw >= 1 ? Math.floor(perDayRaw) : 15;
+    const blockMins = blockMinsRaw >= 1 ? Math.min(Math.floor(blockMinsRaw), 1440) : 3;
     const todayKey = getWitaClockParts().dateKey;
     const minRes = await incrementRateLimit(`WA_RL_MIN_${inbound.phone}`, 60, perMin);
     const dayRes = await incrementRateLimit(`WA_RL_DAY_${inbound.phone}_${todayKey}`, 86400, perDay);
