@@ -94,7 +94,6 @@ const phoneWhere = (phone: string) => {
       { noHp: v.normalized },
       { noHp: v.localZero },
       { noHp: v.plus62 },
-      ...(v.last8.length >= 8 ? [{ noHp: { endsWith: v.last8 } }] : []),
     ],
   };
 };

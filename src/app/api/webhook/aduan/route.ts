@@ -56,7 +56,6 @@ export async function GET(req: NextRequest) {
             { noHp: v.normalized },
             { noHp: v.localZero },
             { noHp: v.plus62 },
-            ...(v.last8.length >= 8 ? [{ noHp: { endsWith: v.last8 } }] : []),
           ],
         },
         include: {
@@ -106,9 +105,9 @@ export async function GET(req: NextRequest) {
       } else if (noHp) {
         const v = phoneLookupVariants(noHp);
         where.OR = [
-          { noHp: { contains: v.last8 || v.normalized } },
           { noHp: v.normalized },
           { noHp: v.localZero },
+          { noHp: v.plus62 },
         ];
       } else if (noPelanggan) {
         where.noPelanggan = { contains: noPelanggan.trim(), mode: "insensitive" };

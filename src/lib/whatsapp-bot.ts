@@ -294,7 +294,7 @@ async function enterAdminHandoff(
   const v = phoneLookupVariants(inbound.phone);
   const latestAduan = await prisma.aduan.findFirst({
     where: {
-      OR: [{ noHp: v.normalized }, { noHp: v.localZero }, { noHp: { endsWith: v.last8 } }],
+      OR: [{ noHp: v.normalized }, { noHp: v.localZero }, { noHp: v.plus62 }],
     },
     orderBy: { waktuMasuk: "desc" },
     select: { id: true },
@@ -483,7 +483,9 @@ export async function processWhatsAppWebhook(body: Record<string, unknown>): Pro
 
   // 4. Identify Petugas / Admin / Direksi (unlimited rate limit in V12.1)
   const v = phoneLookupVariants(inbound.phone);
-  const petugas = await prisma.petugas.findFirst({
+  // 8 digit terakhir hanya untuk mencari kandidat (format tersimpan bisa beragam);
+  // peran petugas diberikan hanya bila nomor lengkapnya sama persis.
+  const petugasCandidates = await prisma.petugas.findMany({
     where: {
       aktif: true,
       OR: [
@@ -495,6 +497,7 @@ export async function processWhatsAppWebhook(body: Record<string, unknown>): Pro
     },
     include: { cabang: true },
   });
+  const petugas = petugasCandidates.find((p) => normalizePhone(p.noHp) === v.normalized) || null;
 
   if (petugas) {
     const res = await handleStaffWhatsAppMessage(inbound, petugas);

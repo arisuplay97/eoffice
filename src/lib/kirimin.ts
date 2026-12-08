@@ -493,14 +493,14 @@ export async function isWithinWhatsApp24hWindow(phone: string): Promise<{
       prisma.whatsAppLog.findFirst({
         where: {
           direction: "INBOUND",
-          OR: [{ phone: v.normalized }, { phone: v.localZero }, { phone: { endsWith: v.last8 } }],
+          OR: [{ phone: v.normalized }, { phone: v.localZero }, { phone: v.plus62 }],
         },
         orderBy: { createdAt: "desc" },
         select: { createdAt: true },
       }),
       prisma.chatAdminQueue.findFirst({
         where: {
-          OR: [{ phone: v.normalized }, { phone: v.localZero }, { phone: { endsWith: v.last8 } }],
+          OR: [{ phone: v.normalized }, { phone: v.localZero }, { phone: v.plus62 }],
         },
         select: { lastCustomerAt: true },
       }),

@@ -51,7 +51,6 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
               OR: [
                 { phone: v.normalized },
                 { phone: v.localZero },
-                ...(v.last8.length >= 8 ? [{ phone: { endsWith: v.last8 } }] : []),
                 { content: { contains: aduan.id } },
               ],
             },
