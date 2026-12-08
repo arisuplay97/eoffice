@@ -625,10 +625,40 @@ export async function GET(req: NextRequest) {
         return b.total - a.total;
       });
 
-    const cabangRanking = cabangRankingRaw.map((item, idx) => ({
+    const cabangRankingFull = cabangRankingRaw.map((item, idx) => ({
       rank: idx + 1,
       ...item,
     }));
+
+    // Akun cabang hanya boleh melihat urutan peringkat cabang lain, bukan angkanya.
+    const rankingLimited = !user.canSeeAll && Boolean(user.cabangId);
+    const cabangRanking = rankingLimited
+      ? cabangRankingFull.map((item) =>
+          item.id === user.cabangId
+            ? item
+            : {
+                ...item,
+                total: 0,
+                aktif: 0,
+                baru: 0,
+                selesai: 0,
+                lewatSla: 0,
+                darurat: 0,
+                onTimePercent: 0,
+                resolutionRate: 0,
+                avgResponseHours: 0,
+                avgResponseText: "-",
+                avgResolutionHours: 0,
+                avgResolutionText: "-",
+                avgRating: null,
+                performanceScore: 0,
+                topDisturbance: "-",
+                isOnline: false,
+                lastLoginAt: null,
+                restricted: true,
+              }
+        )
+      : cabangRankingFull;
 
     // Performa Cabang chart (always uses real branch ranking!)
     const branchPerfChart = cabangRanking

@@ -32,6 +32,36 @@ const PERIOD_CHIPS = [
   { key: "custom", label: "Kustom" },
 ];
 
+/**
+ * Pustaka Excel yang dipakai tidak menulis ukuran kertas, jadi pengaturan cetak
+ * (A4 mendatar, muat satu lebar halaman, nomor halaman) disisipkan ke XML lembar kerja.
+ * Bila gagal, file asli dikembalikan apa adanya.
+ */
+function applyA4LandscapePrintSetup(data: ArrayBuffer): BlobPart {
+  try {
+    const cfb = XLSX.CFB.read(new Uint8Array(data), { type: "array" });
+    const entry = XLSX.CFB.find(cfb, "/xl/worksheets/sheet1.xml");
+    if (!entry || !entry.content) return data;
+    let xml = new TextDecoder().decode(new Uint8Array(entry.content as ArrayLike<number>));
+    if (xml.includes("<pageSetup") || !/<pageMargins[^>]*\/>/.test(xml)) return data;
+    xml = xml
+      .replace("<dimension ", '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ')
+      .replace(
+        /(<pageMargins[^>]*\/>)/,
+        '$1<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' +
+          "<headerFooter><oddFooter>&amp;L&amp;8SIAGA TIARA — Rekap Pengaduan&amp;R&amp;8Halaman &amp;P dari &amp;N</oddFooter></headerFooter>"
+      );
+    const encoded = new TextEncoder().encode(xml);
+    entry.content = encoded as unknown as typeof entry.content;
+    entry.size = encoded.length;
+    return new Uint8Array(
+      XLSX.CFB.write(cfb, { type: "array", fileType: "zip" }) as ArrayLike<number>
+    ) as BlobPart;
+  } catch {
+    return data;
+  }
+}
+
 export function ReportsView({ user }: ReportsViewProps) {
   const [loading, setLoading] = useState(false);
   const [period, setPeriod] = useState("this_month");
@@ -177,33 +207,58 @@ export function ReportsView({ user }: ReportsViewProps) {
           alignment: {
             horizontal: [0, 1, 2, 9, 11].includes(cIdx) ? "center" : "left",
             vertical: "center",
+            wrapText: true,
           },
           border: thinBorder,
         };
       });
     });
 
-    ws["!cols"] = [
-      { wch: 6 },
-      { wch: 13 },
-      { wch: 18 },
-      { wch: 18 },
-      { wch: 24 },
-      { wch: 16 },
-      { wch: 18 },
-      { wch: 18 },
-      { wch: 16 },
-      { wch: 14 },
-      { wch: 22 },
-      { wch: 16 },
-      { wch: 44 },
-    ];
+    // Lebar kolom dijaga ringkas supaya 13 kolom tetap terbaca saat dimuat di satu lebar A4 mendatar.
+    const colWidths = [5, 15, 16, 13, 18, 14, 14, 11, 12, 11, 14, 10, 30];
+    ws["!cols"] = colWidths.map((wch) => ({ wch }));
+    // Tinggi baris dihitung dari teks terpanjang supaya teks yang turun baris tidak bertumpuk.
+    ws["!rows"] = [];
+    ws["!rows"][7] = { hpt: 30 };
+    rows.forEach((_: any, idx: number) => {
+      const cells = aoa[8 + idx] || [];
+      const lines = cells.reduce((max: number, value: any, cIdx: number) => {
+        const perLine = Math.max(1, colWidths[cIdx] - 1);
+        return Math.max(max, Math.ceil(String(value ?? "").length / perLine));
+      }, 1);
+      ws["!rows"]![8 + idx] = { hpt: Math.max(18, lines * 13 + 5) };
+    });
+    ws["!merges"] = [0, 1, 2, 3, 5].map((r) => ({ s: { r, c: 0 }, e: { r, c: 12 } }));
+    ws["!margins"] = { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 };
     ws["!autofilter"] = { ref: `A8:M${8 + rows.length}` };
 
+    const sheetName = "Rekap Pengaduan";
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Rekap Pengaduan");
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+    // Judul kolom (baris 8) berulang di setiap halaman cetak.
+    wb.Workbook = {
+      Names: [
+        { Name: "_xlnm.Print_Titles", Sheet: 0, Ref: `'${sheetName}'!$8:$8` },
+        { Name: "_xlnm.Print_Area", Sheet: 0, Ref: `'${sheetName}'!$A$1:$M$${8 + rows.length}` },
+      ],
+    };
+
     const cleanCabangFile = (meta.cabangLabel || "Semua").replace(/[^a-zA-Z0-9]/g, "_");
-    XLSX.writeFile(wb, `Laporan_Pengaduan_${cleanCabangFile}_${period}.xlsx`);
+    const bytes = applyA4LandscapePrintSetup(
+      XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer
+    );
+    const url = URL.createObjectURL(
+      new Blob([bytes], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      })
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Laporan_Pengaduan_${cleanCabangFile}_${period}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const handleDownloadPdf = () => {
@@ -239,18 +294,6 @@ export function ReportsView({ user }: ReportsViewProps) {
       marginX,
       24.8
     );
-
-    // Crisp Top-Right Verification QR Code (No Box Clutter)
-    if (meta.qrDataUrl) {
-      const qrSize = 18.5;
-      const qrX = pageW - marginX - qrSize;
-      const qrY = 9.5;
-      doc.addImage(meta.qrDataUrl, "PNG", qrX, qrY, qrSize, qrSize);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(6.3);
-      doc.setTextColor(100, 116, 139);
-      doc.text("Scan Verifikasi", qrX + qrSize / 2, qrY + qrSize + 2.5, { align: "center" });
-    }
 
     // Formal Double Hairline Rule
     doc.setDrawColor(15, 23, 42);
@@ -335,7 +378,8 @@ export function ReportsView({ user }: ReportsViewProps) {
 
     autoTable(doc, {
       startY: summaryY + 3.8,
-      margin: { top: 14, left: marginX, right: marginX, bottom: 16 },
+      margin: { top: 12, left: marginX, right: marginX, bottom: 13 },
+      rowPageBreak: "avoid",
       head: [
         [
           "No",
@@ -358,8 +402,8 @@ export function ReportsView({ user }: ReportsViewProps) {
       theme: "plain",
       styles: {
         font: "helvetica",
-        fontSize: 7.5,
-        cellPadding: { top: 2.5, right: 2.2, bottom: 2.5, left: 2.2 },
+        fontSize: 7,
+        cellPadding: { top: 1.5, right: 2, bottom: 1.5, left: 2 },
         textColor: [30, 41, 59],
         lineColor: [226, 232, 240],
         lineWidth: { bottom: 0.18, top: 0, left: 0, right: 0 },
@@ -370,26 +414,26 @@ export function ReportsView({ user }: ReportsViewProps) {
         fillColor: [30, 41, 59],
         textColor: [255, 255, 255],
         fontStyle: "bold",
-        fontSize: 7.5,
+        fontSize: 7.2,
         halign: "left",
         lineWidth: 0,
-        cellPadding: { top: 2.8, right: 2.2, bottom: 2.8, left: 2.2 },
+        cellPadding: { top: 2.2, right: 2, bottom: 2.2, left: 2 },
       },
       alternateRowStyles: {
         fillColor: [249, 250, 251],
       },
       columnStyles: {
-        0: { cellWidth: 9, halign: "center" },
-        1: { cellWidth: 20, fontStyle: "bold" },
-        2: { cellWidth: 24 },
-        3: { cellWidth: 22 },
-        4: { cellWidth: 38 },
-        5: { cellWidth: 22 },
-        6: { cellWidth: 23 },
-        7: { cellWidth: 19, fontStyle: "bold" },
-        8: { cellWidth: 21, fontStyle: "bold" },
-        9: { cellWidth: 24 },
-        10: { cellWidth: 47 },
+        0: { cellWidth: 8, halign: "center" },
+        1: { cellWidth: 24, fontStyle: "bold" },
+        2: { cellWidth: 26 },
+        3: { cellWidth: 21 },
+        4: { cellWidth: 42 },
+        5: { cellWidth: 20 },
+        6: { cellWidth: 21 },
+        7: { cellWidth: 17, fontStyle: "bold" },
+        8: { cellWidth: 19, fontStyle: "bold" },
+        9: { cellWidth: 22 },
+        10: { cellWidth: 49 },
       },
       didParseCell: (hookData) => {
         if (hookData.section === "head" && hookData.column.index === 0) {
@@ -412,6 +456,29 @@ export function ReportsView({ user }: ReportsViewProps) {
         }
       },
     });
+
+    // QR verifikasi hanya di halaman terakhir, di bawah tabel.
+    if (meta.qrDataUrl) {
+      const qrSize = 20;
+      let qrY = ((doc as any).lastAutoTable?.finalY ?? summaryY) + 5;
+      if (qrY + qrSize + 4 > pageH - 13) {
+        doc.addPage();
+        qrY = 14;
+      }
+      const qrX = pageW - marginX - qrSize;
+      doc.addImage(meta.qrDataUrl, "PNG", qrX, qrY, qrSize, qrSize);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(6.5);
+      doc.setTextColor(100, 116, 139);
+      doc.text("Scan Verifikasi", qrX + qrSize / 2, qrY + qrSize + 2.8, { align: "center" });
+      doc.setFontSize(7.2);
+      doc.text("Pindai kode QR untuk memeriksa keaslian dokumen ini.", qrX - 4, qrY + qrSize / 2 - 1, {
+        align: "right",
+      });
+      doc.setFont("helvetica", "bold");
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Kode Dokumen: ${meta.reportCode}`, qrX - 4, qrY + qrSize / 2 + 3, { align: "right" });
+    }
 
     // 4. Accurate Multi-Page Footer Stamp (Computed after all pages exist)
     const totalPages = doc.getNumberOfPages();

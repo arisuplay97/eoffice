@@ -90,6 +90,8 @@ export interface BranchRankingItem {
   topDisturbance: string;
   isOnline: boolean;
   lastLoginAt: string | null;
+  /** Akun cabang: angka cabang lain tidak dikirim, hanya urutan peringkat. */
+  restricted?: boolean;
 }
 
 export interface DashboardPayload {

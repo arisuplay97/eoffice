@@ -128,8 +128,14 @@ export function BranchRankingView({
   const [chartMetric, setChartMetric] = useState<ChartMetric>("performanceScore");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
+  const limited = useMemo(() => branches.some((b) => b.restricted), [branches]);
+
   const sortedBranches = useMemo(() => {
     const copy = [...branches];
+    if (limited) {
+      copy.sort((a, b) => a.rank - b.rank);
+      return copy.map((item) => ({ ...item, displayRank: item.rank }));
+    }
     copy.sort((a, b) => {
       const aHas = a.total > 0 ? 1 : 0;
       const bHas = b.total > 0 ? 1 : 0;
@@ -158,7 +164,7 @@ export function BranchRankingView({
       return a.avgResponseHours - b.avgResponseHours;
     });
     return copy.map((item, idx) => ({ ...item, displayRank: idx + 1 }));
-  }, [branches, sortBy]);
+  }, [branches, sortBy, limited]);
 
   const filteredBranches = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -232,6 +238,7 @@ export function BranchRankingView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-xs text-fg-3">
           Peringkat berdasarkan bobot kepatuhan SLA, kecepatan respons awal, dan rasio penyelesaian
+          {limited && ". Angka cabang lain tidak ditampilkan."}
         </div>
 
         <div className="flex items-center bg-surface-2/80 border border-line rounded-lg p-0.5 overflow-x-auto max-w-full">
@@ -262,6 +269,7 @@ export function BranchRankingView({
       </div>
 
       {/* 4 Precision Bento Summary Cards */}
+      {!limited && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <motion.div
           initial={{ opacity: 0, y: 8 }}
@@ -362,6 +370,7 @@ export function BranchRankingView({
           </div>
         </motion.div>
       </div>
+      )}
 
       {/* Top 3 Podium Showcase */}
       {topThree.length > 0 && (
@@ -376,79 +385,97 @@ export function BranchRankingView({
                 key={branch.id}
                 initial={{ opacity: 0, y: 14 }}
                 animate={{ opacity: 1, y: 0 }}
-                whileHover={{ y: -3 }}
+                whileHover={{ y: -4 }}
                 transition={{ duration: 0.28, delay: idx * 0.07, ease: [0.16, 1, 0.3, 1] }}
-                className="card-interactive overflow-hidden flex flex-col justify-between"
+                className="group relative isolate overflow-hidden rounded-2xl bg-surface shadow-[0_1px_2px_rgba(12,12,15,0.04),0_14px_32px_-20px_rgba(12,12,15,0.22)] transition-shadow duration-300 hover:shadow-[0_1px_2px_rgba(12,12,15,0.05),0_26px_48px_-22px_rgba(12,12,15,0.32)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_18px_40px_-22px_rgba(0,0,0,0.9)]"
               >
-                <div className={`h-1 w-full ${meta.barClass}`} />
+                <div
+                  className="pointer-events-none absolute inset-0 -z-10 opacity-70 transition-opacity duration-300 group-hover:opacity-100"
+                  style={{
+                    background: `radial-gradient(120% 90% at 100% 0%, ${meta.accent}26 0%, ${meta.accent}0A 38%, transparent 68%)`,
+                  }}
+                />
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute -right-2 -bottom-8 -z-10 select-none text-[128px] font-black leading-none tracking-tighter opacity-[0.05] transition-transform duration-500 group-hover:-translate-y-1"
+                  style={{ color: meta.accent }}
+                >
+                  {idx + 1}
+                </span>
 
-                <div className="p-5 space-y-4">
+                <div className="p-5">
                   <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${meta.badgeClass}`}
-                    >
-                      <Icon className="w-3.5 h-3.5" />
+                    <span className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-fg-2">
+                      <span
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]"
+                        style={{ background: `linear-gradient(145deg, ${meta.accent}, ${meta.accent}B3)` }}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </span>
                       {meta.label}
                     </span>
 
                     <div className="flex items-center gap-2">
                       {isOwn && (
-                        <span className="px-2 py-0.5 rounded-full bg-primary/12 text-primary text-[10px] font-semibold">
+                        <span className="rounded-full bg-primary/12 px-2 py-0.5 text-[10px] font-semibold text-primary">
                           Cabang Anda
                         </span>
                       )}
-                      <span
-                        className={`inline-flex items-center gap-1.5 text-[11px] font-semibold ${
-                          branch.isOnline
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : "text-fg-3"
-                        }`}
-                      >
+                      {!branch.restricted && (
                         <span
-                          className={`w-2 h-2 rounded-full ${
-                            branch.isOnline ? "bg-emerald-500" : "bg-fg-3/50"
+                          className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
+                            branch.isOnline ? "text-emerald-600 dark:text-emerald-400" : "text-fg-3"
                           }`}
-                        />
-                        {branch.isOnline ? "Online" : "Offline"}
-                      </span>
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              branch.isOnline ? "bg-emerald-500" : "bg-fg-3/50"
+                            }`}
+                          />
+                          {branch.isOnline ? "Online" : "Offline"}
+                        </span>
+                      )}
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="mt-5 flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="text-[15px] font-bold text-fg leading-snug">
+                      <h3 className="truncate text-xl font-bold leading-tight tracking-tight text-fg">
                         {branch.nama}
                       </h3>
-                      <div className="text-xs text-fg-3 mt-0.5 flex items-center gap-1.5">
-                        <span>Cabang</span>
-                        <span>•</span>
-                        <span className="font-mono">{branch.kode}</span>
+                      <div className="mt-1 text-xs text-fg-3">
+                        Cabang <span className="font-mono">{branch.kode}</span>
                       </div>
                     </div>
 
-                    <ScoreRing score={branch.performanceScore} color={meta.accent} size={56} />
+                    {!branch.restricted && (
+                      <ScoreRing score={branch.performanceScore} color={meta.accent} size={60} />
+                    )}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-1.5 pt-3 border-t border-line text-center">
-                    <div className="inset-panel px-1.5 py-2">
-                      <div className="text-[10px] text-fg-3">Respon</div>
-                      <div className="text-[11px] font-bold text-fg tabular mt-0.5 leading-tight">
-                        {branch.avgResponseText}
+                  {!branch.restricted && (
+                    <div className="mt-5 grid grid-cols-3 divide-x divide-[color:var(--c-line)]">
+                      <div className="pr-3">
+                        <div className="text-[10.5px] text-fg-3">Respon</div>
+                        <div className="mt-1 text-[13px] font-semibold leading-tight text-fg tabular">
+                          {branch.avgResponseText}
+                        </div>
+                      </div>
+                      <div className="px-3">
+                        <div className="text-[10.5px] text-fg-3">Tepat SLA</div>
+                        <div className="mt-1 text-[13px] font-semibold text-fg tabular">
+                          {branch.total > 0 ? `${branch.onTimePercent}%` : "-"}
+                        </div>
+                      </div>
+                      <div className="pl-3">
+                        <div className="text-[10.5px] text-fg-3">Tuntas</div>
+                        <div className="mt-1 text-[13px] font-semibold text-fg tabular">
+                          {branch.selesai}
+                          <span className="font-normal text-fg-3">/{branch.total}</span>
+                        </div>
                       </div>
                     </div>
-                    <div className="inset-panel px-1.5 py-2">
-                      <div className="text-[10px] text-fg-3">Tepat SLA</div>
-                      <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 tabular mt-0.5">
-                        {branch.onTimePercent}%
-                      </div>
-                    </div>
-                    <div className="inset-panel px-1.5 py-2">
-                      <div className="text-[10px] text-fg-3">Tuntas</div>
-                      <div className="text-[11px] font-bold text-fg tabular mt-0.5">
-                        {branch.selesai}/{branch.total}
-                      </div>
-                    </div>
-                  </div>
+                  )}
                 </div>
               </motion.div>
             );
@@ -457,6 +484,7 @@ export function BranchRankingView({
       )}
 
       {/* Comparison Bar Chart */}
+      {!limited && (
       <div className="card p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
@@ -551,6 +579,7 @@ export function BranchRankingView({
           </ResponsiveContainer>
         </div>
       </div>
+      )}
 
       {/* Complete 12-Branch Leaderboard */}
       <div className="card overflow-hidden">
@@ -560,7 +589,9 @@ export function BranchRankingView({
               Papan Peringkat Lengkap ({filteredBranches.length} Cabang)
             </h3>
             <p className="text-xs text-fg-3 mt-0.5">
-              Klik baris cabang untuk melihat rincian aduan, gangguan dominan, dan status login
+              {limited
+                ? "Urutan peringkat seluruh cabang; rincian hanya tampil untuk cabang Anda"
+                : "Klik baris cabang untuk melihat rincian aduan, gangguan dominan, dan status login"}
             </p>
           </div>
 
@@ -576,7 +607,7 @@ export function BranchRankingView({
               />
             </div>
 
-            <select
+            {!limited && <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortKey)}
               className="h-9 px-3 rounded-xl bg-surface-2 text-xs font-medium text-fg outline-none cursor-pointer"
@@ -586,7 +617,7 @@ export function BranchRankingView({
                   Urutkan: {opt.label}
                 </option>
               ))}
-            </select>
+            </select>}
           </div>
         </div>
 
@@ -605,9 +636,35 @@ export function BranchRankingView({
 
             <div className="divide-y divide-[color:var(--c-line)]">
               {filteredBranches.map((branch) => {
-                const isExpanded = expandedId === branch.id;
+                const isExpanded = expandedId === branch.id && !branch.restricted;
                 const isOwn = Boolean(userCabangId && branch.id === userCabangId);
                 const tone = getScoreTone(branch.performanceScore, branch.total);
+
+                if (branch.restricted) {
+                  return (
+                    <div key={branch.id} className="flex items-center text-xs">
+                      <div className="w-[52px] shrink-0 py-3 px-3">
+                        <span
+                          className={`inline-flex items-center justify-center w-7 h-7 rounded-lg font-mono text-xs font-bold ${
+                            branch.displayRank === 1
+                              ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                              : branch.displayRank === 2
+                              ? "bg-slate-500/15 text-slate-600 dark:text-slate-300"
+                              : branch.displayRank === 3
+                              ? "bg-orange-500/15 text-orange-600 dark:text-orange-400"
+                              : "bg-surface-2 text-fg-2"
+                          }`}
+                        >
+                          #{branch.displayRank}
+                        </span>
+                      </div>
+                      <div className="py-3 px-2.5 flex items-center gap-1.5 min-w-0">
+                        <span className="font-semibold text-fg truncate">{branch.nama}</span>
+                        <span className="font-mono text-[10px] text-fg-3 shrink-0">{branch.kode}</span>
+                      </div>
+                    </div>
+                  );
+                }
 
                 return (
                   <motion.div

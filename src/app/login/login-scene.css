@@ -1,306 +1,448 @@
-.lg-root {
-  background: linear-gradient(180deg, #e9f3fc 0%, #f6fafe 46%, #ffffff 100%);
-  color: #0b1f33;
-}
-.lg-display {
-  font-family: var(--font-display), var(--font-inter), system-ui, sans-serif;
-  letter-spacing: -0.025em;
-}
-.lg-card {
-  border-radius: 24px;
-  background: #fff;
-  box-shadow:
-    0 0 0 1px rgba(11, 31, 51, 0.08),
-    0 2px 4px rgba(11, 31, 51, 0.03),
-    0 32px 64px -32px rgba(11, 31, 51, 0.3);
+/* SIAGA TIARA — Editorial Daylight Login & Hydraulic Story Scene */
+
+.lg-shell {
+  position: relative;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: linear-gradient(180deg, #050f24 0%, #0e2548 46%, #0b1730 100%);
+  color: #fff;
 }
 
-/* ---------- Ilustrasi latar ---------- */
+.lg-display {
+  font-family: var(--font-display), var(--font-inter), system-ui, sans-serif;
+  letter-spacing: -0.026em;
+}
+
+/* ---------- Ilustrasi: latar penuh di desktop, banner di HP ---------- */
 .ls-wrap {
-  position: absolute;
-  inset: auto 0 0 0;
-  height: clamp(200px, 25vw, 400px);
+  position: relative;
+  height: min(67vw, 440px);
+  overflow: hidden;
   pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 24%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 24%, #000 84%, transparent 100%);
 }
 .ls-svg {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 165%;
+  max-width: none;
+  height: auto;
   display: block;
+}
+@media (min-width: 1024px) {
+  .ls-wrap {
+    position: absolute;
+    inset: 0;
+    height: auto;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .ls-svg {
+    position: static;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+/* ---------- Panel login kaca gelap ---------- */
+.lg-form-card {
+  position: relative;
   width: 100%;
-  height: 100%;
+  border-radius: 24px;
+  padding: 28px 26px 22px;
+  background: linear-gradient(160deg, rgba(20, 38, 72, 0.72) 0%, rgba(7, 16, 34, 0.82) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 40px 90px -30px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: blur(22px) saturate(140%);
 }
-/* Keadaan diam (tanpa animasi): aduan sudah selesai, air mengalir. */
-.ls-bubble,
-.ls-arc,
-.ls-ping,
-.ls-ping-dot,
-.ls-leak,
-.ls-crew,
-.ls-walk,
-.ls-talk {
-  opacity: 0;
+.lg-form-card::before {
+  content: "";
+  position: absolute;
+  left: 30px;
+  right: 30px;
+  top: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #7dd3fc 35%, #ffc98a 70%, transparent);
 }
-.ls-fill-pipe,
-.ls-fill-riser {
-  stroke-dashoffset: 0;
+.lg-input {
+  width: 100%;
+  height: 48px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  color: #fff;
+  outline: none;
+  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+.lg-input::placeholder {
+  color: rgba(203, 213, 225, 0.5);
+}
+.lg-input:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+.lg-input:focus,
+.lg-input-open {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: #7dd3fc;
+  box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.18);
+}
+.lg-submit {
+  position: relative;
+  overflow: hidden;
+  color: #06203d;
+  background: linear-gradient(100deg, #8fe0ff 0%, #38bdf8 45%, #2f8df0 100%);
+  box-shadow: 0 16px 34px -14px rgba(56, 189, 248, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+.lg-submit:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow: 0 22px 40px -14px rgba(56, 189, 248, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+.lg-submit:active:not(:disabled) {
+  transform: translateY(0);
+}
+.lg-submit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+  transform: translateX(-120%);
+  transition: transform 0.7s ease;
+}
+.lg-submit:hover:not(:disabled)::after {
+  transform: translateX(120%);
+}
+.lg-check-box {
+  display: inline-flex;
+  height: 18px;
+  width: 18px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.05);
+  transition: all 0.15s ease;
+}
+.lg-check-box[data-checked="true"] {
+  background: #38bdf8;
+  border-color: #38bdf8;
+}
+
+/* ---------- Phase-Driven Smooth Transitions & Physics ---------- */
+.ls-anim-group {
+  transition:
+    opacity 450ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ls-truck-move {
+  transition: transform 1550ms cubic-bezier(0.32, 0.04, 0.18, 1);
+}
+
+.ls-walk-move {
+  transition:
+    transform 1250ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
+    opacity 320ms ease;
+}
+
+.ls-pipe-fill {
+  stroke-dasharray: 100;
+  transition: stroke-dashoffset 1150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ls-riser-fill {
+  stroke-dasharray: 100;
+  transition: stroke-dashoffset 650ms cubic-bezier(0.22, 1, 0.36, 1) 520ms;
+}
+
+.ls-arc-draw {
+  stroke-dasharray: 100;
+  transition:
+    stroke-dashoffset 900ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 350ms ease;
+}
+
+.ls-pop {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  transition:
+    opacity 380ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 460ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .lg-rise {
-    animation: lg-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
-    animation-delay: calc(var(--i, 0) * 90ms);
+  .ls-star {
+    animation: ls-twinkle 4.2s ease-in-out infinite;
   }
-  .ls-svg {
-    --t: 26s;
+  .lg-enter {
+    animation: lg-enter 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--i, 0) * 85ms);
   }
-  .ls-cloud {
-    animation: ls-drift 60s linear infinite alternate;
+
+  .ls-cloud-a {
+    animation: ls-cloud-drift 38s ease-in-out infinite alternate;
   }
+
   .ls-cloud-b {
-    animation-duration: 84s;
-    animation-direction: alternate-reverse;
+    animation: ls-cloud-drift 52s ease-in-out infinite alternate-reverse;
   }
-  .ls-flow {
-    animation: ls-flow 1.4s linear infinite;
+
+  .ls-water-flow {
+    animation: ls-flow-dash 1.2s linear infinite;
   }
-  .ls-spray {
-    animation: ls-spray 1.1s ease-out infinite;
+
+  .ls-spray-drop {
+    animation: ls-spray 0.95s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
   }
   .ls-spray-b {
-    animation-delay: 0.35s;
+    animation-delay: 0.24s;
   }
   .ls-spray-c {
-    animation-delay: 0.7s;
+    animation-delay: 0.48s;
   }
-  .ls-wrench {
-    transform-box: fill-box;
-    transform-origin: 100% 50%;
-    animation: ls-wrench 0.9s ease-in-out infinite alternate;
+  .ls-spray-d {
+    animation-delay: 0.72s;
   }
-  .ls-beacon {
-    animation: ls-beacon 1s steps(2, jump-none) infinite;
-  }
-  .ls-stream {
-    animation: ls-stream-dash 0.45s linear infinite, ls-late var(--t) linear infinite;
-  }
-  .ls-bubble {
-    transform-box: fill-box;
-    transform-origin: 0% 100%;
-    animation: ls-bubble var(--t) cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  }
-  .ls-arc {
-    animation: ls-arc var(--t) ease-in-out infinite;
-  }
-  .ls-ping {
+
+  .ls-puddle-ripple {
     transform-box: fill-box;
     transform-origin: center;
-    animation: ls-ping var(--t) ease-out infinite;
+    animation: ls-puddle 1.6s ease-out infinite;
   }
-  .ls-ping-dot {
-    animation: ls-ping-dot var(--t) linear infinite;
+
+  .ls-radar-ring {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ls-radar 1.7s cubic-bezier(0.16, 1, 0.3, 1) infinite;
   }
-  .ls-truck {
-    animation: ls-truck var(--t) cubic-bezier(0.45, 0, 0.25, 1) infinite;
+  .ls-radar-ring-2 {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ls-radar 1.7s cubic-bezier(0.16, 1, 0.3, 1) infinite 0.55s;
   }
+
+  .ls-wheel-spin {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ls-spin 0.65s linear infinite;
+  }
+
   .ls-truck-bob {
-    animation: ls-bob 0.5s ease-in-out infinite alternate;
+    animation: ls-bob 0.38s ease-in-out infinite alternate;
   }
-  .ls-crew {
-    animation: ls-crew var(--t) linear infinite;
+
+  .ls-beacon-flash {
+    animation: ls-beacon 0.75s ease-in-out infinite alternate;
   }
-  .ls-leak {
-    animation: ls-leak var(--t) linear infinite;
-  }
-  .ls-clamp {
-    animation: ls-clamp var(--t) linear infinite;
-  }
-  .ls-fill {
-    animation: ls-fill-fade var(--t) linear infinite;
-  }
-  .ls-fill-pipe {
-    animation: ls-fill-pipe var(--t) linear infinite;
-  }
-  .ls-fill-riser {
-    animation: ls-fill-riser var(--t) linear infinite;
-  }
-  .ls-fill-dash {
-    animation: ls-flow 1.4s linear infinite, ls-late var(--t) linear infinite;
-  }
-  .ls-walk {
-    animation: ls-walk var(--t) linear infinite;
-  }
-  .ls-walk-bob {
-    animation: ls-bob 0.28s ease-in-out infinite alternate;
-  }
-  .ls-leg {
+
+  .ls-wrench-turn {
     transform-box: fill-box;
-    transform-origin: 50% 0%;
-    animation: ls-leg 0.56s ease-in-out infinite alternate;
+    transform-origin: 90% 50%;
+    animation: ls-wrench 0.75s ease-in-out infinite alternate;
   }
-  .ls-leg-b {
-    animation-direction: alternate-reverse;
-  }
-  .ls-stand {
-    animation: ls-stand var(--t) linear infinite;
-  }
-  .ls-talk {
+
+  .ls-spark {
     transform-box: fill-box;
-    transform-origin: 0% 100%;
-    animation: ls-talk var(--t) cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    transform-origin: center;
+    animation: ls-spark 0.75s ease-out infinite;
   }
+
+  .ls-tap-stream {
+    animation: ls-stream 0.42s linear infinite;
+  }
+
+  .ls-bucket-splash {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    animation: ls-splash 0.85s ease-out infinite;
+  }
+
   .ls-phone-arm {
     transform-box: fill-box;
-    transform-origin: 0% 100%;
-    animation: ls-phone 3.2s ease-in-out infinite alternate;
+    transform-origin: 10% 80%;
+    animation: ls-phone 2.2s ease-in-out infinite alternate;
   }
-  .ls-check {
+
+  .ls-clamp-glint {
     transform-box: fill-box;
     transform-origin: center;
-    animation: ls-check var(--t) cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    animation: ls-glint 1.8s ease-in-out infinite;
+  }
+
+  .ls-leg-a {
+    transform-box: fill-box;
+    transform-origin: 50% 0%;
+    animation: ls-leg 0.46s ease-in-out infinite alternate;
+  }
+
+  .ls-leg-b {
+    transform-box: fill-box;
+    transform-origin: 50% 0%;
+    animation: ls-leg 0.46s ease-in-out infinite alternate-reverse;
   }
 }
 
-@keyframes lg-rise {
+@keyframes lg-enter {
   from {
     opacity: 0;
     transform: translateY(14px);
   }
-}
-@keyframes ls-drift {
   to {
-    transform: translateX(90px);
+    opacity: 1;
+    transform: translateY(0);
   }
 }
-@keyframes ls-flow {
+
+@keyframes ls-cloud-drift {
+  from {
+    transform: translateX(-14px);
+  }
+  to {
+    transform: translateX(26px);
+  }
+}
+
+@keyframes ls-flow-dash {
   to {
     stroke-dashoffset: -28;
   }
 }
-@keyframes ls-stream-dash {
-  to {
-    stroke-dashoffset: -7;
-  }
-}
+
 @keyframes ls-spray {
-  from {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.7);
+  }
+  20% {
     opacity: 1;
   }
-  to {
-    transform: translate(var(--dx), var(--dy));
+  100% {
     opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(1.1);
   }
 }
-@keyframes ls-wrench {
-  from {
-    transform: rotate(-14deg);
+
+@keyframes ls-puddle {
+  0% {
+    opacity: 0.7;
+    transform: scaleX(0.6);
   }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.35);
+  }
+}
+
+@keyframes ls-radar {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.5);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}
+
+@keyframes ls-spin {
   to {
-    transform: rotate(12deg);
+    transform: rotate(360deg);
   }
 }
-@keyframes ls-beacon {
-  50% {
-    fill: #ffd9a8;
-  }
-}
+
 @keyframes ls-bob {
   to {
-    transform: translateY(-1.2px);
+    transform: translateY(-1.8px);
+  }
+}
+
+@keyframes ls-beacon {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ls-wrench {
+  from {
+    transform: rotate(-18deg);
+  }
+  to {
+    transform: rotate(15deg);
+  }
+}
+
+@keyframes ls-spark {
+  0%,
+  35% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
+@keyframes ls-stream {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+@keyframes ls-splash {
+  0% {
+    opacity: 0.9;
+    transform: translateY(0) scale(0.7);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px) scale(1.3);
+  }
+}
+
+@keyframes ls-phone {
+  to {
+    transform: rotate(-6deg);
+  }
+}
+
+@keyframes ls-glint {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
   }
 }
 
 @keyframes ls-leg {
   from {
-    transform: rotate(-20deg);
+    transform: rotate(-18deg);
   }
   to {
-    transform: rotate(20deg);
-  }
-}
-@keyframes ls-phone {
-  to {
-    transform: rotate(-5deg);
+    transform: rotate(18deg);
   }
 }
 
-/* Alur 26 detik: lapor 3-20%, mobil berangkat 20-36%, petugas menghampiri 37-50%,
-   mencatat dan perbaikan 50-68%, air mengalir 68-94%. */
-@keyframes ls-bubble {
-  0%, 3% { opacity: 0; transform: scale(0.4); }
-  6%, 20% { opacity: 1; transform: none; }
-  23%, 100% { opacity: 0; transform: none; }
-}
-@keyframes ls-arc {
-  0%, 7% { opacity: 1; stroke-dashoffset: 100; }
-  16%, 20% { opacity: 1; stroke-dashoffset: 0; }
-  23%, 100% { opacity: 0; stroke-dashoffset: 0; }
-}
-@keyframes ls-ping {
-  0%, 15.9% { opacity: 0; transform: scale(0.6); }
-  16% { opacity: 0.9; transform: scale(0.6); }
-  24%, 100% { opacity: 0; transform: scale(3); }
-}
-@keyframes ls-ping-dot {
-  0%, 15% { opacity: 0; }
-  17%, 34% { opacity: 1; }
-  37%, 100% { opacity: 0; }
-}
-@keyframes ls-truck {
-  0%, 20% { transform: translateX(0); opacity: 1; }
-  36%, 92% { transform: translateX(170px); opacity: 1; }
-  94% { transform: translateX(170px); opacity: 0; }
-  95% { transform: translateX(0); opacity: 0; }
-  98%, 100% { transform: translateX(0); opacity: 1; }
-}
-@keyframes ls-walk {
-  0%, 36.9% { opacity: 0; transform: translateX(0); }
-  38% { opacity: 1; transform: translateX(0); }
-  50% { opacity: 1; transform: translateX(-210px); }
-  50.1%, 100% { opacity: 0; transform: translateX(-210px); }
-}
-@keyframes ls-stand {
-  0%, 50% { opacity: 0; }
-  50.1%, 90% { opacity: 1; }
-  93%, 100% { opacity: 0; }
-}
-@keyframes ls-talk {
-  0%, 51% { opacity: 0; transform: scale(0.4); }
-  54%, 78% { opacity: 1; transform: none; }
-  81%, 100% { opacity: 0; transform: none; }
-}
-@keyframes ls-crew {
-  0%, 37% { opacity: 0; }
-  40%, 89% { opacity: 1; }
-  92%, 100% { opacity: 0; }
-}
-@keyframes ls-leak {
-  0%, 68% { opacity: 1; }
-  69%, 98% { opacity: 0; }
-  100% { opacity: 1; }
-}
-@keyframes ls-clamp {
-  0%, 68% { opacity: 0; }
-  69%, 96% { opacity: 1; }
-  100% { opacity: 0; }
-}
-@keyframes ls-fill-fade {
-  0%, 96% { opacity: 1; }
-  99.9% { opacity: 0; }
-  100% { opacity: 1; }
-}
-@keyframes ls-fill-pipe {
-  0%, 69% { stroke-dashoffset: 100; }
-  79%, 100% { stroke-dashoffset: 0; }
-}
-@keyframes ls-fill-riser {
-  0%, 79% { stroke-dashoffset: 100; }
-  81%, 100% { stroke-dashoffset: 0; }
-}
-@keyframes ls-late {
-  0%, 81% { opacity: 0; }
-  83%, 95% { opacity: 1; }
-  97%, 100% { opacity: 0; }
-}
-@keyframes ls-check {
-  0%, 82% { opacity: 0; transform: scale(0.4); }
-  85%, 95% { opacity: 1; transform: none; }
-  98%, 100% { opacity: 0; transform: none; }
+
+@keyframes ls-twinkle {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.95; }
 }
