@@ -486,6 +486,7 @@ export default function DashboardPage() {
         onClose={() => setActiveTicket(null)}
         canRejectPhoto={Boolean(canRejectPhoto)}
         canReassign={isAdmin}
+        canDelete={isAdmin}
         onChanged={() => fetchDashboard(true)}
       />
 

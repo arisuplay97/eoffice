@@ -1,7 +1,8 @@
 import { buildTrackingUrl, trackingKey } from "@/lib/tracking";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { getSession, isAdminRole } from "@/lib/auth";
+import { deleteStored } from "@/lib/storage";
 import { buildAduanValidationInfo } from "@/lib/aduan-service";
 import { phoneLookupVariants } from "@/lib/phone";
 
@@ -90,5 +91,50 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       { ok: false, error: err instanceof Error ? err.message : "Gagal memuat detail aduan" },
       { status: 500 }
     );
+  }
+}
+
+/**
+ * Hapus aduan secara permanen (khusus Admin Pusat). Riwayat status, penugasan,
+ * dan dokumentasi ikut terhapus; tidak ada pesan yang dikirim ke pelanggan.
+ */
+export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
+  try {
+    const user = await getSession();
+    if (!user || !isAdminRole(user.role)) {
+      return NextResponse.json(
+        { ok: false, error: "Hanya Administrator Pusat yang berhak menghapus aduan." },
+        { status: 403 }
+      );
+    }
+
+    const aduan = await prisma.aduan.findUnique({
+      where: { id: params.id },
+      select: { id: true, dokumentasi: { select: { fotoUrl: true } } },
+    });
+    if (!aduan) {
+      return NextResponse.json({ ok: false, error: "Aduan tidak ditemukan" }, { status: 404 });
+    }
+
+    await prisma.$transaction([
+      prisma.chatAdminQueue.updateMany({ where: { aduanId: aduan.id }, data: { aduanId: null } }),
+      prisma.aduan.delete({ where: { id: aduan.id } }),
+    ]);
+    console.info(`[aduan] ${aduan.id} dihapus oleh ${user.nama} (${user.id})`);
+
+    await Promise.all(
+      aduan.dokumentasi.map((d) => {
+        const url = String(d.fotoUrl || "");
+        const local = url.match(/^\/uploads\/([\w.-]+)$/);
+        if (/^https?:\/\/[^/]*blob\.vercel-storage\.com\//.test(url)) return deleteStored(url, "");
+        if (local) return deleteStored(url, local[1]);
+        return null;
+      })
+    );
+
+    return NextResponse.json({ ok: true, message: `Aduan ${aduan.id} telah dihapus.` });
+  } catch (error) {
+    console.error("[aduan delete]", error);
+    return NextResponse.json({ ok: false, error: "Gagal menghapus aduan." }, { status: 500 });
   }
 }

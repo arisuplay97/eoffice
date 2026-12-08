@@ -37,6 +37,7 @@ interface TicketDrawerProps {
   onClose: () => void;
   canRejectPhoto?: boolean;
   canReassign?: boolean;
+  canDelete?: boolean;
   onChanged?: () => void;
 }
 
@@ -82,6 +83,7 @@ export function TicketDrawer({
   onClose,
   canRejectPhoto = false,
   canReassign = false,
+  canDelete = false,
   onChanged,
 }: TicketDrawerProps) {
   const [loading, setLoading] = useState(false);
@@ -108,6 +110,8 @@ export function TicketDrawer({
 
   // Confirm Dialog state (replaces window.confirm!)
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [rejecting, setRejecting] = useState(false);
 
   const [trackingCopied, setTrackingCopied] = useState(false);
@@ -162,11 +166,11 @@ export function TicketDrawer({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && aduanId && !rejectTargetId) onClose();
+      if (e.key === "Escape" && aduanId && !rejectTargetId && !deleteOpen) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [aduanId, rejectTargetId, onClose]);
+  }, [aduanId, rejectTargetId, deleteOpen, onClose]);
 
   const togglePetugas = (id: string) => {
     setSelectedPetugasIds((prev) =>
@@ -256,6 +260,27 @@ export function TicketDrawer({
     } finally {
       setSavingAction(false);
       setUploadingPhoto(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!aduanId) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/aduan/${aduanId}`, { method: "DELETE" });
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || "Gagal menghapus aduan.");
+      setDeleteOpen(false);
+      onChanged?.();
+      onClose();
+    } catch (err: unknown) {
+      setDeleteOpen(false);
+      setFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : "Gagal menghapus aduan.",
+      });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -382,6 +407,17 @@ export function TicketDrawer({
                     )}
                   </div>
 
+                  {canDelete && detail && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteOpen(true)}
+                      aria-label="Hapus aduan"
+                      title="Hapus aduan"
+                      className="btn-ghost h-8 w-8 p-0 shrink-0 text-rose-500 hover:bg-rose-500/10"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={onClose}
@@ -960,6 +996,16 @@ export function TicketDrawer({
         loading={rejecting}
         onConfirm={confirmRejectPhoto}
         onCancel={() => setRejectTargetId(null)}
+      />
+      <ConfirmDialog
+        open={deleteOpen}
+        title={`Hapus aduan ${aduanId || ""}?`}
+        description="Aduan beserta riwayat status, penugasan, dan foto dokumentasinya dihapus permanen dan tidak bisa dikembalikan. Pelanggan tidak diberi tahu."
+        confirmLabel="Ya, Hapus Aduan"
+        tone="danger"
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteOpen(false)}
       />
     </>
   );
