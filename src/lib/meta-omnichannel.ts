@@ -11,6 +11,7 @@ import {
 } from "@/lib/crypto";
 import { checkAndMarkDedup } from "@/lib/rate-limit";
 import { createAduan } from "@/lib/aduan-service";
+import { buildTrackingUrl } from "@/lib/tracking";
 
 /**
  * Meta Graph API v21.0 Connector — Facebook Messenger & Instagram DM Omnichannel
@@ -462,16 +463,8 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
         try {
           // Tiket hanya dibuat bila cabang/kecamatan disebut; selain itu pesan masuk inbox untuk ditangani admin.
           const cabang = await findCabangInText(text);
-          if (!cabang) {
-            if (cfg.autoReplyEnabled && token) {
-              await sendMetaMessage({
-                channel,
-                recipientId: senderId,
-                text: `Halo ${senderName}, terima kasih atas laporannya. Mohon sebutkan kecamatan/cabang pelayanan dan nomor pelanggan Anda agar laporan dapat kami teruskan ke petugas yang tepat.`,
-              });
-            }
-            throw new MetaTriageOnly();
-          }
+          // Tanpa tanya-jawab: pesan tetap masuk inbox dan admin yang menindaklanjuti.
+          if (!cabang) throw new MetaTriageOnly();
           const nopelMatch = text.match(/\b\d{5,20}\b/);
           const created = await createAduan({
             cabangId: cabang.id,
@@ -492,11 +485,15 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           createdTicketId = created.aduan.id;
           ticketsCreated.push(createdTicketId);
 
+          const trackingUrl = buildTrackingUrl(createdTicketId);
           if (cfg.autoReplyEnabled && token) {
             await sendMetaMessage({
               channel,
               recipientId: senderId,
-              text: `Halo ${senderName}, laporan gangguan Anda telah tercatat di SIAGA TIARA PERUMDAM Tirta Ardhia Rinjani dengan ID Tiket: ${createdTicketId}. Tim kami akan segera menindaklanjuti.`,
+              text: [
+                `Halo ${senderName}, laporan gangguan Anda telah tercatat di SIAGA TIARA PERUMDAM Tirta Ardhia Rinjani dengan ID Tiket: ${createdTicketId}. Tim kami akan segera menindaklanjuti.`,
+                ...(trackingUrl ? [``, `Pantau progres aduan: ${trackingUrl}`] : []),
+              ].join("\n"),
             });
           }
         } catch (err) {

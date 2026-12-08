@@ -1,3 +1,4 @@
+import { buildTrackingUrl, trackingKey } from "@/lib/tracking";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
@@ -62,10 +63,21 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
 
     const validation = buildAduanValidationInfo(aduan);
 
+    // Link pantau yang sama dengan yang diterima pelanggan; relatif bila alamat aplikasi belum diatur.
+    let trackingUrl = buildTrackingUrl(aduan.id);
+    if (!trackingUrl) {
+      try {
+        trackingUrl = `/lacak/${encodeURIComponent(aduan.id)}?k=${trackingKey(aduan.id)}`;
+      } catch {
+        trackingUrl = "";
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       aduan: {
         ...aduan,
+        trackingUrl,
         sla: validation.sla,
         validation: { valid: validation.valid, issues: validation.issues },
         availablePetugas,

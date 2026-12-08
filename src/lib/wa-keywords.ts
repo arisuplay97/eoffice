@@ -1,3 +1,4 @@
+import { normalizeCustomerTypoText } from "@/lib/wa-ai-customer";
 /**
  * Pengenal kata kunci bot WhatsApp SIAGA TIARA, diporting dari Apps Script V12.13
  * (04_WhatsApp_Core, 05_Pelanggan_Menu_Aduan, 07_Petugas_Flow_Dokumentasi, 09_WhatsApp_Webhook).
@@ -517,8 +518,25 @@ export type JenisLabel =
   | "Tagihan"
   | "Sambungan Baru";
 
-/** inferFastJenisGangguan_ */
+/**
+ * inferFastJenisGangguan_ + bantuan typo/Sasak: teks asli dicoba dulu, baru
+ * versi yang sudah dinormalisasi ("air mti", "pipa bcor", "aik mate").
+ */
 export function inferJenisGangguanLabel(text: string): "" | JenisLabel {
+  const direct = inferJenisGangguanExact(text);
+  if (direct) return direct;
+  const norm = normalizeCustomerTypoText(String(text || "").replace(/\bmata\b/gi, " "));
+  if (!norm) return "";
+  if (
+    /\bair\b.*\b(tidak|belum)\s+(mau\s+|bisa\s+)?(nyala|hidup|keluar|mengalir|jalan)\b/.test(norm) ||
+    /\b(mampet|mampat)\b/.test(norm)
+  ) {
+    return "Air Mati";
+  }
+  return inferJenisGangguanExact(norm);
+}
+
+function inferJenisGangguanExact(text: string): "" | JenisLabel {
   const lower = String(text || "").toLowerCase();
   if (
     /\bair\s*(nya|ku|kami)?\s+(yang\s+)?(sudah\s+|udah\s+|lagi\s+|masih\s+|sering\s+)?(mati|maty|mari|macet|habis|kering|padam|tidak\s+ada|tak\s+ada|ga\s+ada|gak\s+ada|nggak\s+ada|ngga\s+ada|ndak\s+ada|tidak\s+keluar|ga\s+keluar|gak\s+keluar|tidak\s+mengalir|ga\s+mengalir|gak\s+mengalir|tidak\s+jalan|gak\s+jalan|ga\s+jalan)/.test(lower) ||

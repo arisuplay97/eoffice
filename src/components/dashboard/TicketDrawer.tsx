@@ -110,6 +110,18 @@ export function TicketDrawer({
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState(false);
 
+  const [trackingCopied, setTrackingCopied] = useState(false);
+  const copyTrackingUrl = async () => {
+    try {
+      const url = new URL(String(detail?.trackingUrl || ""), window.location.origin).toString();
+      await navigator.clipboard.writeText(url);
+      setTrackingCopied(true);
+      setTimeout(() => setTrackingCopied(false), 2000);
+    } catch {
+      // clipboard tidak tersedia
+    }
+  };
+
   const loadDetail = async (id: string) => {
     setLoading(true);
     try {
@@ -505,6 +517,25 @@ export function TicketDrawer({
                               >
                                 Buka di Google Maps <ExternalLink className="w-3 h-3" />
                               </a>
+                            )}
+                            {detail.trackingUrl && (
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-[11.5px] font-medium">
+                                <a
+                                  href={detail.trackingUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-primary hover:underline"
+                                >
+                                  Buka link lacak <ExternalLink className="w-3 h-3" />
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={copyTrackingUrl}
+                                  className="text-fg-2 hover:text-fg hover:underline"
+                                >
+                                  {trackingCopied ? "Link tersalin" : "Salin link"}
+                                </button>
+                              </div>
                             )}
                           </div>
 

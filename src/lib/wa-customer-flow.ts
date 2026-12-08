@@ -337,6 +337,12 @@ function mergeParsed(d: Draft, inbound: CustomerInbound): { draft: Draft; change
       next.noPelanggan = normalizeNoPelangganText(text) || parsed.noPelanggan || undefined;
     } else if (missing === "jenis") {
       next.jenis = inferJenisGangguanLabel(text) || undefined;
+      // Sudah diminta menjelaskan dan tetap tidak dikenali: terima sebagai "Lainnya"
+      // agar pelanggan tidak mentok; isi keluhan disimpan apa adanya untuk admin.
+      if (!next.jenis && /[a-z]{3,}/i.test(text) && text.length >= 8) {
+        next.jenis = "Lainnya";
+        next.keterangan = text.substring(0, 500);
+      }
       if (next.jenis && String(next.keterangan || "").length < 8) next.keterangan = text;
     } else if (missing === "keterangan") {
       next.keterangan = text;

@@ -1,3 +1,4 @@
+import { buildTrackingUrl } from "@/lib/tracking";
 import {
   JenisGangguan,
   Prioritas,
@@ -285,6 +286,7 @@ async function notifyCustomerManualCreated(aduan: {
   const win = await isWithinWhatsApp24hWindow(norm);
   if (!win.open) return "WINDOW_CLOSED";
 
+  const trackingUrl = buildTrackingUrl(aduan.id);
   const text = [
     `✅ *ADUAN ANDA TELAH TERCATAT*`,
     `ID Tiket: *${aduan.id}*`,
@@ -292,6 +294,7 @@ async function notifyCustomerManualCreated(aduan: {
     `Status: *Baru*`,
     ``,
     `Tim PERUMDAM Tirta Ardhia Rinjani akan segera menindaklanjuti laporan Anda. Simpan ID Tiket di atas untuk memantau perkembangan.`,
+    ...(trackingUrl ? [``, `Pantau progres aduan:`, trackingUrl] : []),
   ].join("\n");
 
   const res = await sendKiriminReplyButtons(
@@ -459,7 +462,9 @@ export async function createAduan(input: CreateAduanInput) {
       desa: input.desa?.trim() || null,
       noPelanggan,
       namaPelanggan: input.namaPelanggan?.trim() || "Pelanggan",
-      noHp: normalizedPhone || String(input.noHp || "-").trim(),
+      noHp: /^(fb|ig):/i.test(String(input.noHp || "").trim())
+        ? String(input.noHp).trim().toLowerCase()
+        : normalizedPhone || String(input.noHp || "-").trim(),
       jenisGangguan,
       prioritas,
       status: StatusAduan.BARU,
@@ -552,6 +557,53 @@ export async function createAduan(input: CreateAduanInput) {
   };
 }
 
+type MetaQueueRef = { id: string; phone: string; nama: string; windowExpiresAt: Date | null };
+
+async function findMetaQueueForAduan(aduanId: string, noHp: string): Promise<MetaQueueRef | null> {
+  const select = { id: true, phone: true, nama: true, windowExpiresAt: true };
+  const raw = String(noHp || "").trim().toLowerCase();
+  try {
+    if (/^(fb|ig):/.test(raw)) {
+      const byKey = await prisma.chatAdminQueue.findUnique({ where: { phone: raw }, select });
+      if (byKey) return byKey;
+    }
+    return await prisma.chatAdminQueue.findFirst({
+      where: { aduanId, OR: [{ phone: { startsWith: "fb:" } }, { phone: { startsWith: "ig:" } }] },
+      select,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Pesan "aduan selesai" ke Messenger/Instagram DM; hanya dalam jendela 24 jam Meta. */
+async function notifyMetaCustomerDone(queue: MetaQueueRef, aduanId: string): Promise<string> {
+  const enabled = await getRuntimeSettingBool("NOTIF_STATUS_PELANGGAN_ENABLED", true);
+  if (!enabled) return "DISABLED";
+  if (!queue.windowExpiresAt || queue.windowExpiresAt.getTime() < Date.now()) return "WINDOW_CLOSED";
+  try {
+    const { getMetaConfig, sendMetaMessage } = await import("@/lib/meta-omnichannel");
+    const cfg = await getMetaConfig();
+    if (!cfg.autoReplyEnabled) return "DISABLED";
+    const trackingUrl = buildTrackingUrl(aduanId);
+    const text = [
+      `Halo ${queue.nama}, aduan Anda dengan ID Tiket ${aduanId} telah selesai ditangani. Terima kasih telah melapor ke SIAGA TIARA PERUMDAM Tirta Ardhia Rinjani.`,
+      ...(trackingUrl ? [``, `Lihat hasil dan beri penilaian: ${trackingUrl}`] : []),
+    ].join("\n");
+    const res = await sendMetaMessage({
+      channel: queue.phone.startsWith("ig:") ? "INSTAGRAM" : "FACEBOOK",
+      recipientId: queue.phone,
+      text,
+    });
+    if (!res.ok) return res.skipped ? "SKIPPED" : "FAILED";
+    await prisma.crmMessage.create({ data: { queueId: queue.id, sender: "ADMIN", message: text } });
+    return "META_SENT";
+  } catch (err) {
+    console.warn("[meta] notifikasi selesai gagal:", err);
+    return "FAILED";
+  }
+}
+
 /**
  * Kirim notifikasi perubahan status ke pelanggan via WhatsApp (24h window) & FCM Push
  * Porting notifyCustomerStatusChange_ & sendCustomerCompletionDoneNotification_
@@ -564,6 +616,16 @@ export async function notifyCustomerStatusUpdated(params: {
   finalPhotoUrl?: string | null;
 }): Promise<{ waSent: boolean; fcmSent: boolean; reason?: string }> {
   const statusLabel = STATUS_LABELS[params.newStatus] || params.newStatus;
+
+  // Aduan dari Facebook/Instagram: hanya dikabari saat Selesai, lewat kanal asalnya (bukan WhatsApp).
+  const metaQueue = await findMetaQueueForAduan(params.aduanId, params.noHp);
+  if (metaQueue) {
+    if (params.newStatus !== StatusAduan.SELESAI) {
+      return { waSent: false, fcmSent: false, reason: "META_ONLY_ON_DONE" };
+    }
+    const sent = await notifyMetaCustomerDone(metaQueue, params.aduanId);
+    return { waSent: false, fcmSent: false, reason: sent };
+  }
 
   // 1. FCM Push (Tiara Mobile) — selalu dicoba non-blocking
   const fcm = await notifyMobileAduanStatusChanged(params.noHp, params.aduanId, statusLabel);
@@ -759,7 +821,9 @@ export async function updateAduanStatus(params: {
   }
   if (params.unit && params.unit.trim()) updateData.unit = params.unit.trim();
   if (params.noHp && params.noHp.trim()) {
-    updateData.noHp = normalizePhone(params.noHp) || params.noHp.trim();
+    updateData.noHp = /^(fb|ig):/i.test(params.noHp.trim())
+      ? params.noHp.trim().toLowerCase()
+      : normalizePhone(params.noHp) || params.noHp.trim();
   }
   if (params.catatan !== undefined) {
     const note = String(params.catatan || "").trim();

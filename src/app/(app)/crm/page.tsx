@@ -10,7 +10,6 @@ import {
   CheckCheck,
   Copy,
   Download,
-  Droplets,
   ExternalLink,
   FileText,
   Film,
@@ -407,8 +406,8 @@ export default function CrmPage() {
           if (json.channelCounts) setChannelCounts(json.channelCounts);
           if (json.sla) setSla(json.sla);
           setSelectedQueueId((prev) => {
-            if (prev && list.some((q) => q.id === prev)) return prev;
-            return list.length > 0 ? list[0].id : null;
+            // Tidak membuka percakapan otomatis: membuka berarti menandai pesannya sudah dibaca.
+            return prev && list.some((q) => q.id === prev) ? prev : null;
           });
         }
       } catch (e) {
@@ -608,9 +607,6 @@ export default function CrmPage() {
             </Link>
 
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shrink-0">
-                <Droplets className="w-3.5 h-3.5" />
-              </div>
               <h1 className="text-[14px] font-semibold tracking-tight text-fg truncate">
                 Chat Pelanggan
               </h1>
