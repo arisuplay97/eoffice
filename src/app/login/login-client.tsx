@@ -191,6 +191,7 @@ export default function LoginClient() {
 
   return (
     <div className="lg-shell flex w-full flex-col">
+      <LoginScene />
       <div className="mx-auto flex min-h-[100dvh] w-full max-w-[1320px] flex-1 flex-col px-5 py-6 sm:px-9 sm:py-8 lg:px-8 xl:px-12">
         <header className="lg-enter relative z-10 flex items-center gap-3">
           <Image
@@ -198,44 +199,45 @@ export default function LoginClient() {
             alt="Logo PERUMDAM Tirta Ardhia Rinjani"
             width={42}
             height={42}
-            className="h-11 w-11 rounded-xl bg-white p-1 object-contain"
+            className="h-11 w-11 rounded-xl bg-white p-1 object-contain shadow-[0_6px_16px_-8px_rgba(12,53,71,0.5)]"
             priority
           />
           <div className="leading-tight">
-            <div className="lg-display text-[16px] font-extrabold text-white">SIAGA TIARA</div>
-            <div className="text-[12px] text-sky-100/70">PERUMDAM Tirta Ardhia Rinjani</div>
+            <div className="lg-display text-[16px] font-extrabold text-[#0C3547]">PERUMDAM</div>
+            <div className="text-[12px] font-medium text-[#0C3547]/70">Tirta Ardhia Rinjani</div>
           </div>
         </header>
 
-        <div className="grid w-full flex-1 grid-cols-1 gap-6 pt-6 lg:grid-cols-[1fr_auto] lg:gap-10 lg:pt-[5vh]">
+        <div className="grid w-full flex-1 grid-cols-1 content-start gap-5 pt-5 lg:content-stretch lg:grid-cols-[1fr_auto] lg:gap-10 lg:pt-[5vh]">
           {/* Judul; ilustrasi jadi latar penuh di desktop dan banner di HP */}
           <section className="flex flex-col gap-2 lg:self-start">
             <div className="lg-enter relative z-10 max-w-[560px]" style={{ ["--i" as string]: 1 }}>
-              <h1 className="lg-display text-[28px] font-extrabold leading-[1.1] text-white sm:text-[34px] xl:text-[40px]">
-                Setiap laporan pelanggan ditangani{" "}
-                <span className="text-[#7DD3FC]">sampai tuntas</span>.
+              <div className="lg-display text-[30px] font-extrabold leading-none text-[#1977B8] sm:text-[38px] xl:text-[46px]">
+                SIAGA TIARA
+              </div>
+              <h1 className="lg-display mt-2.5 text-[21px] font-bold leading-[1.2] text-[#0C3547] sm:text-[26px] xl:text-[30px]">
+                Langkah Digital Menuju Pelayanan yang Lebih Baik.
               </h1>
-              <p className="mt-3 max-w-[480px] text-[14.5px] leading-relaxed text-sky-100/75 sm:text-[15px]">
-                Satu tempat untuk menerima aduan, meneruskannya ke cabang, dan memantau perbaikan di kantor pusat dan 12 cabang Lombok Tengah.
+              <p className="mt-2.5 max-w-[480px] text-[13.5px] leading-relaxed text-[#0C3547]/75 sm:text-[15px]">
+                Mengintegrasikan pelaporan, koordinasi petugas, dan pemantauan penyelesaian gangguan air dalam satu sistem informasi
               </p>
             </div>
-            <LoginScene />
           </section>
 
           <main
-            className="lg-enter relative z-10 flex w-full justify-center pb-4 lg:w-[350px] lg:self-center lg:pb-[6vh] xl:w-[372px]"
+            className="lg-enter relative z-10 flex w-full justify-center self-start pb-[30vh] lg:w-[350px] lg:self-center lg:pb-[6vh] xl:w-[372px]"
             style={{ ["--i" as string]: 2 }}
           >
             <div className="lg-form-card w-full max-w-[372px]">
               <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-300/25 bg-sky-300/10 px-2.5 py-1 text-[11px] font-semibold text-sky-200">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-700/20 bg-sky-600/10 px-2.5 py-1 text-[11px] font-semibold text-sky-800">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   Akses Internal
                 </span>
-                <h2 className="lg-display mt-3 text-[21px] font-extrabold text-white">
+                <h2 className="lg-display mt-3 text-[21px] font-extrabold text-slate-900">
                   Masuk akun unit
                 </h2>
-                <p className="mt-1 text-[13px] text-slate-300/80">
+                <p className="mt-1 text-[13px] text-slate-600">
                   Gunakan akun kantor pusat atau cabang Anda.
                 </p>
               </div>
@@ -244,7 +246,7 @@ export default function LoginClient() {
                 {error && (
                   <div
                     role="alert"
-                    className="flex items-start gap-2.5 rounded-xl border border-rose-300/30 bg-rose-500/15 px-3.5 py-3 text-[12.5px] font-medium text-rose-100"
+                    className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-[12.5px] font-medium text-rose-700"
                   >
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>{error}</span>
@@ -253,7 +255,7 @@ export default function LoginClient() {
 
                 {/* Unit Kerja Picker */}
                 <div ref={pickerRef} className="relative">
-                  <label className="mb-1.5 block text-[11.5px] font-semibold uppercase tracking-[0.08em] text-slate-300/70">
+                  <label className="mb-1.5 block text-[11.5px] font-semibold uppercase tracking-[0.08em] text-slate-600">
                     Unit kerja
                   </label>
                   <button
@@ -267,28 +269,28 @@ export default function LoginClient() {
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-sky-300/15 text-sky-200">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-sky-600/10 text-sky-700">
                         <Building2 className="h-3.5 w-3.5" />
                       </span>
-                      <span className="truncate text-[14px] font-semibold text-white">
+                      <span className="truncate text-[14px] font-semibold text-slate-900">
                         {selectedAccount.label}
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
-                      <span className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-slate-200">
+                      <span className="rounded-md bg-slate-900/[0.06] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-slate-600">
                         {selectedAccount.roleTag}
                       </span>
                       <ChevronDown
                         className={`h-4 w-4 text-slate-400 transition-transform duration-150 ${
-                          pickerOpen ? "rotate-180 text-sky-300" : ""
+                          pickerOpen ? "rotate-180 text-sky-700" : ""
                         }`}
                       />
                     </span>
                   </button>
 
                   {pickerOpen && (
-                    <div className="absolute left-0 right-0 z-40 mt-2 overflow-hidden rounded-xl border border-white/15 bg-[#0c1a33] shadow-[0_26px_60px_-14px_rgba(0,0,0,0.8)]">
-                      <div className="border-b border-white/10 p-2.5">
+                    <div className="absolute left-0 right-0 z-40 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_26px_60px_-18px_rgba(12,53,71,0.5)]">
+                      <div className="border-b border-slate-200 p-2.5">
                         <div className="relative">
                           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                           <input
@@ -297,7 +299,7 @@ export default function LoginClient() {
                             value={accountQuery}
                             onChange={(e) => setAccountQuery(e.target.value)}
                             placeholder="Cari unit atau kode cabang..."
-                            className="h-9 w-full rounded-lg bg-white/[0.07] pl-9 pr-3 text-[12.5px] text-white outline-none placeholder:text-slate-400 focus:bg-white/10"
+                            className="h-9 w-full rounded-lg bg-slate-100 pl-9 pr-3 text-[12.5px] text-slate-900 outline-none placeholder:text-slate-400 focus:bg-slate-50"
                           />
                         </div>
                       </div>
@@ -309,7 +311,7 @@ export default function LoginClient() {
                         ) : (
                           groupedAccounts.map((grp) => (
                             <div key={grp.label}>
-                              <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">
+                              <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">
                                 {grp.label}
                               </div>
                               {grp.items.map((opt) => {
@@ -326,16 +328,16 @@ export default function LoginClient() {
                                     }}
                                     className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${
                                       isSel
-                                        ? "bg-sky-300/15 font-semibold text-sky-200"
-                                        : "text-slate-200 hover:bg-white/[0.07]"
+                                        ? "bg-sky-50 font-semibold text-sky-800"
+                                        : "text-slate-700 hover:bg-slate-100"
                                     }`}
                                   >
                                     <span className="truncate">{opt.label}</span>
                                     <span className="flex shrink-0 items-center gap-1.5">
-                                      <span className="font-mono text-[10.5px] text-slate-400">
+                                      <span className="font-mono text-[10.5px] text-slate-500">
                                         {opt.roleTag}
                                       </span>
-                                      {isSel && <Check className="h-3.5 w-3.5 text-sky-300" />}
+                                      {isSel && <Check className="h-3.5 w-3.5 text-sky-700" />}
                                     </span>
                                   </button>
                                 );
@@ -352,7 +354,7 @@ export default function LoginClient() {
                 <div className="pt-1">
                   <label
                     htmlFor="login-secret"
-                    className="mb-1.5 block text-[11.5px] font-semibold uppercase tracking-[0.08em] text-slate-300/70"
+                    className="mb-1.5 block text-[11.5px] font-semibold uppercase tracking-[0.08em] text-slate-600"
                   >
                     Kata sandi
                   </label>
@@ -372,7 +374,7 @@ export default function LoginClient() {
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-900/5 hover:text-slate-700"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -381,7 +383,7 @@ export default function LoginClient() {
 
                 {/* Ingat saya (tanpa 60 hari) */}
                 <div className="pt-1">
-                  <label className="group inline-flex cursor-pointer select-none items-center gap-2.5 text-[13.5px] font-medium text-slate-300">
+                  <label className="group inline-flex cursor-pointer select-none items-center gap-2.5 text-[13.5px] font-medium text-slate-600">
                     <input
                       type="checkbox"
                       checked={rememberMe}
@@ -389,9 +391,9 @@ export default function LoginClient() {
                       className="sr-only"
                     />
                     <span className="lg-check-box" data-checked={rememberMe ? "true" : "false"}>
-                      {rememberMe && <Check className="h-3 w-3 stroke-[3] text-[#06203d]" />}
+                      {rememberMe && <Check className="h-3 w-3 stroke-[3] text-white" />}
                     </span>
-                    <span className="transition-colors group-hover:text-white">Ingat saya</span>
+                    <span className="transition-colors group-hover:text-slate-900">Ingat saya</span>
                   </label>
                 </div>
 
@@ -414,7 +416,7 @@ export default function LoginClient() {
                 </button>
               </form>
 
-              <p className="mt-5 border-t border-white/10 pt-3.5 text-[12px] leading-relaxed text-slate-400">
+              <p className="mt-5 border-t border-slate-900/10 pt-3.5 text-[12px] leading-relaxed text-slate-500">
                 Kendala akses akun? Hubungi Admin Kantor Pusat.
               </p>
             </div>
