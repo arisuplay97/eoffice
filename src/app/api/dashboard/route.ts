@@ -561,16 +561,25 @@ export async function GET(req: NextRequest) {
               ) / 10
             : null;
 
-        // Composite weighted score (0-100): 40% SLA compliance + 35% Resolution rate + 25% Response speed
+        // Skor komposit (0-100): 30% kepatuhan SLA + 35% penyelesaian + 25% kecepatan respons + 10% rating pelanggan
         const speedScore =
           responded.length > 0
             ? Math.max(0, Math.min(100, Math.round(100 - (avgResp / 24) * 50)))
             : total > 0
             ? 50
             : 0;
+        // Cabang tanpa rating: porsi rating dikembalikan ke kepatuhan SLA agar tidak dirugikan.
+        const ratingScore = avgRating !== null ? Math.min(100, (avgRating / 5) * 100) : null;
         const performanceScore =
           total > 0
-            ? Math.round(onTimePercent * 0.4 + branchResolutionRate * 0.35 + speedScore * 0.25)
+            ? Math.round(
+                ratingScore !== null
+                  ? onTimePercent * 0.3 +
+                      branchResolutionRate * 0.35 +
+                      speedScore * 0.25 +
+                      ratingScore * 0.1
+                  : onTimePercent * 0.4 + branchResolutionRate * 0.35 + speedScore * 0.25
+              )
             : 0;
 
         // Top disturbance in this branch

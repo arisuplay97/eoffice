@@ -493,7 +493,7 @@ export function BranchRankingView({
               Perbandingan Performa Seluruh Cabang
             </h3>
             <p className="text-xs text-fg-3 mt-0.5">
-              Skor komposit (40% Kepatuhan SLA + 35% Penyelesaian + 25% Kecepatan Respons)
+              Skor komposit (30% Kepatuhan SLA + 35% Penyelesaian + 25% Kecepatan Respons + 10% Rating Pelanggan)
             </p>
           </div>
 
