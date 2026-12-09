@@ -330,6 +330,10 @@ export function OperationalViews({
     return <SettingsView isAdmin={isAdmin} onUpdated={onRefreshDashboard} />;
   }
 
+  if (section === "announcements") {
+    return <SettingsView isAdmin={isAdmin} onUpdated={onRefreshDashboard} only="pengumuman" />;
+  }
+
   // INTEGRATIONS & AUTOMATION (ADMIN ONLY — Stripe Developer Dashboard Aesthetic)
   if (section === "integrations" || section === "automation") {
     if (!isAdmin) {

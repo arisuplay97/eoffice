@@ -79,6 +79,10 @@ export const DEFAULT_RUNTIME_SETTINGS: Record<string, { value: string; descripti
     value: "6",
     description: "Jeda pengulangan broadcast pengumuman layanan ke nomor yang sama (jam)",
   },
+  META_PENGUMUMAN_ENABLED: {
+    value: "YA",
+    description: "Balas otomatis Pengumuman Layanan aktif di Instagram/Facebook",
+  },
   PENGUMUMAN_AUTO_NONAKTIF_EXPIRED: {
     value: "YA",
     description: "Otomatis nonaktifkan pengumuman layanan yang sudah lewat masa berlaku",

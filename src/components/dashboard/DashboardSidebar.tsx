@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LogOut,
   MapPinned,
+  Megaphone,
   Star,
   MessagesSquare,
   Monitor,
@@ -154,6 +155,12 @@ export function DashboardSidebar({
           {
             label: "Administrasi",
             items: [
+              {
+                id: "announcements" as const,
+                label: "Pengumuman",
+                icon: Megaphone,
+                type: "section" as const,
+              },
               {
                 id: "integrations" as const,
                 label: "Integrasi API",

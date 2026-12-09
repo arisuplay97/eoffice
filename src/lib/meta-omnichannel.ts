@@ -2,14 +2,14 @@ import { markChatWaiting } from "@/lib/chat-sla";
 import crypto from "node:crypto";
 import { SumberAduan } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getAllRuntimeSettings, upsertRuntimeSetting } from "@/lib/settings";
+import { getAllRuntimeSettings, getRuntimeSettingNumber, upsertRuntimeSetting } from "@/lib/settings";
 import {
   decryptSecret,
   encryptSecret,
   hashTokenSha256,
   verifyHashedToken,
 } from "@/lib/crypto";
-import { checkAndMarkDedup } from "@/lib/rate-limit";
+import { checkAndMarkDedup, isBlockedKey, setBlockKey } from "@/lib/rate-limit";
 import { createAduan } from "@/lib/aduan-service";
 import { buildTrackingUrl } from "@/lib/tracking";
 
@@ -50,6 +50,7 @@ export interface MetaOmnichannelConfig {
   instagramAccountId: string;
   instagramAccessToken: string;
   autoReplyEnabled: boolean;
+  pengumumanEnabled: boolean;
   facebookConfigured: boolean;
   instagramConfigured: boolean;
 }
@@ -79,6 +80,7 @@ export async function getMetaConfig(): Promise<MetaOmnichannelConfig> {
     decryptSecret(rt.INSTAGRAM_ACCESS_TOKEN) || (process.env.INSTAGRAM_ACCESS_TOKEN || "").trim();
   const instagramAccessToken = explicitIgToken || facebookPageToken;
   const autoReplyEnabled = (rt.META_AUTO_REPLY_ENABLED || "YA").toUpperCase() !== "TIDAK";
+  const pengumumanEnabled = (rt.META_PENGUMUMAN_ENABLED || "YA").toUpperCase() !== "TIDAK";
 
   return {
     verifyTokenHashOrEnv,
@@ -89,6 +91,7 @@ export async function getMetaConfig(): Promise<MetaOmnichannelConfig> {
     instagramAccountId,
     instagramAccessToken,
     autoReplyEnabled,
+    pengumumanEnabled,
     facebookConfigured: Boolean(facebookPageToken),
     instagramConfigured: Boolean(explicitIgToken || (instagramAccountId && facebookPageToken)),
   };
@@ -466,6 +469,43 @@ async function fetchMetaSenderName(
   }
 }
 
+/** Balas Pengumuman Layanan yang sedang aktif, paling sering sekali per PENGUMUMAN_REPEAT_HOURS per akun. */
+async function sendMetaPengumuman(params: {
+  channel: "FACEBOOK" | "INSTAGRAM";
+  senderId: string;
+  queueKey: string;
+  queueId: string;
+}) {
+  const repeatHours = await getRuntimeSettingNumber("PENGUMUMAN_REPEAT_HOURS", 6);
+  const shownKey = `META_PENGUMUMAN_SHOWN_${params.queueKey}`;
+  if (repeatHours > 0 && (await isBlockedKey(shownKey))) return;
+
+  const now = new Date();
+  const active = await prisma.pengumumanLayanan.findMany({
+    where: { status: "AKTIF", mulai: { lte: now }, selesai: { gte: now } },
+    orderBy: { mulai: "desc" },
+    take: 3,
+  });
+  if (active.length === 0) return;
+
+  const text = [
+    ...active.map((p) => `📢 INFO LAYANAN: ${p.judul}\n${p.isi}`),
+    "Pesan Anda tetap kami terima dan akan dibalas petugas.",
+  ]
+    .join("\n\n")
+    .slice(0, 1000);
+
+  const res = await sendMetaMessage({ channel: params.channel, recipientId: params.senderId, text });
+  if (!res.ok) {
+    console.warn("[meta] pengumuman tidak terkirim:", res.error);
+    return;
+  }
+  if (repeatHours > 0) await setBlockKey(shownKey, repeatHours * 3600);
+  await prisma.crmMessage.create({
+    data: { queueId: params.queueId, sender: "ADMIN", message: text },
+  });
+}
+
 export async function processMetaWebhook(body: Record<string, any>): Promise<{
   ok: boolean;
   channel: string;
@@ -507,6 +547,17 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
         String(firstAttachment?.type || "").toLowerCase().includes("video") ||
         /\.(mp4|webm|mov|m4v)(\?|$)/i.test(String(firstMediaUrl || ""));
       const fallbackMediaLabel = isInboundVideo ? "[Video Pelanggan]" : "[Foto Pelanggan]";
+      // Instagram: sebutan di story datang sebagai lampiran "story_mention", balasan story lewat reply_to.story.
+      const isStoryMention = attachments.some(
+        (a: any) => String(a?.type || "").toLowerCase() === "story_mention"
+      );
+      const isStoryReply = Boolean(msg.reply_to?.story);
+      const storyReplyUrl = isStoryReply ? String(msg.reply_to.story.url || "") || null : null;
+      const displayText = isStoryMention
+        ? ["Menyebut akun Anda di story", text].filter(Boolean).join("\n")
+        : isStoryReply
+        ? ["Membalas story Anda", text].filter(Boolean).join("\n")
+        : text || fallbackMediaLabel;
 
       if (!text && !firstMediaUrl) continue;
 
@@ -572,7 +623,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           status: "OPEN",
           aduanId: createdTicketId || undefined,
           context: channel === "FACEBOOK" ? "Facebook Messenger" : "Instagram DM",
-          lastCustomerMessage: text || fallbackMediaLabel,
+          lastCustomerMessage: displayText,
           lastCustomerAt: now,
           windowExpiresAt,
           unreadCount: { increment: 1 },
@@ -584,7 +635,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           status: "OPEN",
           aduanId: createdTicketId || null,
           context: channel === "FACEBOOK" ? "Facebook Messenger" : "Instagram DM",
-          lastCustomerMessage: text || fallbackMediaLabel,
+          lastCustomerMessage: displayText,
           lastCustomerAt: now,
           windowExpiresAt,
           unreadCount: 1,
@@ -597,10 +648,18 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
         data: {
           queueId: queue.id,
           sender: "CUSTOMER",
-          message: text || fallbackMediaLabel,
-          mediaUrl: firstMediaUrl,
+          message: displayText,
+          mediaUrl: firstMediaUrl || storyReplyUrl,
         },
       });
+
+      if (cfg.pengumumanEnabled && token) {
+        try {
+          await sendMetaPengumuman({ channel, senderId, queueKey, queueId: queue.id });
+        } catch (err) {
+          console.warn("[meta] pengumuman gagal:", err);
+        }
+      }
 
       processed++;
     }

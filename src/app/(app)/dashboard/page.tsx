@@ -15,6 +15,7 @@ import {
   Ticket,
   Trophy,
   MapPinned,
+  Megaphone,
   Star,
 } from "lucide-react";
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
@@ -80,6 +81,11 @@ const SECTION_HEADER: Record<
     subtitle: "Pratinjau otomatis rekap pengaduan dengan ekspor PDF ber-QR dan Excel",
     icon: BarChart3,
   },
+  announcements: {
+    title: "Pengumuman Layanan",
+    subtitle: "Info gangguan dan perbaikan untuk pelanggan di Tiara Mobile, WhatsApp, Instagram, dan Facebook",
+    icon: Megaphone,
+  },
   integrations: {
     title: "Integrasi API & Webhook",
     subtitle: "Koneksi Meta Omnichannel, Bot WhatsApp, dan endpoint aplikasi Tiara Mobile",
@@ -92,7 +98,7 @@ const SECTION_HEADER: Record<
   },
   settings: {
     title: "Pengaturan Sistem",
-    subtitle: "Konfigurasi SLA operasional, direktori petugas WA, pengumuman, dan keamanan akun",
+    subtitle: "Konfigurasi SLA operasional, direktori petugas WA, dan keamanan akun",
     icon: Settings,
   },
 };
@@ -242,6 +248,7 @@ export default function DashboardPage() {
       !isAdmin &&
       (activeSection === "feedback" ||
         activeSection === "integrations" ||
+        activeSection === "announcements" ||
         activeSection === "automation" ||
         activeSection === "settings")
     ) {

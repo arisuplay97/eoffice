@@ -24,10 +24,12 @@ import {
 interface SettingsViewProps {
   isAdmin: boolean;
   onUpdated?: () => void;
+  /** Tampilkan satu bagian saja tanpa navigasi kiri (dipakai menu Pengumuman). */
+  only?: "pengumuman";
 }
 
-export function SettingsView({ isAdmin, onUpdated }: SettingsViewProps) {
-  const [tab, setTab] = useState<"runtime" | "petugas" | "pengumuman" | "users">("runtime");
+export function SettingsView({ isAdmin, onUpdated, only }: SettingsViewProps) {
+  const [tab, setTab] = useState<"runtime" | "petugas" | "pengumuman" | "users">(only || "runtime");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -133,7 +135,6 @@ export function SettingsView({ isAdmin, onUpdated }: SettingsViewProps) {
   const navItems = [
     { key: "runtime" as const, label: "SLA & Operasional", desc: "Target SLA, jam kerja & batas spam", icon: Clock },
     { key: "petugas" as const, label: "Petugas Lapangan WA", desc: "Nomor WhatsApp teknisi cabang", icon: Smartphone },
-    { key: "pengumuman" as const, label: "Pengumuman Layanan", desc: "Info perbaikan & cegah duplikasi", icon: Megaphone },
     { key: "users" as const, label: "Akun & Keamanan", desc: "Kelola akun cabang & atur ulang PIN", icon: Users },
   ];
 
@@ -163,7 +164,7 @@ export function SettingsView({ isAdmin, onUpdated }: SettingsViewProps) {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Left Vertical Navigation */}
-          <div className="lg:col-span-3 card p-1.5 space-y-0.5">
+          <div className={`lg:col-span-3 card p-1.5 space-y-0.5 ${only ? "hidden" : ""}`}>
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = tab === item.key;
@@ -194,7 +195,7 @@ export function SettingsView({ isAdmin, onUpdated }: SettingsViewProps) {
           </div>
 
           {/* Right Content Canvas */}
-          <div className="lg:col-span-9">
+          <div className={only ? "lg:col-span-12" : "lg:col-span-9"}>
             {loading && !data ? (
               <div className="card p-6 space-y-3">
                 <div className="h-8 skeleton w-1/3" />
@@ -429,13 +430,27 @@ export function SettingsView({ isAdmin, onUpdated }: SettingsViewProps) {
                 {/* 3. PENGUMUMAN LAYANAN */}
                 {tab === "pengumuman" && (
                   <div className="space-y-4">
+                    <div className="card px-5 py-4">
+                      <ToggleSwitch
+                        checked={isYnActive("META_PENGUMUMAN_ENABLED")}
+                        disabled={saving}
+                        onChange={(val) =>
+                          postAction({
+                            action: "update_settings",
+                            settings: { META_PENGUMUMAN_ENABLED: val ? "YA" : "TIDAK" },
+                          })
+                        }
+                        label="Balas Otomatis Pengumuman di Instagram &amp; Facebook"
+                        description="Saat pelanggan chat dan ada pengumuman aktif, SIAGA membalas satu pesan berisi pengumuman itu. WhatsApp tidak terpengaruh."
+                      />
+                    </div>
                     <div className="card p-5 space-y-4">
                       <div>
                         <h3 className="text-[13.5px] font-semibold text-fg">
                           Buat Pengumuman Gangguan
                         </h3>
                         <p className="text-[11.5px] text-fg-3 mt-0.5">
-                          Ditampilkan ke pelanggan melalui aplikasi Tiara Mobile dan Bot WhatsApp.
+                          Ditampilkan ke pelanggan melalui aplikasi Tiara Mobile, Bot WhatsApp, serta chat Instagram dan Facebook.
                         </p>
                       </div>
 

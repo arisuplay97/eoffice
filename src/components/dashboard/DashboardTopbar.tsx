@@ -42,6 +42,7 @@ const SECTION_LABELS: Record<DashboardSectionKey, string> = {
   feedback: "Feedback Pelanggan",
   ranking: "Ranking Cabang",
   reports: "Laporan & Ekspor",
+  announcements: "Pengumuman Layanan",
   integrations: "Integrasi API",
   automation: "Otomatisasi SLA",
   settings: "Pengaturan Sistem",
