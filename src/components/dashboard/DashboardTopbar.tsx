@@ -43,6 +43,7 @@ const SECTION_LABELS: Record<DashboardSectionKey, string> = {
   ranking: "Ranking Cabang",
   reports: "Laporan & Ekspor",
   announcements: "Pengumuman Layanan",
+  medsos: "Medsos Center",
   integrations: "Integrasi API",
   automation: "Otomatisasi SLA",
   settings: "Pengaturan Sistem",

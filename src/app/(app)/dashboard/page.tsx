@@ -16,6 +16,7 @@ import {
   Trophy,
   MapPinned,
   Megaphone,
+  Radar,
   Star,
 } from "lucide-react";
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
@@ -30,6 +31,7 @@ import { FeedbackView } from "@/components/dashboard/FeedbackView";
 import { AduanMapView } from "@/components/dashboard/AduanMapView";
 import { RightInfoPanel } from "@/components/dashboard/RightInfoPanel";
 import { OperationalViews } from "@/components/dashboard/OperationalViews";
+import { MedsosCenterView } from "@/components/dashboard/MedsosCenterView";
 import { CreateTicketDrawer } from "@/components/dashboard/CreateTicketDrawer";
 import { TicketDrawer } from "@/components/dashboard/TicketDrawer";
 import type {
@@ -81,6 +83,11 @@ const SECTION_HEADER: Record<
     subtitle: "Pratinjau otomatis rekap pengaduan dengan ekspor PDF ber-QR dan Excel",
     icon: BarChart3,
   },
+  medsos: {
+    title: "Social Media Command Center",
+    subtitle: "Berita daring, komentar, dan tag tentang PDAM dalam satu tempat, lengkap dengan label sentimen",
+    icon: Radar,
+  },
   announcements: {
     title: "Pengumuman Layanan",
     subtitle: "Info gangguan dan perbaikan untuk pelanggan di Tiara Mobile, WhatsApp, Instagram, dan Facebook",
@@ -130,6 +137,13 @@ export default function DashboardPage() {
 
   // Slide-Over Drawers
   const [createDrawerOpen, setCreateDrawerOpen] = useState(false);
+  const [medsosCount, setMedsosCount] = useState(0);
+  const fetchMedsosCount = useCallback(() => {
+    fetch("/api/medsos?count=1", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => setMedsosCount(d.ok ? Number(d.baru) || 0 : 0))
+      .catch(() => {});
+  }, []);
   const [coordinationUnread, setCoordinationUnread] = useState(0);
 
   // Jumlah pesan koordinasi yang belum dibaca untuk badge sidebar
@@ -249,12 +263,17 @@ export default function DashboardPage() {
       (activeSection === "feedback" ||
         activeSection === "integrations" ||
         activeSection === "announcements" ||
+        activeSection === "medsos" ||
         activeSection === "automation" ||
         activeSection === "settings")
     ) {
       setActiveSection("dashboard");
     }
   }, [data, isAdmin, activeSection]);
+
+  useEffect(() => {
+    if (isAdmin) fetchMedsosCount();
+  }, [isAdmin, fetchMedsosCount]);
 
   const { allBaruAduan, pendingAduan, dismiss, dismissAll } = useAduanBaru(data?.user?.role);
   const { pendingSelesai, dismissSelesai, dismissAllSelesai } = useAduanSelesai(data?.user?.role);
@@ -291,6 +310,7 @@ export default function DashboardPage() {
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         openInboxCount={isAdmin ? data?.chatAdmin?.openCount ?? 0 : 0}
+        medsosCount={medsosCount}
         activeTicketsCount={(data?.cards?.aduanAktif ?? 0) + (data?.cards?.aduanBaru ?? 0)}
         overdueCount={data?.cards?.lewatSla ?? 0}
         coordinationUnread={coordinationUnread}
@@ -446,6 +466,8 @@ export default function DashboardPage() {
               branches={data.branches || []}
               onOpenTicket={(id) => setActiveTicket({ id, tab: "ringkasan" })}
             />
+          ) : activeSection === "medsos" && data ? (
+            <MedsosCenterView user={data.user} onChanged={fetchMedsosCount} />
           ) : data ? (
             <OperationalViews
               section={activeSection}

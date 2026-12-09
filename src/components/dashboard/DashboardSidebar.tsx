@@ -17,6 +17,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plug,
+  Radar,
   Settings,
   Ticket,
   Trophy,
@@ -37,6 +38,7 @@ interface DashboardSidebarProps {
   activeTicketsCount: number;
   overdueCount: number;
   coordinationUnread?: number;
+  medsosCount?: number;
   onOpenInputAduan?: () => void;
   onLogout: () => void;
 }
@@ -63,6 +65,7 @@ export function DashboardSidebar({
   activeTicketsCount,
   overdueCount,
   coordinationUnread = 0,
+  medsosCount = 0,
   onLogout,
 }: DashboardSidebarProps) {
   const isAdmin =
@@ -105,6 +108,14 @@ export function DashboardSidebar({
                 type: "link" as const,
                 href: "/crm",
                 badge: openInboxCount > 0 ? openInboxCount : undefined,
+              },
+              {
+                id: "medsos" as const,
+                label: "Medsos Center",
+                icon: Radar,
+                type: "section" as const,
+                badge: medsosCount > 0 ? medsosCount : undefined,
+                badgeTone: "danger" as const,
               },
             ]
           : []),

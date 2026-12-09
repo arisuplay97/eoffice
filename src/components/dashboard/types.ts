@@ -197,6 +197,7 @@ export type DashboardSectionKey =
   | "ranking"
   | "reports"
   | "announcements"
+  | "medsos"
   | "integrations"
   | "automation"
   | "settings";

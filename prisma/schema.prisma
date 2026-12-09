@@ -241,6 +241,37 @@ model PengumumanLayanan {
   @@index([mulai, selesai])
 }
 
+/// Sebutan publik tentang PDAM (berita, komentar, tag) untuk menu Medsos Center.
+model MedsosMention {
+  id            String    @id @default(cuid())
+  sumber        String
+  externalId    String
+  penulis       String?
+  judul         String?
+  isi           String
+  url           String?
+  konteks       String?
+  gambar        String?
+  tentangDireksi Boolean  @default(false)
+  diperkaya     Boolean   @default(false)
+  publishedAt   DateTime
+  sentimen      String    @default("NETRAL")
+  sentimenOleh  String    @default("KATA_KUNCI")
+  topik         String?
+  wilayah       String?
+  mendesak      Boolean   @default(false)
+  status        String    @default("BARU")
+  aduanId       String?
+  balasan       String?
+  dibalasAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([sumber, externalId])
+  @@index([status, publishedAt])
+  @@index([sentimen])
+}
+
 model ChatAdminQueue {
   id                   String        @id @default(cuid())
   phone                String        @unique

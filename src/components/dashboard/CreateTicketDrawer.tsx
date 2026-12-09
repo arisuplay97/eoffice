@@ -41,7 +41,7 @@ interface CreateTicketDrawerProps {
   userCabangNama?: string | null;
   canSeeAll?: boolean;
   /** Isian awal, mis. saat dibuka dari Chat Pelanggan. */
-  prefill?: { namaPelanggan?: string; noHp?: string; sumberAduan?: string } | null;
+  prefill?: { namaPelanggan?: string; noHp?: string; sumberAduan?: string; keterangan?: string } | null;
 }
 
 const INITIAL_FORM = {
@@ -56,7 +56,7 @@ const INITIAL_FORM = {
   keterangan: "",
 };
 
-function SourceLogo({ value, className = "w-4 h-4" }: { value: string; className?: string }) {
+export function SourceLogo({ value, className = "w-4 h-4" }: { value: string; className?: string }) {
   if (value === "WHATSAPP") {
     return (
       <svg viewBox="0 0 24 24" fill="currentColor" className={`${className} text-emerald-500`} aria-hidden="true">
@@ -166,6 +166,7 @@ export function CreateTicketDrawer({
               namaPelanggan: prefill.namaPelanggan || "",
               noHp: prefill.noHp || "",
               sumberAduan: prefill.sumberAduan || INITIAL_FORM.sumberAduan,
+              keterangan: prefill.keterangan || "",
             }
           : {}),
       });

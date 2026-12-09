@@ -79,6 +79,18 @@ export const DEFAULT_RUNTIME_SETTINGS: Record<string, { value: string; descripti
     value: "6",
     description: "Jeda pengulangan broadcast pengumuman layanan ke nomor yang sama (jam)",
   },
+  MEDSOS_KATA_KUNCI: {
+    value: "PDAM Loteng, PDAM Lombok Tengah, Tirta Ardhia Rinjani",
+    description: "Kata kunci berita untuk Medsos Center (pisahkan dengan koma)",
+  },
+  MEDSOS_NAMA_DIREKSI: {
+    value: "Bambang Supratomo",
+    description: "Nama Direksi yang beritanya dipantau di Medsos Center (pisahkan dengan koma)",
+  },
+  MEDSOS_BERITA_ENABLED: { value: "YA", description: "Medsos Center: ambil berita daring dari Google Berita" },
+  MEDSOS_KOMENTAR_ENABLED: { value: "YA", description: "Medsos Center: ambil komentar di postingan Instagram/Facebook PDAM" },
+  MEDSOS_TAG_ENABLED: { value: "YA", description: "Medsos Center: ambil postingan yang men-tag akun PDAM" },
+  MEDSOS_AI_ENABLED: { value: "YA", description: "Medsos Center: label sentimen, draf balasan, dan ringkasan oleh AI" },
   META_PENGUMUMAN_ENABLED: {
     value: "YA",
     description: "Balas otomatis Pengumuman Layanan aktif di Instagram/Facebook",
