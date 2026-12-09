@@ -20,7 +20,10 @@ export function isValidTrackingKey(aduanId: string, key: string): boolean {
 
 /** Link pantau progres untuk pelanggan; kosong bila alamat aplikasi belum diatur. */
 export function buildTrackingUrl(aduanId: string): string {
-  const base = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/+$/, "");
+  const vercelHost = (process.env.VERCEL_PROJECT_PRODUCTION_URL || "").trim();
+  const base = (process.env.NEXT_PUBLIC_APP_URL || (vercelHost ? `https://${vercelHost}` : ""))
+    .trim()
+    .replace(/\/+$/, "");
   if (!base) return "";
   try {
     return `${base}/lacak/${encodeURIComponent(aduanId)}?k=${trackingKey(aduanId)}`;
