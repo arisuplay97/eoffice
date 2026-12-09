@@ -10,6 +10,7 @@ import {
   Loader2,
   Newspaper,
   UserRound,
+  Megaphone,
   RefreshCw,
   Send,
   Settings2,
@@ -68,6 +69,8 @@ interface Payload {
   ringkasan: { at: string; text: string } | null;
   sorotan: Mention[];
   direksi: Mention[];
+  vokal: Array<{ nama: string; platform: string; jumlah: number; positif: number; netral: number; negatif: number; terakhir: string; terakhirAt: string; url: string | null }>;
+  belumAi: number;
   settings: {
     kataKunci: string[];
     namaDireksi: string[];
@@ -247,6 +250,7 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
   const [kataKunci, setKataKunci] = useState("");
   const [namaDireksi, setNamaDireksi] = useState("");
   const [ringkasanBusy, setRingkasanBusy] = useState(false);
+  const [nilaiBusy, setNilaiBusy] = useState(false);
   const [replyFor, setReplyFor] = useState("");
   const [replyText, setReplyText] = useState("");
   const [ticketFor, setTicketFor] = useState<Mention | null>(null);
@@ -348,6 +352,25 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
     else await load();
   };
 
+  const nilaiUlang = async () => {
+    setNilaiBusy(true);
+    setError("");
+    setNotice("");
+    const d = await post({ action: "nilaiUlang" });
+    setNilaiBusy(false);
+    if (!d.ok) {
+      setError(d.error || "Gagal menilai ulang.");
+      return;
+    }
+    setNotice(
+      d.sisa > 0
+        ? `${d.dinilai} sebutan dinilai ulang oleh AI. Masih ${d.sisa} lagi; tekan Nilai Ulang sekali lagi.`
+        : `${d.dinilai} sebutan dinilai ulang oleh AI.`
+    );
+    await load();
+    onChanged?.();
+  };
+
   const bukaBalas = (m: Mention) => {
     setReplyFor(replyFor === m.id ? "" : m.id);
     setReplyText("");
@@ -374,6 +397,8 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
   if (!data) return <div className="card px-5 py-6 text-[13px] text-rose-500">{error || "Gagal memuat data."}</div>;
 
   const { stats, settings, items, ringkasan, sorotan, direksi } = data;
+  const vokal = data.vokal || [];
+  const belumAi = data.belumAi || 0;
   const jumlahHalaman = Math.max(1, Math.ceil(items.length / PER_HALAMAN));
   const halamanAktif = Math.min(halaman, jumlahHalaman);
   const itemsHalaman = items.slice((halamanAktif - 1) * PER_HALAMAN, halamanAktif * PER_HALAMAN);
@@ -541,6 +566,17 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
                       : "API AI belum diatur di Integrasi API; sentimen dinilai dengan kata kunci."
                   }
                 />
+                <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-2/60 px-3 py-2.5">
+                  <p className="min-w-0 flex-1 text-[12px] leading-relaxed text-fg-3">
+                    {belumAi > 0
+                      ? `${belumAi} sebutan masih berlabel kata kunci dan belum dinilai AI.`
+                      : "Semua sebutan sudah dinilai AI atau dikoreksi admin."}
+                  </p>
+                  <button type="button" onClick={nilaiUlang} disabled={!aiAktif || nilaiBusy || belumAi === 0} className="btn-outline h-8 shrink-0 px-3">
+                    {nilaiBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                    Nilai Ulang dengan AI
+                  </button>
+                </div>
               </div>
             </div>
           </motion.section>
@@ -773,6 +809,60 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
                 </li>
               );
             })}
+          </ul>
+        </section>
+      )}
+
+      {/* Akun paling vokal */}
+      {vokal.length > 0 && (
+        <section className="card overflow-hidden">
+          <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-5 py-3.5">
+            <Megaphone className="h-4 w-4 text-sky-500" />
+            <h3 className="text-[13px] font-semibold text-fg">Akun paling vokal</h3>
+            <span className="text-[11.5px] text-fg-3">Komentar dan tag 30 hari terakhir</span>
+          </header>
+          <ul className="grid gap-px bg-[color:var(--c-line)] sm:grid-cols-2 xl:grid-cols-3">
+            {vokal.map((a, i) => {
+              const cap =
+                a.negatif >= 2 && a.negatif > a.positif
+                  ? { label: "Sering mengeluh", chip: SENTIMEN_STYLE.NEGATIF.chip }
+                  : a.positif >= 2 && a.positif > a.negatif
+                    ? { label: "Sering membela", chip: SENTIMEN_STYLE.POSITIF.chip }
+                    : null;
+              return (
+                <li key={`${a.platform}:${a.nama}`} className="flex flex-col gap-2.5 bg-surface px-5 py-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[11.5px] font-semibold text-fg-2 tabular">{i + 1}</span>
+                    <SourceLogo value={a.platform} />
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-fg">{a.nama}</span>
+                    <span className="shrink-0 text-[12px] text-fg-3">
+                      <span className="font-semibold text-fg tabular">{a.jumlah}</span> sebutan
+                    </span>
+                  </div>
+                  <div className="flex h-1.5 overflow-hidden rounded-full bg-fg/10">
+                    {(["positif", "netral", "negatif"] as const).map((k) =>
+                      a[k] > 0 ? (
+                        <span key={k} className={SENTIMEN_STYLE[k.toUpperCase() as Sentimen].dot} style={{ width: `${(a[k] / a.jumlah) * 100}%` }} />
+                      ) : null
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-fg-3">
+                    <span><span className="font-semibold text-emerald-500 tabular">{a.positif}</span> positif</span>
+                    <span><span className="font-semibold text-fg-2 tabular">{a.netral}</span> netral</span>
+                    <span><span className="font-semibold text-rose-500 tabular">{a.negatif}</span> negatif</span>
+                    {cap && <span className={`ml-auto rounded px-1.5 py-0.5 font-semibold ${cap.chip}`}>{cap.label}</span>}
+                  </div>
+                  <p className="line-clamp-2 text-[12.5px] leading-relaxed text-fg-2">
+                    “{a.terakhir}”
+                    <span className="text-fg-3"> · {waktuRelatif(a.terakhirAt)}</span>
+                  </p>
+                </li>
+              );
+            })}
+            {vokal.length % 2 === 1 && <li aria-hidden="true" className="hidden bg-surface sm:block xl:hidden" />}
+            {Array.from({ length: (3 - (vokal.length % 3)) % 3 }, (_, i) => (
+              <li key={`kosong-${i}`} aria-hidden="true" className="hidden bg-surface xl:block" />
+            ))}
           </ul>
         </section>
       )}

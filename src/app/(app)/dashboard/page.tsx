@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import {
   AlertCircle,
   BarChart3,
@@ -26,14 +27,7 @@ import { WorkloadSection } from "@/components/dashboard/WorkloadSection";
 import { AnalyticsSection } from "@/components/dashboard/AnalyticsSection";
 import { AgentPerformanceSection } from "@/components/dashboard/AgentPerformanceSection";
 import { RecentActivitySection } from "@/components/dashboard/RecentActivitySection";
-import { InternalChatView } from "@/components/dashboard/InternalChatView";
-import { FeedbackView } from "@/components/dashboard/FeedbackView";
-import { AduanMapView } from "@/components/dashboard/AduanMapView";
 import { RightInfoPanel } from "@/components/dashboard/RightInfoPanel";
-import { OperationalViews } from "@/components/dashboard/OperationalViews";
-import { MedsosCenterView } from "@/components/dashboard/MedsosCenterView";
-import { CreateTicketDrawer } from "@/components/dashboard/CreateTicketDrawer";
-import { TicketDrawer } from "@/components/dashboard/TicketDrawer";
 import type {
   DashboardPayload,
   DashboardSectionKey,
@@ -43,6 +37,37 @@ import AnnouncementPopup, { CompletedPopup } from "@/components/AnnouncementPopu
 import { useAduanBaru } from "@/hooks/useAduanBaru";
 import { useAduanSelesai } from "@/hooks/useAduanSelesai";
 import { formatRelative } from "@/lib/utils";
+
+// Dimuat saat dibutuhkan supaya halaman awal ringan
+const muat = () => <div className="h-64 skeleton rounded-xl" />;
+const InternalChatView = dynamic(
+  () => import("@/components/dashboard/InternalChatView").then((m) => m.InternalChatView),
+  { ssr: false, loading: muat }
+);
+const FeedbackView = dynamic(
+  () => import("@/components/dashboard/FeedbackView").then((m) => m.FeedbackView),
+  { ssr: false, loading: muat }
+);
+const AduanMapView = dynamic(
+  () => import("@/components/dashboard/AduanMapView").then((m) => m.AduanMapView),
+  { ssr: false, loading: muat }
+);
+const OperationalViews = dynamic(
+  () => import("@/components/dashboard/OperationalViews").then((m) => m.OperationalViews),
+  { ssr: false, loading: muat }
+);
+const MedsosCenterView = dynamic(
+  () => import("@/components/dashboard/MedsosCenterView").then((m) => m.MedsosCenterView),
+  { ssr: false, loading: muat }
+);
+const CreateTicketDrawer = dynamic(
+  () => import("@/components/dashboard/CreateTicketDrawer").then((m) => m.CreateTicketDrawer),
+  { ssr: false }
+);
+const TicketDrawer = dynamic(
+  () => import("@/components/dashboard/TicketDrawer").then((m) => m.TicketDrawer),
+  { ssr: false }
+);
 
 const SECTION_HEADER: Record<
   DashboardSectionKey,
@@ -149,6 +174,7 @@ export default function DashboardPage() {
   // Jumlah pesan koordinasi yang belum dibaca untuk badge sidebar
   useEffect(() => {
     const load = () =>
+      document.visibilityState === "visible" &&
       fetch("/api/internal-chat", { cache: "no-store" })
         .then((r) => r.json())
         .then((j) => j.ok && setCoordinationUnread(j.totalUnread))
@@ -244,10 +270,16 @@ export default function DashboardPage() {
 
   // Auto-refresh every 45s (status online dijaga oleh PresenceHeartbeat di layout)
   useEffect(() => {
-    const id = setInterval(() => {
-      fetchDashboard(true);
-    }, 45_000);
-    return () => clearInterval(id);
+    // Tab yang tidak sedang dilihat tidak memuat ulang; dimuat lagi saat tab dibuka kembali
+    const muatBilaTerlihat = () => {
+      if (document.visibilityState === "visible") fetchDashboard(true);
+    };
+    const id = setInterval(muatBilaTerlihat, 45_000);
+    document.addEventListener("visibilitychange", muatBilaTerlihat);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", muatBilaTerlihat);
+    };
   }, [fetchDashboard]);
 
   const isAdmin =

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { motion } from "framer-motion";
 import {
   ArrowRightLeft,
@@ -19,12 +20,16 @@ import {
 } from "lucide-react";
 import type { DashboardPayload, DashboardSectionKey, DashboardTicketRow } from "./types";
 import { BranchRankingView } from "./BranchRankingView";
-import { ReportsView } from "./ReportsView";
 import { SettingsView } from "./SettingsView";
 import { AiIntegrationCard } from "./AiIntegrationCard";
 import { ToggleSwitch } from "@/components/ui/Controls";
 import { formatDateTime } from "@/lib/utils";
 import { SUMBER_ADUAN_OPTIONS } from "@/lib/constants";
+
+const ReportsView = dynamic(() => import("./ReportsView").then((m) => m.ReportsView), {
+  ssr: false,
+  loading: () => <div className="h-64 skeleton rounded-xl" />,
+});
 
 interface OperationalViewsProps {
   section: DashboardSectionKey;

@@ -7,6 +7,7 @@ import {
   buatDrafBalasan,
   buatRingkasanMingguan,
   getMedsosSettings,
+  nilaiUlangDenganAi,
   sinkronMedsos,
 } from "@/lib/medsos-center";
 
@@ -56,7 +57,7 @@ export async function GET(req: NextRequest) {
     const d14 = new Date(now - 60 * 86400000);
     const aktif = { status: { not: "DIABAIKAN" } };
 
-    const [items, mingguIni, mingguLalu, harian, perluTindak, kandidatSorotan, direksi] = await Promise.all([
+    const [items, mingguIni, mingguLalu, harian, perluTindak, kandidatSorotan, direksi, komentar, belumAi] = await Promise.all([
       prisma.medsosMention.findMany({
         where,
         orderBy: [{ mendesak: "desc" }, { publishedAt: "desc" }],
@@ -86,7 +87,34 @@ export async function GET(req: NextRequest) {
         orderBy: { publishedAt: "desc" },
         take: 4,
       }),
+      prisma.medsosMention.findMany({
+        where: { ...aktif, sumber: { not: "BERITA" }, penulis: { not: null }, publishedAt: { gte: d7 } },
+        orderBy: { publishedAt: "desc" },
+        select: { penulis: true, sumber: true, sentimen: true, isi: true, publishedAt: true, url: true },
+      }),
+      prisma.medsosMention.count({ where: { ...aktif, sentimenOleh: "KATA_KUNCI" } }),
     ]);
+
+    // Akun paling vokal: akun medsos dengan sebutan terbanyak dalam 30 hari.
+    const akun = new Map<string, { nama: string; platform: string; jumlah: number; positif: number; netral: number; negatif: number; terakhir: string; terakhirAt: Date; url: string | null }>();
+    for (const k of komentar) {
+      const nama = k.penulis as string;
+      if (/^Pengguna (Instagram|Facebook)$/.test(nama)) continue;
+      const platform = k.sumber.startsWith("IG") ? "INSTAGRAM" : "FACEBOOK";
+      const key = `${platform}:${nama.toLowerCase()}`;
+      let a = akun.get(key);
+      if (!a) {
+        a = { nama, platform, jumlah: 0, positif: 0, netral: 0, negatif: 0, terakhir: k.isi.slice(0, 160), terakhirAt: k.publishedAt, url: k.url };
+        akun.set(key, a);
+      }
+      a.jumlah++;
+      if (k.sentimen === "POSITIF") a.positif++;
+      else if (k.sentimen === "NEGATIF") a.negatif++;
+      else a.netral++;
+    }
+    const vokal = Array.from(akun.values())
+      .sort((x, y) => y.jumlah - x.jumlah || y.negatif - x.negatif || y.terakhirAt.getTime() - x.terakhirAt.getTime())
+      .slice(0, 6);
 
     // Sorotan: berita bergambar; yang negatif didahulukan, lalu yang terbaru.
     const sorotan = [...kandidatSorotan]
@@ -150,6 +178,8 @@ export async function GET(req: NextRequest) {
       ringkasan,
       sorotan,
       direksi,
+      vokal,
+      belumAi,
       settings: await getMedsosSettings(),
     });
   } catch (err) {
@@ -199,6 +229,18 @@ export async function POST(req: NextRequest) {
       }
       const r = await buatRingkasanMingguan();
       return NextResponse.json(r, { status: r.ok ? 200 : 400 });
+    }
+
+    if (action === "nilaiUlang") {
+      const st = await getMedsosSettings();
+      if (!st.aiEnabled || !st.aiSiap) {
+        return NextResponse.json({ ok: false, error: "Fitur AI mati atau API AI belum diatur di Integrasi API." }, { status: 400 });
+      }
+      const r = await nilaiUlangDenganAi();
+      if (r.dinilai === 0 && r.sisa > 0) {
+        return NextResponse.json({ ok: false, error: "AI tidak memberi jawaban yang bisa dibaca. Coba lagi, atau periksa API AI di Integrasi API." }, { status: 400 });
+      }
+      return NextResponse.json({ ok: true, ...r });
     }
 
     if (!id) return NextResponse.json({ ok: false, error: "ID sebutan wajib." }, { status: 400 });

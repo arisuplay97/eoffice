@@ -445,6 +445,14 @@ async function nilaiDenganAi(ids: string[]): Promise<number> {
   return dinilai;
 }
 
+/** Menilai ulang sebutan lama yang labelnya masih dari kata kunci; 40 sebutan per panggilan supaya tidak melewati batas waktu server. */
+export async function nilaiUlangDenganAi(): Promise<{ dinilai: number; sisa: number }> {
+  const where = { sentimenOleh: "KATA_KUNCI", status: { not: "DIABAIKAN" } };
+  const rows = await prisma.medsosMention.findMany({ where, orderBy: { publishedAt: "desc" }, take: 40, select: { id: true } });
+  const dinilai = rows.length > 0 ? await nilaiDenganAi(rows.map((r) => r.id)) : 0;
+  return { dinilai, sisa: await prisma.medsosMention.count({ where }) };
+}
+
 export async function buatDrafBalasan(id: string): Promise<{ ok: boolean; text?: string; error?: string }> {
   const row = await prisma.medsosMention.findUnique({ where: { id } });
   if (!row) return { ok: false, error: "Sebutan tidak ditemukan." };
