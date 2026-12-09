@@ -311,10 +311,6 @@ const QUICK_TEMPLATES = [
     ].join("\n"),
   },
   {
-    title: "Minta No. Pelanggan",
-    text: "Mohon bantuannya untuk menginformasikan Nomor Pelanggan (SR) dan patokan alamat lokasi agar tim kami dapat segera menindaklanjuti.",
-  },
-  {
     title: "Penanganan Selesai",
     text: "Penanganan gangguan telah selesai dilakukan dan aliran air sudah kembali normal. Terima kasih atas kesabaran Anda.",
   },

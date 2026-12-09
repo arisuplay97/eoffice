@@ -592,27 +592,33 @@ async function notifyMetaCustomerManualCreated(
     if (!queue.windowExpiresAt || queue.windowExpiresAt.getTime() < Date.now()) return "WINDOW_CLOSED";
     const { sendMetaMessage } = await import("@/lib/meta-omnichannel");
     const trackingUrl = buildTrackingUrl(aduanId);
-    const lines = [
+    const text = [
       `✅ ADUAN ANDA BERHASIL DIBUAT`,
       `ID Tiket: ${aduanId}`,
       `Jenis: ${JENIS_GANGGUAN_LABELS[jenisGangguan]}`,
       `Status: Baru`,
       ``,
       `Tim PERUMDAM Tirta Ardhia Rinjani akan segera menindaklanjuti laporan Anda. Simpan ID Tiket di atas untuk memantau perkembangan.`,
-    ];
-    const text = [...lines, ...(trackingUrl ? [``, `Pantau progres aduan:`, trackingUrl] : [])].join("\n");
-    const res = await sendMetaMessage({
-      channel: queue.phone.startsWith("ig:") ? "INSTAGRAM" : "FACEBOOK",
-      recipientId: queue.phone,
-      text,
-      buttonText: lines.join("\n"),
-      linkButtons: trackingUrl ? [{ title: "Cek Status Aduan", url: trackingUrl }] : [],
-    });
+    ].join("\n");
+    const channel = queue.phone.startsWith("ig:") ? "INSTAGRAM" : "FACEBOOK";
+    const res = await sendMetaMessage({ channel, recipientId: queue.phone, text });
     if (!res.ok) return res.skipped ? "SKIPPED" : "FAILED";
-    await prisma.crmMessage.create({ data: { queueId: queue.id, sender: "ADMIN", message: text } });
+    // Pesan bertombol selalu tampil tebal di Instagram, jadi tombol dikirim sebagai pesan pendek terpisah.
+    if (trackingUrl) {
+      const linkRes = await sendMetaMessage({
+        channel,
+        recipientId: queue.phone,
+        text: `Pantau progres aduan Anda:\n${trackingUrl}`,
+        buttonText: `Pantau progres aduan Anda:`,
+        linkButtons: [{ title: "Cek Status Aduan", url: trackingUrl }],
+      });
+      if (!linkRes.ok) console.warn("[meta] pesan link pantau gagal:", linkRes.error);
+    }
+    const logged = trackingUrl ? `${text}\n\nPantau progres aduan Anda:\n${trackingUrl}` : text;
+    await prisma.crmMessage.create({ data: { queueId: queue.id, sender: "ADMIN", message: logged } });
     await prisma.chatAdminQueue.update({
       where: { id: queue.id },
-      data: { lastAdminMessage: text, lastAdminAt: new Date() },
+      data: { lastAdminMessage: logged, lastAdminAt: new Date() },
     });
     return "META_SENT";
   } catch (err) {
