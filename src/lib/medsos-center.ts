@@ -51,8 +51,10 @@ export async function getMedsosSettings() {
       .filter(Boolean)
       .slice(0, 5),
     beritaEnabled: on(rt.MEDSOS_BERITA_ENABLED),
-    komentarEnabled: on(rt.MEDSOS_KOMENTAR_ENABLED),
-    tagEnabled: on(rt.MEDSOS_TAG_ENABLED),
+    igKomentarEnabled: on(rt.MEDSOS_IG_KOMENTAR_ENABLED || rt.MEDSOS_KOMENTAR_ENABLED),
+    fbKomentarEnabled: on(rt.MEDSOS_FB_KOMENTAR_ENABLED || rt.MEDSOS_KOMENTAR_ENABLED),
+    igTagEnabled: on(rt.MEDSOS_IG_TAG_ENABLED || rt.MEDSOS_TAG_ENABLED),
+    fbTagEnabled: on(rt.MEDSOS_FB_TAG_ENABLED || rt.MEDSOS_TAG_ENABLED),
     aiEnabled: on(rt.MEDSOS_AI_ENABLED),
     aiSiap: Boolean(ai.apiKey && ai.baseUrl && ai.model),
     lastSync,
@@ -530,10 +532,10 @@ export async function sinkronMedsos(): Promise<{ hasil: MedsosSyncResult[]; dini
       console.warn("[medsos] melengkapi berita gagal:", err);
     }
   }
-  await jalankan("IG_KOMENTAR", st.komentarEnabled, igSiap, igBelum, () => ambilKomentarInstagram(meta.instagramAccountId, meta.instagramAccessToken));
-  await jalankan("FB_KOMENTAR", st.komentarEnabled, fbSiap, fbBelum, () => ambilKomentarFacebook(meta.facebookPageId, meta.facebookPageToken));
-  await jalankan("IG_TAG", st.tagEnabled, igSiap, igBelum, () => ambilTagInstagram(meta.instagramAccountId, meta.instagramAccessToken));
-  await jalankan("FB_TAG", st.tagEnabled, fbSiap, fbBelum, () => ambilTagFacebook(meta.facebookPageId, meta.facebookPageToken));
+  await jalankan("IG_KOMENTAR", st.igKomentarEnabled, igSiap, igBelum, () => ambilKomentarInstagram(meta.instagramAccountId, meta.instagramAccessToken));
+  await jalankan("FB_KOMENTAR", st.fbKomentarEnabled, fbSiap, fbBelum, () => ambilKomentarFacebook(meta.facebookPageId, meta.facebookPageToken));
+  await jalankan("IG_TAG", st.igTagEnabled, igSiap, igBelum, () => ambilTagInstagram(meta.instagramAccountId, meta.instagramAccessToken));
+  await jalankan("FB_TAG", st.fbTagEnabled, fbSiap, fbBelum, () => ambilTagFacebook(meta.facebookPageId, meta.facebookPageToken));
 
   let dinilaiAi = 0;
   if (st.aiEnabled && st.aiSiap && semuaBaru.length > 0) {

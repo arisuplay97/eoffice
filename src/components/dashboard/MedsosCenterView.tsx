@@ -72,8 +72,10 @@ interface Payload {
     kataKunci: string[];
     namaDireksi: string[];
     beritaEnabled: boolean;
-    komentarEnabled: boolean;
-    tagEnabled: boolean;
+    igKomentarEnabled: boolean;
+    fbKomentarEnabled: boolean;
+    igTagEnabled: boolean;
+    fbTagEnabled: boolean;
     aiEnabled: boolean;
     aiSiap: boolean;
     lastSync: { at: string; hasil: SyncResult[] } | null;
@@ -408,7 +410,7 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
         <div className="ml-auto flex items-center gap-2">
           <button type="button" onClick={() => setShowSettings((v) => !v)} className="btn-outline h-8 px-3" aria-expanded={showSettings}>
             <Settings2 className="h-3.5 w-3.5" />
-            Sumber &amp; AI
+            Pengaturan
           </button>
           <button type="button" onClick={sync} disabled={syncing} className="btn-solid h-8 px-3">
             {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
@@ -506,16 +508,28 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
                   description="Judul, nama media, tanggal, dan link ke berita aslinya."
                 />
                 <ToggleSwitch
-                  checked={settings.komentarEnabled}
-                  onChange={(v) => saveSetting({ komentarEnabled: v })}
-                  label="Komentar di postingan Instagram & Facebook PDAM"
-                  description="Komentar pada 15 postingan terbaru tiap akun."
+                  checked={settings.igKomentarEnabled}
+                  onChange={(v) => saveSetting({ igKomentarEnabled: v })}
+                  label="Komentar Instagram"
+                  description="Komentar pada 15 postingan terbaru akun Instagram PDAM."
                 />
                 <ToggleSwitch
-                  checked={settings.tagEnabled}
-                  onChange={(v) => saveSetting({ tagEnabled: v })}
-                  label="Postingan yang men-tag akun PDAM"
-                  description="Hanya postingan publik yang benar-benar men-tag akun atau Halaman PDAM."
+                  checked={settings.igTagEnabled}
+                  onChange={(v) => saveSetting({ igTagEnabled: v })}
+                  label="Tag Instagram"
+                  description="Postingan publik yang men-tag akun Instagram PDAM."
+                />
+                <ToggleSwitch
+                  checked={settings.fbKomentarEnabled}
+                  onChange={(v) => saveSetting({ fbKomentarEnabled: v })}
+                  label="Komentar Facebook"
+                  description="Komentar pada 15 postingan terbaru Halaman Facebook PDAM."
+                />
+                <ToggleSwitch
+                  checked={settings.fbTagEnabled}
+                  onChange={(v) => saveSetting({ fbTagEnabled: v })}
+                  label="Tag Facebook"
+                  description="Postingan publik yang men-tag Halaman Facebook PDAM."
                 />
                 <ToggleSwitch
                   checked={settings.aiEnabled}
@@ -779,7 +793,7 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
           {ringkasan?.text ||
             (aiAktif
               ? "Belum ada ringkasan. Tekan Buat Ringkasan untuk merangkum sebutan 30 hari terakhir."
-              : "Ringkasan memerlukan fitur AI. Nyalakan di Sumber & AI, dan pastikan API AI sudah diatur di Integrasi API.")}
+              : "Ringkasan memerlukan fitur AI. Nyalakan di Pengaturan halaman ini, dan pastikan API AI sudah diatur di Integrasi API.")}
         </p>
       </section>
 

@@ -90,6 +90,11 @@ export const DEFAULT_RUNTIME_SETTINGS: Record<string, { value: string; descripti
   MEDSOS_BERITA_ENABLED: { value: "YA", description: "Medsos Center: ambil berita daring dari Google Berita" },
   MEDSOS_KOMENTAR_ENABLED: { value: "YA", description: "Medsos Center: ambil komentar di postingan Instagram/Facebook PDAM" },
   MEDSOS_TAG_ENABLED: { value: "YA", description: "Medsos Center: ambil postingan yang men-tag akun PDAM" },
+  // Kosong berarti mengikuti dua tombol gabungan di atas (pengaturan lama).
+  MEDSOS_IG_KOMENTAR_ENABLED: { value: "", description: "Medsos Center: ambil komentar di postingan Instagram PDAM" },
+  MEDSOS_FB_KOMENTAR_ENABLED: { value: "", description: "Medsos Center: ambil komentar di postingan Halaman Facebook PDAM" },
+  MEDSOS_IG_TAG_ENABLED: { value: "", description: "Medsos Center: ambil postingan Instagram yang men-tag akun PDAM" },
+  MEDSOS_FB_TAG_ENABLED: { value: "", description: "Medsos Center: ambil postingan Facebook yang men-tag Halaman PDAM" },
   MEDSOS_AI_ENABLED: { value: "YA", description: "Medsos Center: label sentimen, draf balasan, dan ringkasan oleh AI" },
   META_PENGUMUMAN_ENABLED: {
     value: "YA",

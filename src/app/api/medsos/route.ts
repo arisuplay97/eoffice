@@ -181,8 +181,10 @@ export async function POST(req: NextRequest) {
       }
       for (const [k, key] of [
         ["beritaEnabled", "MEDSOS_BERITA_ENABLED"],
-        ["komentarEnabled", "MEDSOS_KOMENTAR_ENABLED"],
-        ["tagEnabled", "MEDSOS_TAG_ENABLED"],
+        ["igKomentarEnabled", "MEDSOS_IG_KOMENTAR_ENABLED"],
+        ["fbKomentarEnabled", "MEDSOS_FB_KOMENTAR_ENABLED"],
+        ["igTagEnabled", "MEDSOS_IG_TAG_ENABLED"],
+        ["fbTagEnabled", "MEDSOS_FB_TAG_ENABLED"],
         ["aiEnabled", "MEDSOS_AI_ENABLED"],
       ] as const) {
         if (typeof body[k] === "boolean") await upsertRuntimeSetting(key, yn(body[k]));
