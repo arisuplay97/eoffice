@@ -283,17 +283,19 @@ async function graphGet(path: string, token: string): Promise<any> {
 async function ambilKomentarInstagram(igId: string, token: string): Promise<RawMention[]> {
   const me = await graphGet(`${igId}?fields=username`, token).catch(() => ({}));
   const data = await graphGet(
-    `${igId}/media?fields=id,caption,permalink,media_type,media_url,thumbnail_url,comments.limit(50){id,text,username,timestamp}&limit=15`,
+    `${igId}/media?fields=id,caption,permalink,media_type,media_url,thumbnail_url,comments.limit(50){id,text,username,from,timestamp}&limit=15`,
     token
   );
   const out: RawMention[] = [];
   for (const m of data.data || []) {
     for (const c of m.comments?.data || []) {
-      if (!c?.id || !c.text || (me.username && c.username === me.username)) continue;
+      if (!c?.id || !c.text) continue;
+      const username = c.username || c.from?.username;
+      if (me.username && username === me.username) continue;
       out.push({
         sumber: "IG_KOMENTAR",
         externalId: String(c.id),
-        penulis: c.username ? `@${c.username}` : "Pengguna Instagram",
+        penulis: username ? `@${username}` : "Pengguna Instagram",
         isi: String(c.text),
         url: m.permalink || null,
         konteks: String(m.caption || "").slice(0, 200) || null,
@@ -365,9 +367,13 @@ async function simpan(items: RawMention[]): Promise<string[]> {
     if (!it.externalId || !it.isi.trim()) continue;
     const ada = await prisma.medsosMention.findUnique({
       where: { sumber_externalId: { sumber: it.sumber, externalId: it.externalId } },
-      select: { id: true, tentangDireksi: true },
+      select: { id: true, tentangDireksi: true, penulis: true },
     });
     if (ada) {
+      // Nama akun baru tersedia setelah izin Meta ditambahkan: lengkapi sebutan lama
+      if (it.penulis && !/^Pengguna /.test(it.penulis) && /^Pengguna /.test(ada.penulis || "")) {
+        await prisma.medsosMention.update({ where: { id: ada.id }, data: { penulis: it.penulis } });
+      }
       if (it.tentangDireksi && !ada.tentangDireksi) {
         await prisma.medsosMention.update({ where: { id: ada.id }, data: { tentangDireksi: true } });
       }

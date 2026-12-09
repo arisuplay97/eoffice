@@ -70,6 +70,7 @@ interface Payload {
   sorotan: Mention[];
   direksi: Mention[];
   vokal: Array<{ nama: string; platform: string; jumlah: number; positif: number; netral: number; negatif: number; terakhir: string; terakhirAt: string; url: string | null }>;
+  vokalTanpaNama?: number;
   belumAi: number;
   settings: {
     kataKunci: string[];
@@ -864,6 +865,19 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
               <li key={`kosong-${i}`} aria-hidden="true" className="hidden bg-surface xl:block" />
             ))}
           </ul>
+        </section>
+      )}
+
+      {vokal.length === 0 && (data.vokalTanpaNama || 0) > 0 && (
+        <section className="card flex items-start gap-3 px-5 py-4">
+          <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
+          <div>
+            <h3 className="text-[13px] font-semibold text-fg">Akun paling vokal</h3>
+            <p className="mt-1 text-[12px] leading-relaxed text-fg-3">
+              {data.vokalTanpaNama} komentar tersimpan tanpa nama akun, karena Meta belum mengizinkan SIAGA membaca nama
+              pengirim. Tambahkan izin instagram_manage_comments pada token di Integrasi API, lalu tekan Ambil Terbaru.
+            </p>
+          </div>
         </section>
       )}
 

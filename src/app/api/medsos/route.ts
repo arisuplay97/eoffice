@@ -97,9 +97,13 @@ export async function GET(req: NextRequest) {
 
     // Akun paling vokal: akun medsos dengan sebutan terbanyak dalam 30 hari.
     const akun = new Map<string, { nama: string; platform: string; jumlah: number; positif: number; netral: number; negatif: number; terakhir: string; terakhirAt: Date; url: string | null }>();
+    let tanpaNama = 0;
     for (const k of komentar) {
       const nama = k.penulis as string;
-      if (/^Pengguna (Instagram|Facebook)$/.test(nama)) continue;
+      if (/^Pengguna (Instagram|Facebook)$/.test(nama)) {
+        tanpaNama++;
+        continue;
+      }
       const platform = k.sumber.startsWith("IG") ? "INSTAGRAM" : "FACEBOOK";
       const key = `${platform}:${nama.toLowerCase()}`;
       let a = akun.get(key);
@@ -179,6 +183,7 @@ export async function GET(req: NextRequest) {
       sorotan,
       direksi,
       vokal,
+      vokalTanpaNama: tanpaNama,
       belumAi,
       settings: await getMedsosSettings(),
     });
