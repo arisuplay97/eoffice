@@ -37,6 +37,26 @@
   }
 }
 
+/* Tabir terang di belakang judul supaya terbaca saat gunung atau menara naik ke area teks */
+.lg-copy::before {
+  content: "";
+  position: absolute;
+  inset: -28px -72px -40px -48px;
+  z-index: -1;
+  border-radius: 48px;
+  background: radial-gradient(
+    ellipse at 42% 50%,
+    rgba(226, 244, 246, 0.94) 0%,
+    rgba(226, 244, 246, 0.82) 48%,
+    rgba(226, 244, 246, 0) 78%
+  );
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  -webkit-mask-image: radial-gradient(ellipse at 42% 50%, #000 52%, transparent 80%);
+  mask-image: radial-gradient(ellipse at 42% 50%, #000 52%, transparent 80%);
+  pointer-events: none;
+}
+
 /* ---------- Kartu login kaca terang ---------- */
 .lg-form-card {
   position: relative;

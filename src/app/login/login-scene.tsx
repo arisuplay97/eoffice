@@ -361,7 +361,7 @@ export function LoginScene() {
         </g>
 
         {/* Menara air */}
-        <g>
+        <g transform="translate(515 0)">
           <path d="M344 520 L334 724 M416 520 L426 724 M380 520 V724" stroke="#6B8496" strokeWidth="6" strokeLinecap="round" />
           <path d="M342 570 L420 620 M418 570 L340 620 M338 640 L424 700 M422 640 L336 700" stroke="#8AA1B1" strokeWidth="3" />
           <path d="M340 570 H420 M337 630 H423 M335 700 H425" stroke="#6B8496" strokeWidth="4" />

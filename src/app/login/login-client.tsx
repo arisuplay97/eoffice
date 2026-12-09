@@ -211,14 +211,14 @@ export default function LoginClient() {
         <div className="grid w-full flex-1 grid-cols-1 content-start gap-5 pt-5 lg:content-stretch lg:grid-cols-[1fr_auto] lg:gap-10 lg:pt-[5vh]">
           {/* Judul; ilustrasi jadi latar penuh di desktop dan banner di HP */}
           <section className="flex flex-col gap-2 lg:self-start">
-            <div className="lg-enter relative z-10 max-w-[560px]" style={{ ["--i" as string]: 1 }}>
+            <div className="lg-enter lg-copy relative z-10 max-w-[560px]" style={{ ["--i" as string]: 1 }}>
               <div className="lg-display text-[30px] font-extrabold leading-none text-[#1977B8] sm:text-[38px] xl:text-[46px]">
                 SIAGA TIARA
               </div>
               <h1 className="lg-display mt-2.5 text-[21px] font-bold leading-[1.2] text-[#0C3547] sm:text-[26px] xl:text-[30px]">
                 Langkah Digital Menuju Pelayanan yang Lebih Baik.
               </h1>
-              <p className="mt-2.5 max-w-[480px] text-[13.5px] leading-relaxed text-[#0C3547]/75 sm:text-[15px]">
+              <p className="mt-2.5 max-w-[480px] text-[13.5px] font-medium leading-relaxed text-[#0C3547]/90 sm:text-[15px]">
                 Mengintegrasikan pelaporan, koordinasi petugas, dan pemantauan penyelesaian gangguan air dalam satu sistem informasi
               </p>
             </div>
