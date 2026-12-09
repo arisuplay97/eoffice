@@ -21,7 +21,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Paperclip,
-  Phone,
+  FilePlus2,
   RefreshCw,
   Search,
   Send,
@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
 import { TicketDrawer } from "@/components/dashboard/TicketDrawer";
+import { CreateTicketDrawer } from "@/components/dashboard/CreateTicketDrawer";
 
 type ChannelKey = "ALL" | "WHATSAPP" | "INSTAGRAM" | "FACEBOOK" | "MOBILE";
 type StatusFilterKey = "ALL" | "OPEN" | "IN_PROGRESS" | "RESOLVED";
@@ -347,6 +348,17 @@ export default function CrmPage() {
   const [selectedQueueId, setSelectedQueueId] = useState<string | null>(null);
   const [messages, setMessages] = useState<CrmMessageItem[]>([]);
   const [linkedAduan, setLinkedAduan] = useState<LinkedAduanInfo | null>(null);
+  const [createAduanOpen, setCreateAduanOpen] = useState(false);
+  const [me, setMe] = useState<{ cabangId?: string | null; cabangNama?: string | null; canSeeAll?: boolean } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.ok) setMe(d.user);
+      })
+      .catch(() => {});
+  }, []);
   const [replyText, setReplyText] = useState("");
   const [pendingAttachment, setPendingAttachment] = useState<PendingAttachment | null>(null);
   const [uploadingMedia, setUploadingMedia] = useState(false);
@@ -1405,13 +1417,14 @@ export default function CrmPage() {
                   <Copy className="w-3 h-3 text-fg-2" />
                   Salin
                 </button>
-                <a
-                  href={`tel:${cleanDisplayHandle(selectedQueue.phone)}`}
+                <button
+                  type="button"
+                  onClick={() => setCreateAduanOpen(true)}
                   className="btn-outline h-8 text-[11px]"
                 >
-                  <Phone className="w-3 h-3 text-fg-2" />
-                  Telepon
-                </a>
+                  <FilePlus2 className="w-3 h-3 text-fg-2" />
+                  Buat Aduan
+                </button>
               </div>
             </div>
 
@@ -1541,6 +1554,27 @@ export default function CrmPage() {
         onClose={() => setDetailAduanId(null)}
         canRejectPhoto
         canReassign
+      />
+
+      <CreateTicketDrawer
+        isOpen={createAduanOpen}
+        onClose={() => setCreateAduanOpen(false)}
+        onSuccess={() => {
+          if (selectedQueue) fetchMessages(selectedQueue.id);
+          fetchQueues(true);
+        }}
+        userCabangId={me?.cabangId}
+        userCabangNama={me?.cabangNama}
+        canSeeAll={me?.canSeeAll ?? true}
+        prefill={
+          selectedQueue
+            ? {
+                namaPelanggan: selectedQueue.nama,
+                noHp: cleanDisplayHandle(selectedQueue.phone),
+                sumberAduan: selectedQueue.channel === "MOBILE" ? "APLIKASI" : selectedQueue.channel,
+              }
+            : null
+        }
       />
     </div>
   );

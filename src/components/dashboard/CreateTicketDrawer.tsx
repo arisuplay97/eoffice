@@ -40,6 +40,8 @@ interface CreateTicketDrawerProps {
   userCabangId?: string | null;
   userCabangNama?: string | null;
   canSeeAll?: boolean;
+  /** Isian awal, mis. saat dibuka dari Chat Pelanggan. */
+  prefill?: { namaPelanggan?: string; noHp?: string; sumberAduan?: string } | null;
 }
 
 const INITIAL_FORM = {
@@ -116,6 +118,7 @@ export function CreateTicketDrawer({
   userCabangId,
   userCabangNama,
   canSeeAll = true,
+  prefill,
 }: CreateTicketDrawerProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -158,8 +161,17 @@ export function CreateTicketDrawer({
       setForm({
         ...INITIAL_FORM,
         cabangId: !canSeeAll && userCabangId ? userCabangId : "PRY",
+        ...(prefill
+          ? {
+              namaPelanggan: prefill.namaPelanggan || "",
+              noHp: prefill.noHp || "",
+              sumberAduan: prefill.sumberAduan || INITIAL_FORM.sumberAduan,
+            }
+          : {}),
       });
     }
+    // prefill sengaja hanya dibaca saat drawer dibuka
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, canSeeAll, userCabangId]);
 
   useEffect(() => {
