@@ -724,6 +724,16 @@ export async function notifyCustomerStatusUpdated(params: {
 }): Promise<{ waSent: boolean; fcmSent: boolean; reason?: string }> {
   const statusLabel = STATUS_LABELS[params.newStatus] || params.newStatus;
 
+  // Aduan selesai: percakapan terkait di Chat Pelanggan pindah ke tab Selesai (terbuka lagi bila pelanggan chat).
+  if (params.newStatus === StatusAduan.SELESAI) {
+    await prisma.chatAdminQueue
+      .updateMany({
+        where: { aduanId: params.aduanId, status: { not: "RESOLVED" } },
+        data: { status: "RESOLVED", waitingSince: null },
+      })
+      .catch((err) => console.warn("[crm] gagal menandai chat selesai:", err));
+  }
+
   // Aduan dari Facebook/Instagram: hanya dikabari saat Selesai, lewat kanal asalnya (bukan WhatsApp).
   const metaQueue = await findMetaQueueForAduan(params.aduanId, params.noHp);
   if (metaQueue) {

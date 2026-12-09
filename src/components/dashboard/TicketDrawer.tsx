@@ -186,6 +186,8 @@ export function TicketDrawer({
     setFeedback(null);
 
     try {
+      // Unggah foto bisa mengubah status otomatis di server; status formulir yang tidak diubah admin tidak boleh menimpanya.
+      let autoStatus: string | null = null;
       if (selectedFile) {
         setUploadingPhoto(true);
         const fd = new FormData();
@@ -201,13 +203,16 @@ export function TicketDrawer({
         if (!upRes.ok || !upJson.ok) {
           throw new Error(upJson.error || "Gagal mengunggah foto dokumentasi.");
         }
+        autoStatus = upJson.autoTransitionedTo || null;
       }
+      const statusDiubahAdmin = status !== detail?.status;
+      const finalStatus = statusDiubahAdmin ? status : autoStatus || status;
 
       const res = await fetch(`/api/aduan/${aduanId}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          status,
+          status: statusDiubahAdmin ? status : undefined,
           prioritas,
           unit,
           noHp,
@@ -231,7 +236,7 @@ export function TicketDrawer({
       await loadDetail(aduanId);
       onChanged?.();
 
-      if (status === "SELESAI" && !wasSelesai) {
+      if (finalStatus === "SELESAI" && !wasSelesai) {
         broadcastAduanSelesai({
           id: aduanId,
           namaPelanggan: detail?.namaPelanggan || "-",

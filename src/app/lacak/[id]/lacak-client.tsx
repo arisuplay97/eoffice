@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import {
   AlertTriangle,
+  Building2,
   Camera,
   Check,
   CheckCircle2,
@@ -12,13 +13,16 @@ import {
   ClipboardCheck,
   Clock3,
   Copy,
+  Droplets,
   Inbox,
   Loader2,
   MapPin,
+  MessageCircle,
   PauseCircle,
   ShieldCheck,
   Star,
   Timer,
+  User,
   UserCheck,
   Wrench,
   X,
@@ -72,6 +76,57 @@ const STAGES: { label: string; icon: LucideIcon; statuses: string[] }[] = [
   { label: "Selesai", icon: CheckCircle2, statuses: ["SELESAI"] },
 ];
 
+const SPRAY = [
+  [-34, -46, 0], [-18, -62, 0.18], [4, -70, 0.36], [22, -58, 0.09], [38, -40, 0.27],
+  [-26, -30, 0.45], [12, -44, 0.54], [30, -66, 0.63], [-8, -52, 0.72],
+];
+const CONFETTI = [
+  [6, "#f59e0b", 0], [15, "#0ea5e9", 1.1], [24, "#10b981", 2.3], [33, "#f43f5e", 0.6], [42, "#facc15", 1.8],
+  [51, "#38bdf8", 2.9], [60, "#34d399", 0.3], [69, "#f59e0b", 1.5], [78, "#0ea5e9", 2.6], [87, "#f43f5e", 0.9], [94, "#facc15", 2.0],
+] as const;
+const SPARKS = [[10, 18, 0], [90, 12, 0.7], [84, 44, 1.4], [20, 52, 2.1], [48, 30, 1.0]];
+
+/** Ilustrasi petugas: sedang memperbaiki pipa (berjalan) atau merayakan (selesai). Semua gerak berulang. */
+function HeroArt({ done, idle }: { done: boolean; idle: boolean }) {
+  return (
+    <div className="lk-art" data-scene={done ? "done" : "work"} data-idle={idle} aria-hidden>
+      <span className="lk-art-shadow" />
+      {done && <span className="lk-art-burst" />}
+      {done &&
+        CONFETTI.map(([x, c, d], i) => (
+          <span key={x} className="lk-art-confetti" data-shape={i % 3} style={{ left: `${x}%`, background: c, animationDelay: `${d}s` }} />
+        ))}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="lk-art-img" src={done ? "/lacak/petugas-done.webp" : "/lacak/petugas-progress.webp"} alt="" width={900} height={done ? 837 : 847} draggable={false} />
+      {done ? (
+        <>
+          <span className="lk-art-stream" />
+          <span className="lk-art-ripple" />
+          <span className="lk-art-ripple" data-b />
+          <span className="lk-art-clap" />
+          {SPARKS.map(([x, y, d]) => (
+            <span key={`${x}-${y}`} className="lk-art-spark" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${d}s` }} />
+          ))}
+        </>
+      ) : (
+        !idle && (
+          <>
+            <span className="lk-art-mist" />
+            {SPRAY.map(([dx, dy, d]) => (
+              <span
+                key={`${dx}${dy}`}
+                className="lk-art-drop"
+                style={{ ["--dx" as string]: `${dx}px`, ["--dy" as string]: `${dy}px`, animationDelay: `${d}s` }}
+              />
+            ))}
+            <span className="lk-art-glint" />
+          </>
+        )
+      )}
+    </div>
+  );
+}
+
 const STATUS_COPY: Record<string, { title: string; body: string }> = {
   BARU: {
     title: "Laporan Anda sudah kami terima",
@@ -116,6 +171,17 @@ const TIMELINE_ICON: Record<string, LucideIcon> = {
   DITUNDA: PauseCircle,
   SELESAI: CheckCircle2,
   BATAL: XCircle,
+};
+
+const TL_TONE: Record<string, string> = {
+  BARU: "#0b5cab",
+  DIRESPONS: "#0e7490",
+  PROSES: "#4f46e5",
+  DALAM_PENGERJAAN: "#4f46e5",
+  KENDALA: "#b96a06",
+  DITUNDA: "#b96a06",
+  SELESAI: "#0a8f63",
+  BATAL: "#56657a",
 };
 
 const FOTO_LABEL: Record<string, string> = {
@@ -364,7 +430,10 @@ export default function LacakClient({ id, k }: { id: string; k: string }) {
   const tone = done ? "done" : cancelled ? "off" : hold ? "hold" : "live";
   const stageIndex = stageIndexNow;
   const copy = STATUS_COPY[aduan.status] || { title: aduan.statusLabel, body: "" };
-  const stageTime = STAGES.map((s) => aduan.timeline.find((t) => s.statuses.includes(t.status))?.waktu || null);
+  // Jam hanya untuk tahap yang sudah dicapai dan benar-benar tercatat; tahap yang dilompati tetap bercentang tanpa jam.
+  const stageTime = STAGES.map((s, i) =>
+    i <= stageIndex ? aduan.timeline.find((t) => s.statuses.includes(t.status))?.waktu || null : null
+  );
 
   const masuk = new Date(aduan.waktuMasuk).getTime();
   const akhir = aduan.waktuSelesai ? new Date(aduan.waktuSelesai).getTime() : now || masuk;
@@ -524,75 +593,87 @@ export default function LacakClient({ id, k }: { id: string; k: string }) {
       {Topbar}
       <main className="mx-auto w-full max-w-[960px] px-4 pb-[max(40px,env(safe-area-inset-bottom))] pt-1 sm:px-6 sm:pt-3">
         {/* ---------- Status utama ---------- */}
-        <section className="lk-hero lk-rise px-4 pb-4 pt-4 sm:px-7 sm:pb-6 sm:pt-6">
-          <div className="relative flex items-center justify-between gap-3">
-            <span className="lk-hero-pill inline-flex h-7 items-center gap-2 rounded-full pl-2.5 pr-3 text-[12px] font-semibold">
-              <span className="lk-hero-dot" />
-              {aduan.statusLabel}
-            </span>
-            <button
-              type="button"
-              onClick={copyId}
-              className="inline-flex h-9 items-center gap-2 rounded-lg px-2 font-mono text-[12.5px] font-semibold tracking-wide text-white/70 transition-colors hover:bg-white/10 hover:text-white"
-              aria-label={`Salin ID aduan ${aduan.id}`}
-            >
-              {copied ? "Tersalin" : aduan.id}
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5 text-white/45" />}
-            </button>
+        <section className="lk-hero lk-rise" data-scene={done ? "done" : cancelled ? "off" : "work"}>
+          <div className="lk-sky" aria-hidden>
+            <span className="lk-sun" />
+            <span className="lk-sky-cloud" data-c="1" />
+            <span className="lk-sky-cloud" data-c="2" />
+            <span className="lk-sky-cloud" data-c="3" />
           </div>
-          <h1 className="lk-display relative mt-3 text-[21px] font-bold leading-[1.2] text-white sm:text-[27px]">{copy.title}</h1>
-          <p className="relative mt-1.5 max-w-[560px] text-[13.5px] leading-relaxed text-white/65 sm:text-[14.5px]">{copy.body}</p>
+          <div className="lk-hero-top">
+            <div className="lk-hero-copy">
+              <div className="flex items-center justify-between gap-3 sm:justify-start">
+                <span className="lk-hero-pill inline-flex h-7 items-center gap-2 rounded-full pl-2.5 pr-3 text-[12px] font-bold">
+                  <span className="lk-hero-dot" />
+                  {aduan.statusLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={copyId}
+                  className="lk-hero-id inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 font-mono text-[12px] font-semibold tracking-wide"
+                  aria-label={`Salin ID aduan ${aduan.id}`}
+                >
+                  {copied ? "Tersalin" : aduan.id}
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5 opacity-60" />}
+                </button>
+              </div>
+              <h1 className="lk-display mt-3.5 text-[23px] font-extrabold leading-[1.15] tracking-[-0.02em] sm:mt-5 sm:text-[32px]">{copy.title}</h1>
+              <p className="lk-hero-body mt-2 max-w-[400px] text-[13.5px] leading-relaxed sm:text-[15px]">{copy.body}</p>
+            </div>
+            <HeroArt done={done} idle={cancelled || hold} />
+          </div>
 
-          {!cancelled && (
-            <div className="relative mt-6 sm:mt-7">
-              <div className="absolute left-[12.5%] right-[12.5%] top-[15px]">
-                <div className="lk-track">
+          <div className="lk-board">
+            {!cancelled && (
+              <div className="lk-steps relative">
+                <div className="lk-pipe" aria-hidden>
                   <div
-                    className="lk-track-fill"
+                    className="lk-pipe-fill"
                     data-live={!done}
                     style={{ width: `${(Math.max(stageIndex, 0) / (STAGES.length - 1)) * 100}%` }}
-                  />
+                  >
+                    {!done && stageIndex > 0 && <span className="lk-pipe-head" />}
+                  </div>
                 </div>
+                <ol className="relative grid grid-cols-4" aria-label={`Tahap ${stageIndex + 1} dari ${STAGES.length}`}>
+                  {STAGES.map((stage, i) => {
+                    const current = i === stageIndex && !done;
+                    const final = done && i === STAGES.length - 1;
+                    const reached = i <= stageIndex && !current;
+                    const Icon = stage.icon;
+                    return (
+                      <li key={stage.label} className="flex flex-col items-center text-center" aria-current={current ? "step" : undefined}>
+                        <span className="lk-node" data-state={current ? "current" : final ? "final" : reached ? "reached" : "todo"}>
+                          {current && <span className="lk-node-ring" aria-hidden />}
+                          {reached ? <Check className="h-[18px] w-[18px]" strokeWidth={3} /> : <Icon className="h-[18px] w-[18px]" strokeWidth={2.1} />}
+                        </span>
+                        <span
+                          className={`mt-3 text-[12px] sm:text-[13.5px] ${
+                            current ? "lk-accent font-bold" : reached ? "font-semibold" : "font-medium text-[#9aa7b5]"
+                          }`}
+                        >
+                          {stage.label}
+                        </span>
+                        <span className="mt-0.5 text-[11px] leading-tight tabular-nums text-[#8593a3] sm:text-[11.5px]">
+                          {stageTime[i] ? fmtJam(stageTime[i]!) : reached || current ? "\u00a0" : "Menunggu"}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
               </div>
-              <ol className="relative grid grid-cols-4" aria-label={`Tahap ${stageIndex + 1} dari ${STAGES.length}`}>
-                {STAGES.map((stage, i) => {
-                  const current = i === stageIndex && !done;
-                  const reached = i <= stageIndex && !current;
-                  const Icon = stage.icon;
-                  return (
-                    <li key={stage.label} className="flex flex-col items-center text-center" aria-current={current ? "step" : undefined}>
-                      <span className="lk-node" data-state={current ? "current" : reached ? "reached" : "todo"}>
-                        {reached ? <Check className="h-4 w-4" strokeWidth={3} /> : <Icon className="h-4 w-4" strokeWidth={2.2} />}
-                      </span>
-                      <span
-                        className={`mt-2.5 text-[12px] sm:text-[13px] ${
-                          current ? "lk-hero-accent font-semibold" : reached ? "font-semibold text-white" : "font-medium text-white/40"
-                        }`}
-                      >
-                        {stage.label}
-                      </span>
-                      <span className="text-[11px] leading-tight tabular-nums text-white/45">
-                        {stageTime[i] ? fmtJam(stageTime[i]!) : reached || current ? "\u00a0" : "Menunggu"}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          )}
+            )}
 
-          <dl className="lk-hero-stats relative mt-5 sm:mt-6" data-cols={metrics.length}>
-            {metrics.map((m) => (
-              <div key={m.label} className="min-w-0">
-                <dt className="flex items-center gap-1.5 text-[11.5px] text-white/55 sm:text-[12.5px]">
-                  <m.icon className={`h-3.5 w-3.5 shrink-0 ${metrics.length > 2 ? "hidden sm:block" : ""}`} />
-                  <span className="truncate">{m.label}</span>
-                </dt>
-                <dd className={`lk-display mt-1 whitespace-nowrap font-bold tabular-nums text-white sm:text-[20px] ${metrics.length > 2 ? "text-[13.5px]" : "text-[16px]"}`}>{m.value}</dd>
-                <div className="truncate text-[11px] text-white/45 sm:text-[12.5px]">{m.note}</div>
-              </div>
-            ))}
-          </dl>
+            <dl className="lk-stats" data-cols={metrics.length} data-top={!cancelled}>
+              {metrics.map((m) => (
+                <div key={m.label} className="lk-stat min-w-0">
+                  <dt className="truncate text-[11px] font-medium text-[#7b8896] sm:text-[12px]">{m.label}</dt>
+                  <dd className={`lk-display mt-1 whitespace-nowrap font-bold tabular-nums sm:text-[20px] ${metrics.length > 2 ? "text-[14px]" : "text-[17px]"}`}>{m.value}</dd>
+                  <div className="mt-0.5 truncate text-[10.5px] text-[#8a97a6] sm:text-[12px]">{m.note}</div>
+                </div>
+              ))}
+            </dl>
+          </div>
         </section>
 
         <div className="mt-3 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -617,24 +698,26 @@ export default function LacakClient({ id, k }: { id: string; k: string }) {
                   return (
                     <li
                       key={`${item.waktu}-${i}`}
-                      className="lk-rise relative flex gap-3 pb-5 last:pb-0"
-                      style={{ ["--i" as string]: 3 + i }}
+                      className="lk-rise lk-tl-item relative flex gap-3.5 pb-5 last:pb-0"
+                      data-latest={terbaru}
+                      style={{ ["--i" as string]: 3 + i, ["--tl" as string]: TL_TONE[item.status] || "#56657a" }}
                     >
-                      {i < timeline.length - 1 && (
-                        <span className="lk-tl-line absolute bottom-0 left-[15.5px] top-9" data-latest={terbaru} aria-hidden />
-                      )}
+                      {i < timeline.length - 1 && <span className="lk-tl-line" data-latest={terbaru} aria-hidden />}
                       <span className="lk-tl-dot" data-latest={terbaru}>
-                        <Icon className="h-3.5 w-3.5" />
+                        <Icon className="h-[15px] w-[15px]" strokeWidth={2.2} />
                       </span>
-                      <div className="min-w-0 flex-1 pt-[5px]">
-                        <div className="flex items-baseline justify-between gap-3">
-                          <span className={`text-[14px] font-semibold ${terbaru ? "" : "text-[#40505f]"}`}>{item.label}</span>
-                          <span className="shrink-0 text-[12.5px] tabular-nums text-[#8a97a6]">
+                      <div className="lk-tl-body min-w-0 flex-1" data-latest={terbaru}>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className={`truncate text-[14px] font-semibold ${terbaru ? "lk-tl-tone" : "text-[#33424f]"}`}>{item.label}</span>
+                            {terbaru && <span className="lk-tl-badge">Terbaru</span>}
+                          </span>
+                          <span className="shrink-0 text-[12px] tabular-nums text-[#8a97a6]">
                             {fmtTanggal(item.waktu)} · {fmtJam(item.waktu)}
                           </span>
                         </div>
                         {item.keterangan && (
-                          <p className="lk-bubble mt-2 text-[13px] leading-relaxed" data-latest={terbaru}>{item.keterangan}</p>
+                          <p className={`mt-1 text-[13px] leading-relaxed ${terbaru ? "text-[#2b3b4c]" : "text-[#5b6b7d]"}`}>{item.keterangan}</p>
                         )}
                         {fotos.length > 0 && (
                           <div className="mt-3 flex flex-wrap gap-2">
@@ -669,42 +752,38 @@ export default function LacakClient({ id, k }: { id: string; k: string }) {
 
           {/* ---------- Samping ---------- */}
           <aside className="space-y-3 lg:sticky lg:top-[64px]">
-            <section className="lk-panel lk-ticket lk-rise" style={{ ["--i" as string]: 2 }}>
+            <section className="lk-panel lk-rise overflow-hidden" style={{ ["--i" as string]: 2 }}>
               <div className="px-4 pb-4 pt-4 sm:px-5">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="font-mono text-[16px] font-bold tracking-tight">{aduan.id}</span>
-                  <span className="lk-accent-soft rounded-full px-2.5 py-1 text-[11.5px] font-semibold">{aduan.statusLabel}</span>
+                  <div className="lk-eyebrow">Detail aduan</div>
+                  <span className="lk-status-chip">
+                    <span className="lk-status-chip-dot" />
+                    {aduan.statusLabel}
+                  </span>
                 </div>
-                <div className="mt-1 text-[12.5px] text-[#8a97a6]">{fmtLengkap(aduan.waktuMasuk)}</div>
+                <div className="mt-2 font-mono text-[20px] font-bold tracking-tight">{aduan.id}</div>
+                <div className="mt-0.5 text-[12px] tabular-nums text-[#7b8896]">Dilaporkan {fmtLengkap(aduan.waktuMasuk)}</div>
               </div>
-              <div className="lk-ticket-cut" aria-hidden />
-              <dl className="px-4 py-2.5 text-[13px] sm:px-5">
-                {[
-                  ["Pelapor", aduan.nama],
-                  ["Jenis gangguan", aduan.jenis],
-                  ["Unit penanganan", aduan.cabang],
-                  ["Dilaporkan lewat", SUMBER_LABEL[aduan.sumber] || aduan.sumber],
-                ].map(([label, value]) => (
-                  <div key={label} className="flex items-start justify-between gap-4 py-1.5">
-                    <dt className="shrink-0 text-[#5b6b7d]">{label}</dt>
-                    <dd className="text-right font-semibold">{value}</dd>
+              <dl className="lk-rows px-4 sm:px-5">
+                {(
+                  [
+                    ["Pelapor", aduan.nama],
+                    ["Jenis gangguan", aduan.jenis],
+                    ["Unit penanganan", aduan.cabang],
+                    ["Dilaporkan lewat", SUMBER_LABEL[aduan.sumber] || aduan.sumber],
+                    ...(aduan.wilayah ? [["Lokasi", aduan.wilayah]] : []),
+                  ] as [string, string][]
+                ).map(([label, value]) => (
+                  <div key={label} className="lk-row">
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
                   </div>
                 ))}
               </dl>
-              {(aduan.wilayah || aduan.keterangan) && (
-                <div className="space-y-3 border-t border-[rgba(11,31,51,0.07)] px-4 pb-4 pt-3.5 text-[13px] sm:px-5">
-                  {aduan.wilayah && (
-                    <div className="flex items-start gap-2.5 text-[13.5px] leading-relaxed">
-                      <MapPin className="lk-accent mt-0.5 h-4 w-4 shrink-0" />
-                      <span>{aduan.wilayah}</span>
-                    </div>
-                  )}
-                  {aduan.keterangan && (
-                    <div>
-                      <div className="lk-eyebrow">Keluhan</div>
-                      <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#5b6b7d]">{aduan.keterangan}</p>
-                    </div>
-                  )}
+              {aduan.keterangan && (
+                <div className="lk-keluhan px-4 pb-4 pt-3.5 sm:px-5">
+                  <div className="lk-eyebrow">Keluhan</div>
+                  <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#33424f]">{aduan.keterangan}</p>
                 </div>
               )}
             </section>
