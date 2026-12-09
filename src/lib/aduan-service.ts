@@ -276,7 +276,8 @@ async function notifyCustomerManualCreated(aduan: {
   noHp: string;
   cabangNama: string;
   jenisGangguan: JenisGangguan;
-}): Promise<"SENT" | "NO_PHONE" | "DISABLED" | "WINDOW_CLOSED" | "SKIPPED" | "FAILED"> {
+}): Promise<"SENT" | "META_SENT" | "NO_PHONE" | "DISABLED" | "WINDOW_CLOSED" | "SKIPPED" | "FAILED"> {
+  if (/^(fb|ig):/i.test(aduan.noHp.trim())) return notifyMetaCustomerManualCreated(aduan.id, aduan.noHp, aduan.jenisGangguan);
   const norm = normalizePhone(aduan.noHp);
   if (!norm) return "NO_PHONE";
 
@@ -573,6 +574,48 @@ async function findMetaQueueForAduan(aduanId: string, noHp: string): Promise<Met
     });
   } catch {
     return null;
+  }
+}
+
+/** ID tiket ke Messenger/Instagram DM saat aduan diinput manual; hanya dalam jendela 24 jam Meta. */
+async function notifyMetaCustomerManualCreated(
+  aduanId: string,
+  queueKey: string,
+  jenisGangguan: JenisGangguan
+): Promise<"META_SENT" | "NO_PHONE" | "DISABLED" | "WINDOW_CLOSED" | "SKIPPED" | "FAILED"> {
+  const enabled = await getRuntimeSettingBool("NOTIF_ADUAN_PETUGAS_ENABLED", true);
+  if (!enabled) return "DISABLED";
+  try {
+    const queue = await findMetaQueueForAduan(aduanId, queueKey);
+    if (!queue) return "NO_PHONE";
+    await prisma.chatAdminQueue.update({ where: { id: queue.id }, data: { aduanId } });
+    if (!queue.windowExpiresAt || queue.windowExpiresAt.getTime() < Date.now()) return "WINDOW_CLOSED";
+    const { sendMetaMessage } = await import("@/lib/meta-omnichannel");
+    const trackingUrl = buildTrackingUrl(aduanId);
+    const text = [
+      `✅ ADUAN ANDA BERHASIL DIBUAT`,
+      `ID Tiket: ${aduanId}`,
+      `Jenis: ${JENIS_GANGGUAN_LABELS[jenisGangguan]}`,
+      `Status: Baru`,
+      ``,
+      `Tim PERUMDAM Tirta Ardhia Rinjani akan segera menindaklanjuti laporan Anda. Simpan ID Tiket di atas untuk memantau perkembangan.`,
+      ...(trackingUrl ? [``, `Pantau progres aduan:`, trackingUrl] : []),
+    ].join("\n");
+    const res = await sendMetaMessage({
+      channel: queue.phone.startsWith("ig:") ? "INSTAGRAM" : "FACEBOOK",
+      recipientId: queue.phone,
+      text,
+    });
+    if (!res.ok) return res.skipped ? "SKIPPED" : "FAILED";
+    await prisma.crmMessage.create({ data: { queueId: queue.id, sender: "ADMIN", message: text } });
+    await prisma.chatAdminQueue.update({
+      where: { id: queue.id },
+      data: { lastAdminMessage: text, lastAdminAt: new Date() },
+    });
+    return "META_SENT";
+  } catch (err) {
+    console.warn("[meta] notifikasi aduan manual gagal:", err);
+    return "FAILED";
   }
 }
 

@@ -171,6 +171,24 @@ export async function GET(req: NextRequest) {
     let totalTelatRespon = 0;
     let selesaiTepatWaktu = 0;
 
+    // Aduan Instagram/Facebook menyimpan ID chat di noHp; laporan menampilkan nama akunnya.
+    const metaKeys = Array.from(
+      new Set(aduanList.map((a) => a.noHp.toLowerCase()).filter((k) => /^(fb|ig):/.test(k)))
+    );
+    const metaQueues = metaKeys.length
+      ? await prisma.chatAdminQueue.findMany({
+          where: { phone: { in: metaKeys } },
+          select: { phone: true, nama: true },
+        })
+      : [];
+    const metaNames = new Map(metaQueues.map((q) => [q.phone, q.nama]));
+    const kontakLabel = (noHp: string, namaPelanggan: string) => {
+      const key = noHp.toLowerCase();
+      if (!/^(fb|ig):/.test(key)) return noHp;
+      const kanal = key.startsWith("ig:") ? "Instagram" : "Facebook";
+      return `${kanal}: ${metaNames.get(key) || namaPelanggan || "-"}`;
+    };
+
     const rows = aduanList.map((a, idx) => {
       const sla = calculateSlaInfo(a, now.getTime());
       const isSelesai = a.status === StatusAduan.SELESAI;
@@ -196,7 +214,7 @@ export async function GET(req: NextRequest) {
         waktu: formatWitaDateTime(a.waktuMasuk),
         cabang: cleanCabang,
         pelanggan: a.namaPelanggan,
-        noHp: a.noHp,
+        noHp: kontakLabel(a.noHp, a.namaPelanggan),
         jenis: JENIS_GANGGUAN_LABELS[a.jenisGangguan] || a.jenisGangguan,
         sumberAduan: SUMBER_ADUAN_LABELS[a.sumberAduan] || a.sumberAduan,
         noPelanggan: a.noPelanggan || "-",

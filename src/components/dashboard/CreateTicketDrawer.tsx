@@ -127,6 +127,28 @@ export function CreateTicketDrawer({
     customerNotifStatus: string;
   } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [metaChats, setMetaChats] = useState<Array<{ id: string; nama: string; lastCustomerAt: string | null }>>([]);
+  const isMetaSource = form.sumberAduan === "INSTAGRAM" || form.sumberAduan === "FACEBOOK";
+  const metaLabel = form.sumberAduan === "INSTAGRAM" ? "Instagram" : "Facebook";
+
+  useEffect(() => {
+    if (!isOpen || !isMetaSource) {
+      setMetaChats([]);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/aduan/chat-aktif?channel=${form.sumberAduan}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled) setMetaChats(d.ok && Array.isArray(d.items) ? d.items : []);
+      })
+      .catch(() => {
+        if (!cancelled) setMetaChats([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, isMetaSource, form.sumberAduan]);
 
   useEffect(() => {
     if (isOpen) {
@@ -294,7 +316,7 @@ export function CreateTicketDrawer({
                     </span>
                     <span className="text-fg-3">•</span>
                     <span>
-                      WA Pelanggan: <strong className="text-fg">{createdResult.customerNotifStatus}</strong>
+                      Pesan Pelanggan: <strong className="text-fg">{createdResult.customerNotifStatus}</strong>
                     </span>
                   </div>
 
@@ -341,7 +363,7 @@ export function CreateTicketDrawer({
                           <button
                             key={opt.value}
                             type="button"
-                            onClick={() => setForm({ ...form, sumberAduan: opt.value })}
+                            onClick={() => setForm({ ...form, sumberAduan: opt.value, noHp: "" })}
                             className={`p-2.5 rounded-xl text-left border transition-all flex flex-col gap-1.5 ${
                               active
                                 ? "bg-surface-2 border-line-strong ring-1 ring-fg/25 text-fg"
@@ -460,17 +482,48 @@ export function CreateTicketDrawer({
                       </div>
 
                       <div>
-                        <label className="label">No. HP / WhatsApp</label>
+                        <label className="label">{isMetaSource ? `ID ${metaLabel} / No. HP` : "No. HP / WhatsApp"}</label>
                         <div className="relative">
                           <Phone className="w-3.5 h-3.5 text-fg-3 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
                             type="text"
                             value={form.noHp}
                             onChange={(e) => setForm({ ...form, noHp: e.target.value })}
-                            placeholder="0819xxxxxxxx"
+                            placeholder={isMetaSource ? "ID dari Chat Pelanggan" : "0819xxxxxxxx"}
                             className="field pl-9 font-mono"
                           />
                         </div>
+                        {isMetaSource && (
+                          <div className="mt-2">
+                            <select
+                              value={metaChats.some((c) => c.id === form.noHp) ? form.noHp : ""}
+                              onChange={(e) => {
+                                const chat = metaChats.find((c) => c.id === e.target.value);
+                                setForm({
+                                  ...form,
+                                  noHp: e.target.value,
+                                  namaPelanggan: form.namaPelanggan || chat?.nama || "",
+                                });
+                              }}
+                              disabled={metaChats.length === 0}
+                              className="field text-xs"
+                            >
+                              <option value="">
+                                {metaChats.length === 0
+                                  ? `Tidak ada chat ${metaLabel} aktif (24 jam)`
+                                  : `Pilih dari chat ${metaLabel} aktif (${metaChats.length})`}
+                              </option>
+                              {metaChats.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.nama} · {c.id}
+                                </option>
+                              ))}
+                            </select>
+                            <p className="mt-1 text-[11px] text-fg-3">
+                              ID tiket dikirim otomatis ke chat {metaLabel} ini bila jendela 24 jam masih aktif.
+                            </p>
+                          </div>
+                        )}
                       </div>
                     </div>
 

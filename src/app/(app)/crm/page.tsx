@@ -295,6 +295,21 @@ const QUICK_TEMPLATES = [
     text: "Petugas teknisi cabang sedang menuju ke lokasi Anda untuk melakukan pemeriksaan dan penanganan gangguan.",
   },
   {
+    title: "Minta Data Pelanggan",
+    text: [
+      "Agar laporan dapat segera kami proses, mohon lengkapi data berikut:",
+      "",
+      "Nama:",
+      "No. Pelanggan (SR):",
+      "No. HP/WhatsApp:",
+      "Alamat/Patokan Lokasi:",
+      "Kecamatan:",
+      "Keluhan:",
+      "",
+      "Terima kasih.",
+    ].join("\n"),
+  },
+  {
     title: "Minta No. Pelanggan",
     text: "Mohon bantuannya untuk menginformasikan Nomor Pelanggan (SR) dan patokan alamat lokasi agar tim kami dapat segera menindaklanjuti.",
   },
@@ -1172,7 +1187,7 @@ export default function CrmPage() {
                         key={tpl.title}
                         type="button"
                         onClick={() => {
-                          setReplyText((prev) => (prev ? `${prev} ${tpl.text}` : tpl.text));
+                          setReplyText((prev) => (prev ? `${prev}\n${tpl.text}` : tpl.text));
                           setShowTemplates(false);
                         }}
                         className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-surface-2 transition-colors"

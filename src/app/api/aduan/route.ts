@@ -92,6 +92,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Sumber Instagram/Facebook: isian kontak boleh berisi ID chat (angka di Chat Pelanggan).
+    const sumber = String(body.sumberAduan || "").toUpperCase();
+    let noHp = body.noHp ? String(body.noHp).trim() : "-";
+    if (sumber === "INSTAGRAM" || sumber === "FACEBOOK") {
+      const prefix = sumber === "INSTAGRAM" ? "ig" : "fb";
+      const metaId = noHp.replace(/^(fb|ig):/i, "").trim();
+      if (/^\d{6,30}$/.test(metaId)) {
+        const key = `${prefix}:${metaId}`;
+        const queue = await prisma.chatAdminQueue.findUnique({ where: { phone: key }, select: { id: true } });
+        if (queue) noHp = key;
+        else if (/^(fb|ig):/i.test(noHp)) noHp = metaId;
+      }
+    } else if (/^(fb|ig):/i.test(noHp)) {
+      noHp = noHp.replace(/^(fb|ig):/i, "");
+    }
+
     const result = await createAduan({
       cabangId: body.cabangId ? String(body.cabangId) : undefined,
       cabang: body.cabang ? String(body.cabang) : undefined,
@@ -99,7 +115,7 @@ export async function POST(req: NextRequest) {
       desa: body.desa ? String(body.desa) : undefined,
       noPelanggan: body.noPelanggan ? String(body.noPelanggan) : "-",
       namaPelanggan,
-      noHp: body.noHp ? String(body.noHp) : "-",
+      noHp,
       jenisGangguan: body.jenisGangguan ? String(body.jenisGangguan) : "LAINNYA",
       prioritas: body.prioritas ? String(body.prioritas) : "OTOMATIS",
       unit: body.unit ? String(body.unit) : undefined,
