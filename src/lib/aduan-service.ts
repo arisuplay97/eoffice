@@ -628,7 +628,11 @@ async function notifyMetaCustomerManualCreated(
 }
 
 /** Pesan "aduan selesai" ke Messenger/Instagram DM; hanya dalam jendela 24 jam Meta. */
-async function notifyMetaCustomerDone(queue: MetaQueueRef, aduanId: string): Promise<string> {
+async function notifyMetaCustomerDone(
+  queue: MetaQueueRef,
+  aduanId: string,
+  finalPhotoUrl?: string | null
+): Promise<string> {
   const enabled = await getRuntimeSettingBool("NOTIF_STATUS_PELANGGAN_ENABLED", true);
   if (!enabled) return "DISABLED";
   if (!queue.windowExpiresAt || queue.windowExpiresAt.getTime() < Date.now()) return "WINDOW_CLOSED";
@@ -637,17 +641,69 @@ async function notifyMetaCustomerDone(queue: MetaQueueRef, aduanId: string): Pro
     const cfg = await getMetaConfig();
     if (!cfg.autoReplyEnabled) return "DISABLED";
     const trackingUrl = buildTrackingUrl(aduanId);
-    const text = [
-      `Halo ${queue.nama}, aduan Anda dengan ID Tiket ${aduanId} telah selesai ditangani. Terima kasih telah melapor ke SIAGA TIARA PERUMDAM Tirta Ardhia Rinjani.`,
-      ...(trackingUrl ? [``, `Lihat hasil dan beri penilaian: ${trackingUrl}`] : []),
-    ].join("\n");
-    const res = await sendMetaMessage({
-      channel: queue.phone.startsWith("ig:") ? "INSTAGRAM" : "FACEBOOK",
-      recipientId: queue.phone,
-      text,
+    const aduan = await prisma.aduan.findUnique({
+      where: { id: aduanId },
+      select: { jenisGangguan: true },
     });
+    const text = [
+      `✅ ADUAN ANDA TELAH SELESAI`,
+      `ID Tiket: ${aduanId}`,
+      ...(aduan ? [`Jenis: ${JENIS_GANGGUAN_LABELS[aduan.jenisGangguan]}`] : []),
+      `Status: Selesai`,
+      ``,
+      `Halo ${queue.nama}, laporan Anda sudah ditangani oleh tim kami. Jika masih ada kendala, silakan balas pesan ini.`,
+      ``,
+      `Terima kasih atas kesabaran dan kepercayaan Anda kepada PERUMDAM Tirta Ardhia Rinjani.`,
+    ].join("\n");
+    const ratingAsk = `Demi peningkatan dan kelancaran pelayanan kami, mohon kesediaan Anda untuk memberikan penilaian atas penanganan aduan ini. Terima kasih.`;
+    const channel = queue.phone.startsWith("ig:") ? "INSTAGRAM" : "FACEBOOK";
+    // Foto hasil penanganan dikirim lebih dulu; bila gagal, pesan teks tetap dikirim.
+    let photoUrl = finalPhotoUrl || null;
+    if (!photoUrl) {
+      const latestFinal = await prisma.dokumentasiAduan.findFirst({
+        where: { aduanId, tipeFoto: TipeDokumentasi.FOTO_SELESAI, isValid: true },
+        orderBy: { createdAt: "desc" },
+        select: { fotoUrl: true },
+      });
+      photoUrl = latestFinal?.fotoUrl || null;
+    }
+    let photoSent = false;
+    if (photoUrl && /^https:\/\//i.test(photoUrl)) {
+      const photoRes = await sendMetaMessage({
+        channel,
+        recipientId: queue.phone,
+        text: "",
+        mediaUrl: photoUrl,
+        mediaType: "image",
+      });
+      photoSent = photoRes.ok;
+      if (!photoRes.ok) console.warn("[meta] foto selesai gagal dikirim:", photoRes.error);
+    }
+    const res = await sendMetaMessage({ channel, recipientId: queue.phone, text });
     if (!res.ok) return res.skipped ? "SKIPPED" : "FAILED";
-    await prisma.crmMessage.create({ data: { queueId: queue.id, sender: "ADMIN", message: text } });
+    if (trackingUrl) {
+      const linkRes = await sendMetaMessage({
+        channel,
+        recipientId: queue.phone,
+        text: `${ratingAsk}\n${trackingUrl}`,
+        buttonText: ratingAsk,
+        linkButtons: [{ title: "Beri Penilaian", url: trackingUrl }],
+      });
+      if (!linkRes.ok) console.warn("[meta] pesan link penilaian gagal:", linkRes.error);
+    }
+    const logged = trackingUrl ? `${text}\n\n${ratingAsk}\n${trackingUrl}` : text;
+    await prisma.crmMessage.create({
+      data: {
+        queueId: queue.id,
+        sender: "ADMIN",
+        message: logged,
+        mediaUrl: photoSent ? photoUrl : null,
+      },
+    });
+    await prisma.chatAdminQueue.update({
+      where: { id: queue.id },
+      data: { lastAdminMessage: logged, lastAdminAt: new Date() },
+    });
     return "META_SENT";
   } catch (err) {
     console.warn("[meta] notifikasi selesai gagal:", err);
@@ -674,7 +730,7 @@ export async function notifyCustomerStatusUpdated(params: {
     if (params.newStatus !== StatusAduan.SELESAI) {
       return { waSent: false, fcmSent: false, reason: "META_ONLY_ON_DONE" };
     }
-    const sent = await notifyMetaCustomerDone(metaQueue, params.aduanId);
+    const sent = await notifyMetaCustomerDone(metaQueue, params.aduanId, params.finalPhotoUrl);
     return { waSent: false, fcmSent: false, reason: sent };
   }
 

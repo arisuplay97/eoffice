@@ -271,3 +271,25 @@
     color: #000000 !important;
   }
 }
+
+/* Chat Pelanggan: kanvas & bubble */
+.crm-chat-canvas {
+  background-image: radial-gradient(rgb(var(--c-fg) / 0.045) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.crm-bubble-out {
+  background: linear-gradient(135deg, #0ea5e9 0%, #0369a1 100%);
+  box-shadow: 0 6px 16px -8px rgba(2, 132, 199, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.crm-bubble-in {
+  background: rgb(var(--c-surface));
+  box-shadow: 0 4px 14px -8px rgba(12, 12, 15, 0.18), 0 0 0 1px var(--c-line);
+}
+.dark .crm-bubble-out {
+  background: linear-gradient(135deg, #0284c7 0%, #075985 100%);
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.dark .crm-bubble-in {
+  background: rgb(var(--c-surface-2));
+  box-shadow: 0 0 0 1px var(--c-line-strong), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
