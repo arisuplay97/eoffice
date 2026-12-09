@@ -86,10 +86,27 @@ const CONFETTI = [
 ] as const;
 const SPARKS = [[10, 18, 0], [90, 12, 0.7], [84, 44, 1.4], [20, 52, 2.1], [48, 30, 1.0]];
 
-/** Ilustrasi petugas: sedang memperbaiki pipa (berjalan) atau merayakan (selesai). Semua gerak berulang. */
-function HeroArt({ done, idle }: { done: boolean; idle: boolean }) {
+const WAIT_H = 802;
+type HeroScene = "wait" | "work" | "done";
+
+/** Ilustrasi petugas: layanan pelanggan (diterima), perbaikan pipa (berjalan), atau perayaan (selesai). Semua gerak berulang. */
+function HeroArt({ scene, idle }: { scene: HeroScene; idle: boolean }) {
+  const done = scene === "done";
+  if (scene === "wait") {
+    return (
+      <div className="lk-art" data-scene="wait" aria-hidden>
+        <span className="lk-art-shadow" />
+        <div className="lk-art-frames">
+          {(["a", "m", "b"] as const).map((f) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={f} className="lk-art-img lk-art-frame" data-f={f} src={`/lacak/petugas-wait-${f}.webp`} alt="" width={900} height={WAIT_H} draggable={false} />
+          ))}
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className="lk-art" data-scene={done ? "done" : "work"} data-idle={idle} aria-hidden>
+    <div className="lk-art" data-scene={scene} data-idle={idle} aria-hidden>
       <span className="lk-art-shadow" />
       {done && <span className="lk-art-burst" />}
       {done &&
@@ -620,7 +637,7 @@ export default function LacakClient({ id, k }: { id: string; k: string }) {
               <h1 className="lk-display mt-3.5 text-[23px] font-extrabold leading-[1.15] tracking-[-0.02em] sm:mt-5 sm:text-[32px]">{copy.title}</h1>
               <p className="lk-hero-body mt-2 max-w-[400px] text-[13.5px] leading-relaxed sm:text-[15px]">{copy.body}</p>
             </div>
-            <HeroArt done={done} idle={cancelled || hold} />
+            <HeroArt scene={done ? "done" : aduan.status === "BARU" ? "wait" : "work"} idle={cancelled || hold} />
           </div>
 
           <div className="lk-board">
