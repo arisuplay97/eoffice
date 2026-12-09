@@ -307,6 +307,10 @@ export async function sendMetaMessage(params: {
   text: string;
   mediaUrl?: string;
   mediaType?: "image" | "video";
+  /** Tombol link di bawah pesan (maks. 3). Bila ditolak Meta, `text` dikirim sebagai teks biasa. */
+  linkButtons?: { title: string; url: string }[];
+  /** Isi pesan saat tombol dipakai (maks. 640 karakter); bawaan: `text`. */
+  buttonText?: string;
 }): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
   const cfg = await getMetaConfig();
   const token =
@@ -346,6 +350,41 @@ export async function sendMetaMessage(params: {
       if (!params.text.trim()) {
         return { ok: true };
       }
+    }
+
+    const buttons = (params.linkButtons || [])
+      .filter((b) => /^https:\/\//i.test(b.url))
+      .slice(0, 3);
+    if (buttons.length) {
+      const btnRes = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(endpointNode)}/messages`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          messaging_type: "RESPONSE",
+          recipient: { id: cleanRecipient },
+          message: {
+            attachment: {
+              type: "template",
+              payload: {
+                template_type: "button",
+                text: (params.buttonText || params.text).slice(0, 640),
+                buttons: buttons.map((b) => ({
+                  type: "web_url",
+                  url: b.url,
+                  title: b.title.slice(0, 20),
+                })),
+              },
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      const btnJson = (await btnRes.json().catch(() => ({}))) as Record<string, any>;
+      if (btnRes.ok && !btnJson.error) return { ok: true };
+      console.warn("[meta] tombol ditolak, kirim teks biasa:", btnJson?.error?.message || btnRes.status);
     }
 
     const res = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(endpointNode)}/messages`, {

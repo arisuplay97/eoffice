@@ -592,19 +592,21 @@ async function notifyMetaCustomerManualCreated(
     if (!queue.windowExpiresAt || queue.windowExpiresAt.getTime() < Date.now()) return "WINDOW_CLOSED";
     const { sendMetaMessage } = await import("@/lib/meta-omnichannel");
     const trackingUrl = buildTrackingUrl(aduanId);
-    const text = [
+    const lines = [
       `✅ ADUAN ANDA BERHASIL DIBUAT`,
       `ID Tiket: ${aduanId}`,
       `Jenis: ${JENIS_GANGGUAN_LABELS[jenisGangguan]}`,
       `Status: Baru`,
       ``,
       `Tim PERUMDAM Tirta Ardhia Rinjani akan segera menindaklanjuti laporan Anda. Simpan ID Tiket di atas untuk memantau perkembangan.`,
-      ...(trackingUrl ? [``, `Pantau progres aduan:`, trackingUrl] : []),
-    ].join("\n");
+    ];
+    const text = [...lines, ...(trackingUrl ? [``, `Pantau progres aduan:`, trackingUrl] : [])].join("\n");
     const res = await sendMetaMessage({
       channel: queue.phone.startsWith("ig:") ? "INSTAGRAM" : "FACEBOOK",
       recipientId: queue.phone,
       text,
+      buttonText: lines.join("\n"),
+      linkButtons: trackingUrl ? [{ title: "Cek Status Aduan", url: trackingUrl }] : [],
     });
     if (!res.ok) return res.skipped ? "SKIPPED" : "FAILED";
     await prisma.crmMessage.create({ data: { queueId: queue.id, sender: "ADMIN", message: text } });
