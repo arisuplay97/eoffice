@@ -297,6 +297,33 @@ async function saveBlob(buf: Buffer, ext: string, mime: string): Promise<{ stora
   return { storageKey: key, url: res.url };
 }
 
+/**
+ * Instagram/Facebook hanya menerima JPG, PNG, atau GIF. Foto WebP diubah ke JPG dan disimpan
+ * sebagai salinan publik; bila gagal, alamat asli dikembalikan.
+ */
+export async function toMetaCompatibleImageUrl(url: string): Promise<string> {
+  if (!/^https:\/\/[^?#]+\.webp(?:[?#]|$)/i.test(url)) return url;
+  if (!process.env.BLOB_READ_WRITE_TOKEN) return url;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) return url;
+    const src = Buffer.from(await res.arrayBuffer());
+    if (!src.length || src.length > MAX_UPLOAD_BYTES || !sniffWebp(src)) return url;
+    const sharp = (await import("sharp")).default;
+    const jpg = await sharp(src)
+      .rotate()
+      .resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" })
+      .jpeg({ quality: 85 })
+      .toBuffer();
+    const saved = await saveBlob(jpg, ".jpg", "image/jpeg");
+    return saved.url;
+  } catch (err) {
+    console.warn("[storage] konversi WebP ke JPG gagal:", err);
+    return url;
+  }
+}
+
 export async function saveUpload(file: File): Promise<StoredFile> {
   const { buf, mime, ext } = await validateUpload(file);
   const checksum = crypto.createHash("sha256").update(buf).digest("hex");

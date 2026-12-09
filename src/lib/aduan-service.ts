@@ -668,6 +668,10 @@ async function notifyMetaCustomerDone(
       photoUrl = latestFinal?.fotoUrl || null;
     }
     let photoSent = false;
+    // Alasan foto tidak terkirim dicatat di Chat Pelanggan (hanya terlihat admin).
+    let photoNote = "";
+    if (!photoUrl) photoNote = "foto selesai tidak ditemukan pada aduan ini";
+    else if (!/^https:\/\//i.test(photoUrl)) photoNote = "alamat foto bukan alamat publik (https)";
     if (photoUrl && /^https:\/\//i.test(photoUrl)) {
       const photoRes = await sendMetaMessage({
         channel,
@@ -677,7 +681,10 @@ async function notifyMetaCustomerDone(
         mediaType: "image",
       });
       photoSent = photoRes.ok;
-      if (!photoRes.ok) console.warn("[meta] foto selesai gagal dikirim:", photoRes.error);
+      if (!photoRes.ok) {
+        console.warn("[meta] foto selesai gagal dikirim:", photoRes.error, photoUrl);
+        photoNote = `ditolak ${channel === "INSTAGRAM" ? "Instagram" : "Facebook"}: ${String(photoRes.error || "tanpa keterangan").slice(0, 200)} (${photoUrl.split("?")[0].split(".").pop()})`;
+      }
     }
     const res = await sendMetaMessage({ channel, recipientId: queue.phone, text });
     if (!res.ok) return res.skipped ? "SKIPPED" : "FAILED";
@@ -691,7 +698,8 @@ async function notifyMetaCustomerDone(
       });
       if (!linkRes.ok) console.warn("[meta] pesan link penilaian gagal:", linkRes.error);
     }
-    const logged = trackingUrl ? `${text}\n\n${ratingAsk}\n${trackingUrl}` : text;
+    const loggedBase = trackingUrl ? `${text}\n\n${ratingAsk}\n${trackingUrl}` : text;
+    const logged = photoNote ? `${loggedBase}\n\n[Catatan sistem: foto selesai tidak terkirim, ${photoNote}]` : loggedBase;
     await prisma.crmMessage.create({
       data: {
         queueId: queue.id,

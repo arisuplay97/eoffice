@@ -325,27 +325,51 @@ export async function sendMetaMessage(params: {
 
   try {
     if (params.mediaUrl && /^https?:\/\//i.test(params.mediaUrl)) {
-      const attachRes = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(endpointNode)}/messages`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          messaging_type: "RESPONSE",
-          recipient: { id: cleanRecipient },
-          message: {
-            attachment: {
-              type: params.mediaType === "video" ? "video" : "image",
-              payload: { url: params.mediaUrl, is_reusable: false },
-            },
+      const isImage = params.mediaType !== "video";
+      const mediaUrl = isImage
+        ? await (await import("@/lib/storage")).toMetaCompatibleImageUrl(params.mediaUrl)
+        : params.mediaUrl;
+      // Instagram: kirim lampiran lewat akun IG lebih dulu; bila ditolak, coba jalur Halaman Facebook
+      // yang terhubung (jalur resmi Messenger Platform untuk Instagram).
+      const routes: { node: string; token: string }[] = [{ node: endpointNode, token }];
+      if (params.channel === "INSTAGRAM") {
+        if (endpointNode !== "me") routes.push({ node: "me", token });
+        if (cfg.facebookPageToken && cfg.facebookPageId) {
+          routes.push({ node: cfg.facebookPageId, token: cfg.facebookPageToken });
+        }
+      }
+      const errors: string[] = [];
+      let attached = false;
+      for (const route of routes) {
+        const attachRes = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(route.node)}/messages`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${route.token}`,
+            "Content-Type": "application/json",
           },
-        }),
-        signal: AbortSignal.timeout(12_000),
-      });
-      const attachJson = (await attachRes.json()) as Record<string, any>;
-      if (!attachRes.ok || attachJson.error) {
-        return { ok: false, error: attachJson?.error?.message || `HTTP ${attachRes.status}` };
+          body: JSON.stringify({
+            messaging_type: "RESPONSE",
+            recipient: { id: cleanRecipient },
+            message: {
+              attachment: {
+                type: isImage ? "image" : "video",
+                payload: { url: mediaUrl },
+              },
+            },
+          }),
+          signal: AbortSignal.timeout(12_000),
+        });
+        const attachJson = (await attachRes.json().catch(() => ({}))) as Record<string, any>;
+        if (attachRes.ok && !attachJson.error) {
+          attached = true;
+          break;
+        }
+        const msg = attachJson?.error?.message || `HTTP ${attachRes.status}`;
+        if (!errors.includes(msg)) errors.push(msg);
+      }
+      if (!attached) {
+        console.warn("[meta] lampiran ditolak:", errors.join(" | "));
+        return { ok: false, error: errors.join(" | ") };
       }
       if (!params.text.trim()) {
         return { ok: true };
