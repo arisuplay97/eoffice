@@ -820,7 +820,7 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
           <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-5 py-3.5">
             <Megaphone className="h-4 w-4 text-sky-500" />
             <h3 className="text-[13px] font-semibold text-fg">Akun paling vokal</h3>
-            <span className="text-[11.5px] text-fg-3">Komentar dan tag 30 hari terakhir</span>
+            <span className="text-[11.5px] text-fg-3">Minimal 2 komentar atau tag dalam 30 hari terakhir</span>
           </header>
           <ul className="grid gap-px bg-[color:var(--c-line)] sm:grid-cols-2 xl:grid-cols-3">
             {vokal.map((a, i) => {

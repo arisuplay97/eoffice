@@ -117,6 +117,7 @@ export async function GET(req: NextRequest) {
       else a.netral++;
     }
     const vokal = Array.from(akun.values())
+      .filter((a) => a.jumlah >= 2)
       .sort((x, y) => y.jumlah - x.jumlah || y.negatif - x.negatif || y.terakhirAt.getTime() - x.terakhirAt.getTime())
       .slice(0, 6);
 
