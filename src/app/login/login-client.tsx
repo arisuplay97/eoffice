@@ -26,7 +26,7 @@ interface AccountOption {
   roleTag: string;
 }
 
-const ACCOUNT_LIST: AccountOption[] = [
+const BASE_ACCOUNT_LIST: AccountOption[] = [
   {
     value: "admin",
     label: "Admin Pusat",
@@ -57,7 +57,28 @@ const ACCOUNT_LIST: AccountOption[] = [
 
 const REMEMBER_STORAGE_KEY = "siaga_remember_account";
 
-export default function LoginClient() {
+export interface LoginAccount {
+  value: string;
+  label: string;
+  cabang: boolean;
+  roleTag: string;
+}
+
+export default function LoginClient({ accounts = [] }: { accounts?: LoginAccount[] }) {
+  const ACCOUNT_LIST = useMemo<AccountOption[]>(() => {
+    const known = new Set(BASE_ACCOUNT_LIST.map((a) => a.value));
+    const extra = accounts
+      .filter((a) => !known.has(a.value))
+      .map<AccountOption>((a) => ({
+        value: a.value,
+        label: a.label,
+        short: a.label,
+        group: a.cabang ? "Unit Pelayanan Cabang" : "Kantor Pusat",
+        roleTag: a.roleTag,
+      }));
+    return [...BASE_ACCOUNT_LIST, ...extra];
+  }, [accounts]);
+
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "/dashboard";
@@ -90,11 +111,11 @@ export default function LoginClient() {
     } catch {
       // ignore storage errors
     }
-  }, []);
+  }, [ACCOUNT_LIST]);
 
   const selectedAccount = useMemo(
     () => ACCOUNT_LIST.find((a) => a.value === username) || ACCOUNT_LIST[0],
-    [username]
+    [username, ACCOUNT_LIST]
   );
 
   const filteredAccounts = useMemo(() => {
@@ -106,7 +127,7 @@ export default function LoginClient() {
         a.roleTag.toLowerCase().includes(q) ||
         a.value.toLowerCase().includes(q)
     );
-  }, [accountQuery]);
+  }, [accountQuery, ACCOUNT_LIST]);
 
   const groupedAccounts = useMemo(() => {
     const pusat = filteredAccounts.filter((a) => a.group === "Kantor Pusat");
