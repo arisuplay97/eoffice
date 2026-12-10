@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { signSession, setSessionCookie, type SessionUser } from "@/lib/auth";
+import { signSession, setSessionCookie, canSeeAllBranches, type SessionUser } from "@/lib/auth";
 import { hashPasswordOrPin, verifyPasswordOrPin } from "@/lib/crypto";
 import { checkRateLimit, incrementRateLimit } from "@/lib/rate-limit";
 import { Role } from "@prisma/client";
@@ -130,10 +130,7 @@ export async function POST(req: NextRequest) {
       role: user.role,
       cabangId: user.cabangId ?? null,
       cabangNama: user.cabang?.nama ?? null,
-      canSeeAll:
-        user.role === Role.ADMIN_PUSAT ||
-        user.role === Role.DIREKSI ||
-        user.role === Role.SUPER_ADMIN,
+      canSeeAll: canSeeAllBranches(user.role),
     };
 
     // 60 days when "Ingat saya" is checked, 12 hours otherwise

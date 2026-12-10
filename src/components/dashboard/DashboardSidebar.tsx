@@ -5,7 +5,6 @@ import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   BarChart3,
-  Bot,
   Inbox,
   LayoutDashboard,
   LogOut,
@@ -16,7 +15,6 @@ import {
   Monitor,
   PanelLeftClose,
   PanelLeftOpen,
-  Plug,
   Radar,
   Settings,
   Ticket,
@@ -72,6 +70,7 @@ export function DashboardSidebar({
     Boolean(user?.isAdmin) ||
     user?.role === "ADMIN_PUSAT" ||
     user?.role === "SUPER_ADMIN";
+  const isSuper = user?.role === "ADMIN_PUSAT" || user?.role === "SUPER_ADMIN";
 
   const navGroups = [
     {
@@ -109,6 +108,10 @@ export function DashboardSidebar({
                 href: "/crm",
                 badge: openInboxCount > 0 ? openInboxCount : undefined,
               },
+            ]
+          : []),
+        ...(isSuper
+          ? [
               {
                 id: "medsos" as const,
                 label: "Medsos Center",
@@ -170,18 +173,6 @@ export function DashboardSidebar({
                 id: "announcements" as const,
                 label: "Pengumuman",
                 icon: Megaphone,
-                type: "section" as const,
-              },
-              {
-                id: "integrations" as const,
-                label: "Integrasi API",
-                icon: Plug,
-                type: "section" as const,
-              },
-              {
-                id: "automation" as const,
-                label: "Otomatisasi SLA",
-                icon: Bot,
                 type: "section" as const,
               },
               {

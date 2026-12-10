@@ -130,7 +130,7 @@ const SECTION_HEADER: Record<
   },
   settings: {
     title: "Pengaturan Sistem",
-    subtitle: "Konfigurasi SLA operasional, direktori petugas WA, dan keamanan akun",
+    subtitle: "SLA operasional, petugas WA, akun, integrasi API, dan otomatisasi",
     icon: Settings,
   },
 };
@@ -206,7 +206,7 @@ export default function DashboardPage() {
       ) {
         setActiveSection(sec);
       }
-      if (sp.get("meta_oauth")) setActiveSection("integrations");
+      if (sp.get("meta_oauth")) setActiveSection("settings");
     } catch {
       // ignore
     }
@@ -286,6 +286,7 @@ export default function DashboardPage() {
     Boolean(data?.user?.isAdmin) ||
     data?.user?.role === "ADMIN_PUSAT" ||
     data?.user?.role === "SUPER_ADMIN";
+  const isSuper = data?.user?.role === "ADMIN_PUSAT" || data?.user?.role === "SUPER_ADMIN";
 
   // Enforce RBAC for Admin-only sections
   useEffect(() => {
@@ -301,11 +302,18 @@ export default function DashboardPage() {
     ) {
       setActiveSection("dashboard");
     }
-  }, [data, isAdmin, activeSection]);
+    if (
+      data &&
+      !isSuper &&
+      (activeSection === "medsos" || activeSection === "integrations" || activeSection === "automation")
+    ) {
+      setActiveSection("dashboard");
+    }
+  }, [data, isAdmin, isSuper, activeSection]);
 
   useEffect(() => {
-    if (isAdmin) fetchMedsosCount();
-  }, [isAdmin, fetchMedsosCount]);
+    if (isSuper) fetchMedsosCount();
+  }, [isSuper, fetchMedsosCount]);
 
   const { allBaruAduan, pendingAduan, dismiss, dismissAll } = useAduanBaru(data?.user?.role);
   const { pendingSelesai, dismissSelesai, dismissAllSelesai } = useAduanSelesai(data?.user?.role);
@@ -385,7 +393,9 @@ export default function DashboardPage() {
                     : currentHeader.title}
                 </h1>
                 <p className="text-[11.5px] text-fg-3 truncate mt-0.5">
-                  {currentHeader.subtitle}
+                  {activeSection === "settings" && !isSuper
+                    ? "SLA operasional, petugas WA, dan akun cabang"
+                    : currentHeader.subtitle}
                 </p>
               </div>
             </div>
@@ -498,7 +508,7 @@ export default function DashboardPage() {
               branches={data.branches || []}
               onOpenTicket={(id) => setActiveTicket({ id, tab: "ringkasan" })}
             />
-          ) : activeSection === "medsos" && data ? (
+          ) : activeSection === "medsos" && data && isSuper ? (
             <MedsosCenterView user={data.user} onChanged={fetchMedsosCount} />
           ) : data ? (
             <OperationalViews

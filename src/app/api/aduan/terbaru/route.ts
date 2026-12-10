@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 const ELIGIBLE_ROLES: Role[] = [
   Role.ADMIN_PUSAT,
   Role.SUPER_ADMIN,
+  Role.KEPALA_BAGIAN,
   Role.ADMIN_CABANG,
 ];
 

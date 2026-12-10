@@ -20,7 +20,7 @@ export interface AduanSelesaiItem {
 
 const POLL_INTERVAL = 12_000;
 const CHANNEL_NAME = "siaga-aduan-selesai";
-const ELIGIBLE_ROLES = ["ADMIN_PUSAT", "SUPER_ADMIN", "ADMIN_CABANG", "DIREKSI"];
+const ELIGIBLE_ROLES = ["ADMIN_PUSAT", "SUPER_ADMIN", "KEPALA_BAGIAN", "ADMIN_CABANG", "DIREKSI"];
 
 export function useAduanSelesai(userRole?: string) {
   const [pendingSelesai, setPendingSelesai] = useState<AduanSelesaiItem[]>([]);

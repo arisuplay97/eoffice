@@ -18,7 +18,7 @@ export interface AduanBaru {
 
 const POLL_INTERVAL = 10_000; // 10 seconds
 const CHANNEL_NAME = "siaga-aduan-baru";
-const ELIGIBLE_ROLES = ["ADMIN_PUSAT", "SUPER_ADMIN", "ADMIN_CABANG"];
+const ELIGIBLE_ROLES = ["ADMIN_PUSAT", "SUPER_ADMIN", "KEPALA_BAGIAN", "ADMIN_CABANG"];
 
 /**
  * Smart Polling Hook (sesuai PRD V12 baseline diffing):

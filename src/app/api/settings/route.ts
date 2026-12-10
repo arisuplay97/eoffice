@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession, canManageSettings, revokeUserSessions } from "@/lib/auth";
+import { getSession, canManageSettings, isSuperRole, HUBLANG_ROLE, revokeUserSessions } from "@/lib/auth";
+import { Role } from "@prisma/client";
 import {
   DEFAULT_RUNTIME_SETTINGS,
   getAllRuntimeSettings,
@@ -19,6 +20,10 @@ import {
 import { getMetaConfig } from "@/lib/meta-omnichannel";
 
 export const dynamic = "force-dynamic";
+
+/** Kunci yang hanya boleh diubah Admin Pusat (integrasi, AI, Medsos Center). */
+const SUPER_ONLY_KEY = /^(MEDSOS_|META_|AI_|GEMINI|FACEBOOK|INSTAGRAM|KIRIMIN|FCM_|BILLING)/i;
+const ROLE_AKUN_BARU: Role[] = [Role.ADMIN_CABANG, HUBLANG_ROLE, Role.DIREKSI, Role.ADMIN_PUSAT];
 
 export async function GET() {
   try {
@@ -40,6 +45,7 @@ export async function GET() {
       prisma.systemSetting.findMany({ orderBy: { key: "asc" } }),
       isAdmin
         ? prisma.user.findMany({
+            where: isSuperRole(user.role) ? {} : { role: Role.ADMIN_CABANG },
             include: { cabang: true },
             orderBy: { username: "asc" },
           })
@@ -113,6 +119,67 @@ export async function POST(req: NextRequest) {
 
     const body = (await req.json()) as Record<string, unknown>;
     const action = String(body.action || "");
+    const isSuper = isSuperRole(user.role);
+    const DENIED_SUPER = NextResponse.json(
+      { ok: false, error: "Hanya Administrator Pusat yang berhak melakukan ini." },
+      { status: 403 }
+    );
+
+    // Hublang hanya boleh mengelola akun cabang; akun pusat/direksi khusus Admin Pusat.
+    if (["reset_pin", "rename_user", "toggle_user"].includes(action) && !isSuper) {
+      const target = await prisma.user.findUnique({
+        where: { id: String(body.userId || "") },
+        select: { role: true },
+      });
+      if (!target || target.role !== Role.ADMIN_CABANG) return DENIED_SUPER;
+    }
+
+    if (action === "create_user") {
+      if (!isSuper) return DENIED_SUPER;
+      const username = String(body.username || "").trim().toLowerCase();
+      const nama = String(body.nama || "").trim().slice(0, 80);
+      const role = String(body.role || "") as Role;
+      const cabangId = String(body.cabangId || "");
+      const pin = String(body.pin || "").trim();
+      if (!/^[a-z0-9_.]{3,30}$/.test(username)) {
+        return NextResponse.json(
+          { ok: false, error: "Username 3–30 karakter: huruf kecil, angka, titik, atau garis bawah." },
+          { status: 400 }
+        );
+      }
+      if (nama.length < 3) {
+        return NextResponse.json({ ok: false, error: "Nama akun minimal 3 karakter." }, { status: 400 });
+      }
+      if (!ROLE_AKUN_BARU.includes(role)) {
+        return NextResponse.json({ ok: false, error: "Peran akun tidak valid." }, { status: 400 });
+      }
+      if (!/^\d{6,12}$/.test(pin)) {
+        return NextResponse.json({ ok: false, error: "PIN harus berupa 6–12 digit angka." }, { status: 400 });
+      }
+      if (role === Role.ADMIN_CABANG) {
+        const cabang = cabangId ? await prisma.cabang.findUnique({ where: { id: cabangId } }) : null;
+        if (!cabang) {
+          return NextResponse.json({ ok: false, error: "Pilih cabang untuk akun Staf Cabang." }, { status: 400 });
+        }
+      }
+      const ada = await prisma.user.findFirst({ where: { username: { equals: username, mode: "insensitive" } } });
+      if (ada) {
+        return NextResponse.json({ ok: false, error: `Username ${username} sudah dipakai.` }, { status: 400 });
+      }
+      const hash = await hashPasswordOrPin(pin);
+      await prisma.user.create({
+        data: {
+          username,
+          nama,
+          role,
+          cabangId: role === Role.ADMIN_CABANG ? cabangId : null,
+          password: hash,
+          pin: hash,
+          aktif: true,
+        },
+      });
+      return NextResponse.json({ ok: true, message: `Akun ${username} berhasil dibuat.` });
+    }
 
     if (action === "update_setting") {
       const key = String(body.key || "").trim();
@@ -120,6 +187,7 @@ export async function POST(req: NextRequest) {
       if (!key) {
         return NextResponse.json({ ok: false, error: "Key pengaturan wajib diisi." }, { status: 400 });
       }
+      if (!isSuper && (isSensitiveSettingKey(key) || SUPER_ONLY_KEY.test(key))) return DENIED_SUPER;
       const valueToStore = isSensitiveSettingKey(key)
         ? key.endsWith("_HASH")
           ? hashTokenSha256(rawValue)
@@ -133,6 +201,7 @@ export async function POST(req: NextRequest) {
       const entries = Object.entries(body.settings as Record<string, unknown>);
       for (const [k, v] of entries) {
         if (!k || isSensitiveSettingKey(k)) continue; // Protect secrets from accidental overwrite
+        if (!isSuper && SUPER_ONLY_KEY.test(k)) continue;
         await upsertRuntimeSetting(k, String(v ?? "").trim());
       }
       return NextResponse.json({ ok: true, message: "Pengaturan sistem berhasil disimpan." });
@@ -149,6 +218,16 @@ export async function POST(req: NextRequest) {
       await prisma.user.update({ where: { id: userId }, data: { pin: hashedPin } });
       await revokeUserSessions(userId);
       return NextResponse.json({ ok: true, message: "PIN akun berhasil diubah & di-hash dengan bcrypt." });
+    }
+
+    if (action === "rename_user") {
+      const userId = String(body.userId || "");
+      const nama = String(body.nama || "").trim().slice(0, 80);
+      if (!userId || nama.length < 3) {
+        return NextResponse.json({ ok: false, error: "Nama akun minimal 3 karakter." }, { status: 400 });
+      }
+      await prisma.user.update({ where: { id: userId }, data: { nama } });
+      return NextResponse.json({ ok: true, message: `Nama akun diubah menjadi ${nama}.` });
     }
 
     if (action === "toggle_user") {
@@ -262,7 +341,26 @@ export async function POST(req: NextRequest) {
       }
       const dataToUpdate: Record<string, unknown> = {};
       if (body.nama) dataToUpdate.nama = String(body.nama).trim();
-      if (body.noHp) dataToUpdate.noHp = normalizePhone(String(body.noHp)) || String(body.noHp).replace(/[^0-9]/g, "");
+      if (body.noHp) {
+        const v = phoneLookupVariants(String(body.noHp));
+        const cleanPhone = normalizePhone(String(body.noHp)) || String(body.noHp).replace(/[^0-9]/g, "");
+        if (cleanPhone.length < 9) {
+          return NextResponse.json({ ok: false, error: "Nomor WhatsApp tidak valid." }, { status: 400 });
+        }
+        const dipakai = await prisma.petugas.findFirst({
+          where: {
+            id: { not: petugasId },
+            OR: [{ noHp: v.normalized }, { noHp: v.localZero }, { noHp: cleanPhone }],
+          },
+        });
+        if (dipakai) {
+          return NextResponse.json(
+            { ok: false, error: `Nomor WhatsApp ${cleanPhone} sudah terdaftar atas nama ${dipakai.nama}.` },
+            { status: 400 }
+          );
+        }
+        dataToUpdate.noHp = cleanPhone;
+      }
       if (body.role) dataToUpdate.role = String(body.role).trim();
       if (body.cabangId) dataToUpdate.cabangId = String(body.cabangId);
       if (body.notifAduanBaru !== undefined) dataToUpdate.notifAduanBaru = Boolean(body.notifAduanBaru);

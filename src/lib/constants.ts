@@ -102,7 +102,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   [Role.PETUGAS]: "Petugas Lapangan",
   [Role.SUPER_ADMIN]: "Super Admin",
   [Role.SEKRETARIAT]: "Sekretariat",
-  [Role.KEPALA_BAGIAN]: "Kepala Bagian",
+  [Role.KEPALA_BAGIAN]: "Hublang",
   [Role.STAF]: "Staf",
   [Role.VIEWER]: "Viewer",
 };

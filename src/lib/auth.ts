@@ -106,7 +106,7 @@ export async function getSession(): Promise<SessionUser | null> {
           role: row.role,
           cabangId: row.cabangId ?? null,
           cabangNama: row.cabang?.nama ?? null,
-          canSeeAll: row.role === Role.ADMIN_PUSAT || row.role === Role.DIREKSI || row.role === Role.SUPER_ADMIN,
+          canSeeAll: canSeeAllBranches(row.role),
         }
       : null;
   if (sessionCache.size > 500) sessionCache.clear();
@@ -128,8 +128,21 @@ export async function requireSession(): Promise<SessionUser> {
 
 export const SESSION_COOKIE = COOKIE_NAME;
 
-export function isAdminRole(role: Role): boolean {
+/** Peran Hublang memakai slot KEPALA_BAGIAN agar struktur database tidak berubah. */
+export const HUBLANG_ROLE = Role.KEPALA_BAGIAN;
+
+/** Admin Pusat/Super Admin saja: Medsos Center, Integrasi API, Otomatisasi, kelola akun pusat. */
+export function isSuperRole(role: Role): boolean {
   return role === Role.ADMIN_PUSAT || role === Role.SUPER_ADMIN;
+}
+
+/** Admin operasional: Admin Pusat, Super Admin, dan Hublang. */
+export function isAdminRole(role: Role): boolean {
+  return isSuperRole(role) || role === HUBLANG_ROLE;
+}
+
+export function canSeeAllBranches(role: Role): boolean {
+  return isAdminRole(role) || role === Role.DIREKSI;
 }
 
 export function canManageSettings(role: Role): boolean {
@@ -137,7 +150,7 @@ export function canManageSettings(role: Role): boolean {
 }
 
 export function canManageIntegrations(role: Role): boolean {
-  return isAdminRole(role);
+  return isSuperRole(role);
 }
 
 export function canReassignBranch(role: Role): boolean {

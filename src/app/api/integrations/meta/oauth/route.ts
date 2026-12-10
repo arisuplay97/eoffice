@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";
-import { getSession, canManageSettings } from "@/lib/auth";
+import { getSession, canManageIntegrations } from "@/lib/auth";
 import {
   connectMetaPage,
   getMetaConfig,
@@ -55,7 +55,7 @@ async function graphGet(path: string, params: Record<string, string>) {
  */
 export async function GET(req: NextRequest) {
   const user = await getSession();
-  if (!user || !canManageSettings(user.role)) {
+  if (!user || !canManageIntegrations(user.role)) {
     return NextResponse.json({ ok: false, error: "Khusus Administrator Pusat." }, { status: 403 });
   }
 

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getSession, canManageSettings } from "@/lib/auth";
+import { getSession, canManageIntegrations } from "@/lib/auth";
 import { callSharedAi, getAiConfig, isAllowedAiBaseUrl, saveAiConfig } from "@/lib/ai";
 
 export const dynamic = "force-dynamic";
@@ -24,13 +24,13 @@ async function publicConfig() {
 export async function GET() {
   const user = await getSession();
   if (!user) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  if (!canManageSettings(user.role)) return NextResponse.json(DENIED, { status: 403 });
+  if (!canManageIntegrations(user.role)) return NextResponse.json(DENIED, { status: 403 });
   return NextResponse.json({ ok: true, config: await publicConfig() });
 }
 
 export async function POST(req: NextRequest) {
   const user = await getSession();
-  if (!user || !canManageSettings(user.role)) return NextResponse.json(DENIED, { status: 403 });
+  if (!user || !canManageIntegrations(user.role)) return NextResponse.json(DENIED, { status: 403 });
 
   try {
     const body = (await req.json()) as Record<string, unknown>;

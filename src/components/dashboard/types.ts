@@ -7,6 +7,8 @@ export interface DashboardUser {
   cabangNama: string | null;
   canSeeAll: boolean;
   isAdmin: boolean;
+  /** Admin Pusat/Super Admin (bukan Hublang). */
+  isSuper?: boolean;
 }
 
 export interface DashboardTicketRow {

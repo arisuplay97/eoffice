@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession, isAdminRole } from "@/lib/auth";
+import { getSession, isSuperRole } from "@/lib/auth";
 import { getAllRuntimeSettings, upsertRuntimeSetting } from "@/lib/settings";
 import {
   balasKomentar,
@@ -25,7 +25,7 @@ const SUMBER_GRUP: Record<string, string[]> = {
 async function requireAdmin() {
   const user = await getSession();
   if (!user) return { error: NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 }) };
-  if (!isAdminRole(user.role)) {
+  if (!isSuperRole(user.role)) {
     return { error: NextResponse.json({ ok: false, error: "Hanya admin pusat." }, { status: 403 }) };
   }
   return { user };

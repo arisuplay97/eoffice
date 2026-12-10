@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ONLINE_WINDOW_MS } from "@/lib/presence";
-import { getSession, isAdminRole } from "@/lib/auth";
+import { getSession, isAdminRole, isSuperRole } from "@/lib/auth";
 import {
   calculateSlaInfo,
   formatDurasi,
@@ -873,6 +873,7 @@ export async function GET(req: NextRequest) {
         cabangNama: user.cabangNama,
         canSeeAll: user.canSeeAll,
         isAdmin,
+        isSuper: isSuperRole(user.role),
       },
       kpis: {
         totalConversations: {

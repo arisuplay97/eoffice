@@ -66,8 +66,9 @@ const SUMBER_BADGE: Record<string, string> = {
   LANGSUNG: "bg-amber-500/12 text-amber-500 border-amber-500/20",
 };
 
-export function OperationalViews({
-  section,
+export function OperationalViews(props: OperationalViewsProps) {
+  const {
+    section,
   data,
   searchQuery,
   initialStatusFilter,
@@ -76,8 +77,8 @@ export function OperationalViews({
   selesaiPeriod,
   onSelesaiPeriodChange,
   onOpenTicket,
-  onRefreshDashboard,
-}: OperationalViewsProps) {
+    onRefreshDashboard,
+  } = props;
   const [tableTab, setTableTab] = useState<"semua" | "fokus" | "terbaru" | "selesai">(
     initialStatusFilter === "SELESAI" ? "selesai" : "semua"
   );
@@ -115,6 +116,8 @@ export function OperationalViews({
     Boolean(data.user.isAdmin) ||
     data.user.role === "ADMIN_PUSAT" ||
     data.user.role === "SUPER_ADMIN";
+  // Hublang: admin operasional tanpa Integrasi API, Otomatisasi SLA, dan Medsos Center.
+  const isSuper = data.user.role === "ADMIN_PUSAT" || data.user.role === "SUPER_ADMIN";
 
   const [hasAppSecret, setHasAppSecret] = useState(false);
   const [pendingPages, setPendingPages] = useState<
@@ -136,7 +139,7 @@ export function OperationalViews({
   }, [section]);
 
   useEffect(() => {
-    if (section !== "integrations" || !isAdmin) return;
+    if (section !== "integrations" || !isSuper) return;
     setMetaLoading(true);
     fetch("/api/integrations/meta")
       .then((r) => r.json())
@@ -164,7 +167,7 @@ export function OperationalViews({
       })
       .catch(() => {})
       .finally(() => setMetaLoading(false));
-  }, [section, isAdmin]);
+  }, [section, isSuper]);
 
   const handleGenerateVerifyToken = async () => {
     setMetaSaving(true);
@@ -332,7 +335,19 @@ export function OperationalViews({
   }
 
   if (section === "settings") {
-    return <SettingsView isAdmin={isAdmin} onUpdated={onRefreshDashboard} />;
+    return (
+      <SettingsView
+        isAdmin={isAdmin}
+        isSuper={isSuper}
+        onUpdated={onRefreshDashboard}
+        initialTab={
+          typeof window !== "undefined" && new URLSearchParams(window.location.search).get("meta_oauth")
+            ? "integrations"
+            : undefined
+        }
+        extra={isSuper ? (key) => <OperationalViews key={key} {...props} section={key} /> : undefined}
+      />
+    );
   }
 
   if (section === "announcements") {
@@ -341,7 +356,7 @@ export function OperationalViews({
 
   // INTEGRATIONS & AUTOMATION (ADMIN ONLY — Stripe Developer Dashboard Aesthetic)
   if (section === "integrations" || section === "automation") {
-    if (!isAdmin) {
+    if (!isSuper) {
       return (
         <div className="card p-12 text-center space-y-2">
           <Lock className="w-7 h-7 text-fg-3 mx-auto" />
@@ -753,7 +768,7 @@ export function OperationalViews({
           </div>
         )}
 
-        {section === "integrations" && isAdmin && <AiIntegrationCard />}
+        {section === "integrations" && isSuper && <AiIntegrationCard />}
 
         <div className="card p-5 space-y-4">
           <div>

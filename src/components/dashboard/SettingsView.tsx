@@ -3,17 +3,21 @@
 import React, { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  Bot,
   CheckCircle2,
   Clock,
   KeyRound,
   Loader2,
   Lock,
   Megaphone,
+  Pencil,
+  Plug,
   Plus,
   Save,
   Smartphone,
   Trash2,
   Users,
+  X,
 } from "lucide-react";
 import {
   ConfirmDialog,
@@ -21,15 +25,30 @@ import {
   ToggleSwitch,
 } from "@/components/ui/Controls";
 
+const ROLE_NAMA: Record<string, string> = {
+  ADMIN_PUSAT: "Admin Pusat",
+  SUPER_ADMIN: "Super Admin",
+  KEPALA_BAGIAN: "Hublang",
+  ADMIN_CABANG: "Staf Cabang",
+  DIREKSI: "Direksi",
+};
+
 interface SettingsViewProps {
   isAdmin: boolean;
+  /** Admin Pusat/Super Admin: boleh menambah akun dan mengelola akun pusat. */
+  isSuper?: boolean;
   onUpdated?: () => void;
   /** Tampilkan satu bagian saja tanpa navigasi kiri (dipakai menu Pengumuman). */
   only?: "pengumuman";
+  /** Isi bagian Integrasi API dan Otomatisasi SLA (dirender oleh OperationalViews). */
+  extra?: (key: "integrations" | "automation") => React.ReactNode;
+  initialTab?: "integrations";
 }
 
-export function SettingsView({ isAdmin, onUpdated, only }: SettingsViewProps) {
-  const [tab, setTab] = useState<"runtime" | "petugas" | "pengumuman" | "users">(only || "runtime");
+export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra, initialTab }: SettingsViewProps) {
+  const [tab, setTab] = useState<"runtime" | "petugas" | "pengumuman" | "users" | "integrations" | "automation">(
+    only || initialTab || "runtime"
+  );
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -58,6 +77,21 @@ export function SettingsView({ isAdmin, onUpdated, only }: SettingsViewProps) {
     id: string;
     nama: string;
     username: string;
+  } | null>(null);
+  const [editUser, setEditUser] = useState<{ id: string; username: string; nama: string } | null>(null);
+  const [newUser, setNewUser] = useState<{
+    username: string;
+    nama: string;
+    role: string;
+    cabangId: string;
+    pin: string;
+  } | null>(null);
+  const [editPetugas, setEditPetugas] = useState<{
+    id: string;
+    nama: string;
+    noHp: string;
+    role: string;
+    cabangId: string;
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<{
     kind: "petugas" | "announcement";
@@ -136,6 +170,12 @@ export function SettingsView({ isAdmin, onUpdated, only }: SettingsViewProps) {
     { key: "runtime" as const, label: "SLA & Operasional", desc: "Target SLA, jam kerja & batas spam", icon: Clock },
     { key: "petugas" as const, label: "Petugas Lapangan WA", desc: "Nomor WhatsApp teknisi cabang", icon: Smartphone },
     { key: "users" as const, label: "Akun & Keamanan", desc: "Kelola akun cabang & atur ulang PIN", icon: Users },
+    ...(extra
+      ? [
+          { key: "integrations" as const, label: "Integrasi API", desc: "Meta, WhatsApp, AI & webhook", icon: Plug },
+          { key: "automation" as const, label: "Otomatisasi SLA", desc: "Aturan prioritas & alur notifikasi", icon: Bot },
+        ]
+      : []),
   ];
 
   const isYnActive = (key: string) => (runtimeForm[key] || "YA").toUpperCase() === "YA";
@@ -196,7 +236,9 @@ export function SettingsView({ isAdmin, onUpdated, only }: SettingsViewProps) {
 
           {/* Right Content Canvas */}
           <div className={only ? "lg:col-span-12" : "lg:col-span-9"}>
-            {loading && !data ? (
+            {extra && (tab === "integrations" || tab === "automation") ? (
+              extra(tab)
+            ) : loading && !data ? (
               <div className="card p-6 space-y-3">
                 <div className="h-8 skeleton w-1/3" />
                 <div className="h-44 skeleton" />
@@ -378,7 +420,7 @@ export function SettingsView({ isAdmin, onUpdated, only }: SettingsViewProps) {
                               <th className="px-3 py-2.5">WhatsApp</th>
                               <th className="px-3 py-2.5">Cabang</th>
                               <th className="px-3 py-2.5">Status</th>
-                              <th className="px-4 py-2.5 text-right">Hapus</th>
+                              <th className="px-4 py-2.5 text-right">Aksi</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[color:var(--c-line)]">
@@ -403,9 +445,29 @@ export function SettingsView({ isAdmin, onUpdated, only }: SettingsViewProps) {
                                     }
                                   />
                                 </td>
-                                <td className="px-4 py-3 text-right">
+                                <td className="px-4 py-3 text-right whitespace-nowrap">
                                   <button
                                     type="button"
+                                    aria-label={`Edit ${p.nama}`}
+                                    title="Edit petugas"
+                                    onClick={() => {
+                                      setFeedback(null);
+                                      setEditPetugas({
+                                        id: p.id,
+                                        nama: p.nama || "",
+                                        noHp: p.noHp || "",
+                                        role: p.role || "",
+                                        cabangId: p.cabangId || p.cabang?.id || "",
+                                      });
+                                    }}
+                                    className="btn-ghost h-8 w-8 p-0 text-fg-3 hover:text-fg"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={`Hapus ${p.nama}`}
+                                    title="Hapus petugas"
                                     onClick={() =>
                                       setDeleteTarget({
                                         kind: "petugas",
@@ -601,21 +663,38 @@ export function SettingsView({ isAdmin, onUpdated, only }: SettingsViewProps) {
                 {/* 4. AKUN OPERATOR & KEAMANAN (Zero window.prompt!) */}
                 {tab === "users" && (
                   <div className="card overflow-hidden">
-                    <div className="px-5 py-4 border-b border-line">
-                      <h3 className="text-[13.5px] font-semibold text-fg">
-                        Akun Operator &amp; Cabang
-                      </h3>
-                      <p className="text-[11.5px] text-fg-3 mt-0.5">
-                        Seluruh PIN dan kata sandi tersimpan aman dengan hash bcrypt (cost 12).
-                      </p>
+                    <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="text-[13.5px] font-semibold text-fg">
+                          Akun Operator &amp; Cabang
+                        </h3>
+                        <p className="text-[11.5px] text-fg-3 mt-0.5">
+                          {isSuper
+                            ? "Seluruh PIN dan kata sandi tersimpan aman dengan hash bcrypt (cost 12)."
+                            : "Anda dapat mengelola akun cabang. Akun pusat dan direksi dikelola Admin Pusat."}
+                        </p>
+                      </div>
+                      {isSuper && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFeedback(null);
+                            setNewUser({ username: "", nama: "", role: "KEPALA_BAGIAN", cabangId: "", pin: "" });
+                          }}
+                          className="btn-solid h-9 px-3 text-[12px] whitespace-nowrap shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Tambah Akun
+                        </button>
+                      )}
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
                         <thead className="bg-surface-2/70 border-b border-line text-[10.5px] font-semibold uppercase tracking-wider text-fg-3">
                           <tr>
                             <th className="px-4 py-2.5">Akun</th>
-                            <th className="px-3 py-2.5">Unit Cabang</th>
-                            <th className="px-3 py-2.5">Login Terakhir</th>
+                            <th className="px-3 py-2.5">Peran &amp; Unit</th>
+                            <th className="hidden 2xl:table-cell px-3 py-2.5">Login Terakhir</th>
                             <th className="px-3 py-2.5">Status</th>
                             <th className="px-4 py-2.5 text-right">Keamanan</th>
                           </tr>
@@ -623,12 +702,15 @@ export function SettingsView({ isAdmin, onUpdated, only }: SettingsViewProps) {
                         <tbody className="divide-y divide-[color:var(--c-line)]">
                           {(data?.users || []).map((u: any) => (
                             <tr key={u.id} className="hover:bg-surface-2/40 transition-colors">
-                              <td className="px-4 py-3">
+                              <td className="px-4 py-3 min-w-[170px]">
                                 <div className="font-semibold text-fg">{u.nama}</div>
                                 <div className="text-[11px] text-fg-3 font-mono">@{u.username}</div>
                               </td>
-                              <td className="px-3 py-3 text-fg-2">{u.cabangNama}</td>
-                              <td className="px-3 py-3 text-fg-2 tabular">{u.lastLoginAt}</td>
+                              <td className="px-3 py-3">
+                                <div className="text-fg whitespace-nowrap">{ROLE_NAMA[u.role] || u.role}</div>
+                                <div className="text-[11px] text-fg-3">{u.cabangNama}</div>
+                              </td>
+                              <td className="hidden 2xl:table-cell px-3 py-3 text-fg-2 tabular">{u.lastLoginAt}</td>
                               <td className="px-3 py-3">
                                 <ToggleSwitch
                                   checked={Boolean(u.aktif)}
@@ -638,7 +720,15 @@ export function SettingsView({ isAdmin, onUpdated, only }: SettingsViewProps) {
                                   }
                                 />
                               </td>
-                              <td className="px-4 py-3 text-right">
+                              <td className="px-4 py-3 text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => { setFeedback(null); setEditUser({ id: u.id, username: u.username, nama: u.nama || "" }); }}
+                                  className="btn-outline h-8 px-3 text-[11.5px] whitespace-nowrap mr-2"
+                                >
+                                  <Pencil className="w-3.5 h-3.5 text-fg-2" />
+                                  Ubah Nama
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -685,6 +775,180 @@ export function SettingsView({ isAdmin, onUpdated, only }: SettingsViewProps) {
         onClose={() => setPinTarget(null)}
       />
 
+      {editUser && (
+        <EditDialog
+          title="Ubah Nama Akun"
+          subtitle={`@${editUser.username} · username login tidak berubah`}
+          saving={saving}
+          error={feedback?.type === "err" ? feedback.text : ""}
+          onClose={() => setEditUser(null)}
+          onSubmit={async () => {
+            const ok = await postAction({ action: "rename_user", userId: editUser.id, nama: editUser.nama });
+            if (ok) setEditUser(null);
+          }}
+        >
+          <div>
+            <label className="label">Nama Akun</label>
+            <input
+              autoFocus
+              type="text"
+              maxLength={80}
+              value={editUser.nama}
+              onChange={(e) => setEditUser({ ...editUser, nama: e.target.value })}
+              className="field h-10"
+            />
+          </div>
+        </EditDialog>
+      )}
+
+      {newUser && (
+        <EditDialog
+          title="Tambah Akun"
+          subtitle="Akun langsung aktif dan bisa login dengan username dan PIN ini"
+          saving={saving}
+          error={feedback?.type === "err" ? feedback.text : ""}
+          onClose={() => setNewUser(null)}
+          onSubmit={async () => {
+            const ok = await postAction({ action: "create_user", ...newUser });
+            if (ok) setNewUser(null);
+          }}
+        >
+          <div>
+            <label className="label">Peran</label>
+            <select
+              value={newUser.role}
+              onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
+              className="field h-10"
+            >
+              <option value="KEPALA_BAGIAN">Hublang — semua menu kecuali Medsos Center, Integrasi API, Otomatisasi SLA</option>
+              <option value="ADMIN_CABANG">Staf Cabang — hanya aduan cabangnya</option>
+              <option value="DIREKSI">Direksi — melihat semua cabang</option>
+              <option value="ADMIN_PUSAT">Admin Pusat — akses penuh</option>
+            </select>
+          </div>
+          <div>
+            <label className="label">Nama Akun</label>
+            <input
+              autoFocus
+              type="text"
+              maxLength={80}
+              placeholder="Contoh: Hubungan Langganan"
+              value={newUser.nama}
+              onChange={(e) => setNewUser({ ...newUser, nama: e.target.value })}
+              className="field h-10"
+            />
+          </div>
+          <div>
+            <label className="label">Username Login</label>
+            <input
+              type="text"
+              maxLength={30}
+              autoComplete="off"
+              placeholder="Contoh: hublang"
+              value={newUser.username}
+              onChange={(e) =>
+                setNewUser({ ...newUser, username: e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, "") })
+              }
+              className="field h-10 font-mono"
+            />
+          </div>
+          {newUser.role === "ADMIN_CABANG" && (
+            <div>
+              <label className="label">Cabang</label>
+              <select
+                value={newUser.cabangId}
+                onChange={(e) => setNewUser({ ...newUser, cabangId: e.target.value })}
+                className="field h-10"
+              >
+                <option value="">Pilih cabang…</option>
+                {(data?.branches || []).map((b: any) => (
+                  <option key={b.id} value={b.id}>
+                    {b.nama}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div>
+            <label className="label">PIN (6–12 digit angka)</label>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={12}
+              autoComplete="new-password"
+              value={newUser.pin}
+              onChange={(e) => setNewUser({ ...newUser, pin: e.target.value.replace(/[^0-9]/g, "") })}
+              className="field h-10 font-mono"
+            />
+          </div>
+        </EditDialog>
+      )}
+
+      {editPetugas && (
+        <EditDialog
+          title="Edit Petugas Lapangan"
+          subtitle="Perubahan nomor langsung berlaku untuk notifikasi WhatsApp"
+          saving={saving}
+          error={feedback?.type === "err" ? feedback.text : ""}
+          onClose={() => setEditPetugas(null)}
+          onSubmit={async () => {
+            const ok = await postAction({
+              action: "update_petugas",
+              petugasId: editPetugas.id,
+              nama: editPetugas.nama,
+              noHp: editPetugas.noHp,
+              role: editPetugas.role,
+              cabangId: editPetugas.cabangId,
+            });
+            if (ok) setEditPetugas(null);
+          }}
+        >
+          <div>
+            <label className="label">Nama Petugas</label>
+            <input
+              autoFocus
+              type="text"
+              value={editPetugas.nama}
+              onChange={(e) => setEditPetugas({ ...editPetugas, nama: e.target.value })}
+              className="field h-10"
+            />
+          </div>
+          <div>
+            <label className="label">No. WhatsApp</label>
+            <input
+              type="text"
+              inputMode="tel"
+              value={editPetugas.noHp}
+              onChange={(e) => setEditPetugas({ ...editPetugas, noHp: e.target.value })}
+              className="field h-10 font-mono"
+            />
+          </div>
+          <div>
+            <label className="label">Peran / Jabatan</label>
+            <input
+              type="text"
+              value={editPetugas.role}
+              onChange={(e) => setEditPetugas({ ...editPetugas, role: e.target.value })}
+              className="field h-10"
+            />
+          </div>
+          <div>
+            <label className="label">Cabang</label>
+            <select
+              value={editPetugas.cabangId}
+              onChange={(e) => setEditPetugas({ ...editPetugas, cabangId: e.target.value })}
+              className="field h-10"
+            >
+              {(data?.branches || []).map((b: any) => (
+                <option key={b.id} value={b.id}>
+                  {b.nama}
+                </option>
+              ))}
+            </select>
+          </div>
+        </EditDialog>
+      )}
+
       {/* Confirm Delete Modal */}
       <ConfirmDialog
         open={Boolean(deleteTarget)}
@@ -708,5 +972,65 @@ export function SettingsView({ isAdmin, onUpdated, only }: SettingsViewProps) {
         onCancel={() => setDeleteTarget(null)}
       />
     </>
+  );
+}
+
+function EditDialog({
+  title,
+  subtitle,
+  saving,
+  error,
+  onClose,
+  onSubmit,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  saving: boolean;
+  error?: string;
+  onClose: () => void;
+  onSubmit: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+      <div className="fixed inset-0 bg-black/60 backdrop-blur-[2px]" onClick={() => !saving && onClose()} />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="relative z-10 w-full max-w-sm overflow-hidden rounded-xl border border-line-strong bg-surface shadow-pop"
+      >
+        <div className="flex items-center justify-between border-b border-line px-5 py-4">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold leading-tight text-fg">{title}</h3>
+            <p className="mt-0.5 truncate text-[11px] text-fg-3">{subtitle}</p>
+          </div>
+          <button type="button" onClick={onClose} className="btn-ghost h-7 w-7 p-0" aria-label="Tutup">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSubmit();
+          }}
+        >
+          <div className="space-y-3 p-5">
+            {children}
+            {error && <p className="text-[11.5px] font-medium text-rose-500">{error}</p>}
+          </div>
+          <div className="flex items-center justify-end gap-2 border-t border-line bg-surface-2/60 px-5 py-3">
+            <button type="button" disabled={saving} onClick={onClose} className="btn-outline h-8 px-3.5">
+              Batal
+            </button>
+            <button type="submit" disabled={saving} className="btn-solid h-8 px-4">
+              {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Simpan
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }

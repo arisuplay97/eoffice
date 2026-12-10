@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getSession, canManageSettings } from "@/lib/auth";
+import { getSession, canManageIntegrations } from "@/lib/auth";
 import {
   connectMetaPage,
   getMetaConfig,
@@ -24,7 +24,7 @@ function maskSecret(val: string) {
 export async function GET() {
   const user = await getSession();
   if (!user) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-  if (!canManageSettings(user.role)) {
+  if (!canManageIntegrations(user.role)) {
     return NextResponse.json(
       { ok: false, error: "Integrasi API khusus Administrator Pusat." },
       { status: 403 }
@@ -70,7 +70,7 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const user = await getSession();
-  if (!user || !canManageSettings(user.role)) {
+  if (!user || !canManageIntegrations(user.role)) {
     return NextResponse.json(
       { ok: false, error: "Hanya Administrator Pusat yang dapat mengelola integrasi Meta." },
       { status: 403 }
