@@ -195,8 +195,9 @@ export default function TvModePage() {
       <div className="tv-glow pointer-events-none absolute inset-x-0 top-0 h-[46vh]" aria-hidden />
       <header className="tv-rise relative flex shrink-0 items-center justify-between gap-6">
         <div className="flex min-w-0 items-center gap-4">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-black/5">
-            <Image src="/logo.png" alt="" width={38} height={38} className="h-[38px] w-[38px] object-contain" priority />
+          <span className="flex h-16 shrink-0 items-center justify-center 2xl:h-[72px]">
+            <Image src="/logo.png" alt="" width={50} height={72} className="h-full w-auto object-contain dark:hidden" priority />
+            <Image src="/logo-white.png" alt="" width={47} height={72} className="hidden h-full w-auto object-contain dark:block" priority />
           </span>
           <div className="min-w-0">
             <h1 className="truncate text-[20px] font-semibold leading-tight tracking-tight 2xl:text-[24px]">SIAGA TIARA</h1>
