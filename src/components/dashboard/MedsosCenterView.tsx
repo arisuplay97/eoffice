@@ -243,6 +243,7 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
   const [sumber, setSumber] = useState("SEMUA");
   const [sentimen, setSentimen] = useState("SEMUA");
   const [status, setStatus] = useState("BARU");
+  const [periode, setPeriode] = useState("90");
   const [halaman, setHalaman] = useState(1);
   const daftarRef = useRef<HTMLElement | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -261,6 +262,7 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
       const qs = new URLSearchParams();
       if (sumber !== "SEMUA") qs.set("sumber", sumber);
       if (sentimen !== "SEMUA") qs.set("sentimen", sentimen);
+      qs.set("hari", periode);
       if (status !== "SEMUA") qs.set("status", status);
       const res = await fetch(`/api/medsos?${qs.toString()}`, { cache: "no-store" });
       const d = await res.json();
@@ -272,7 +274,7 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
     } finally {
       setLoading(false);
     }
-  }, [sumber, sentimen, status]);
+  }, [sumber, sentimen, status, periode]);
 
   useEffect(() => {
     load();
@@ -328,7 +330,7 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
   const [autoDone, setAutoDone] = useState(false);
   useEffect(() => {
     setHalaman(1);
-  }, [sumber, sentimen, status]);
+  }, [sumber, sentimen, status, periode]);
   useEffect(() => {
     if (!data || autoDone) return;
     setAutoDone(true);
@@ -918,6 +920,11 @@ export function MedsosCenterView({ user, onChanged }: MedsosCenterViewProps) {
             ))}
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <select aria-label="Saring periode" className="field h-8 w-auto py-0 text-[12px]" value={periode} onChange={(e) => setPeriode(e.target.value)}>
+              <option value="7">7 hari terakhir</option>
+              <option value="30">30 hari terakhir</option>
+              <option value="90">90 hari terakhir</option>
+            </select>
             <select aria-label="Saring sentimen" className="field h-8 w-auto py-0 text-[12px]" value={sentimen} onChange={(e) => setSentimen(e.target.value)}>
               <option value="SEMUA">Semua sentimen</option>
               <option value="NEGATIF">Negatif</option>
