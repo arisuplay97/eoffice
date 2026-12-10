@@ -38,7 +38,9 @@ export async function GET(req: NextRequest) {
 
     const sp = req.nextUrl.searchParams;
     if (sp.get("count") === "1") {
-      const baru = await prisma.medsosMention.count({ where: { status: "BARU", sentimen: "NEGATIF" } });
+      const baru = await prisma.medsosMention.count({
+        where: { status: "BARU", sentimen: "NEGATIF", publishedAt: { gte: new Date(Date.now() - 90 * 86400000) } },
+      });
       return NextResponse.json({ ok: true, baru });
     }
 
@@ -56,6 +58,9 @@ export async function GET(req: NextRequest) {
     const d7 = new Date(now - 30 * 86400000);
     const d14 = new Date(now - 60 * 86400000);
     const aktif = { status: { not: "DIABAIKAN" } };
+    // Daftar dan kartu Direksi hanya menampilkan sebutan 3 bulan terakhir; yang lebih lama tetap tersimpan.
+    const d90 = new Date(now - 90 * 86400000);
+    where.publishedAt = { gte: d90 };
 
     const [items, mingguIni, mingguLalu, harian, perluTindak, kandidatSorotan, direksi, komentar, belumAi] = await Promise.all([
       prisma.medsosMention.findMany({
@@ -76,14 +81,14 @@ export async function GET(req: NextRequest) {
         where: { ...aktif, publishedAt: { gte: d7 } },
         select: { sentimen: true, publishedAt: true },
       }),
-      prisma.medsosMention.count({ where: { status: "BARU", sentimen: "NEGATIF" } }),
+      prisma.medsosMention.count({ where: { status: "BARU", sentimen: "NEGATIF", publishedAt: { gte: d90 } } }),
       prisma.medsosMention.findMany({
         where: { ...aktif, sumber: "BERITA", gambar: { not: null }, publishedAt: { gte: d7 } },
         orderBy: { publishedAt: "desc" },
         take: 12,
       }),
       prisma.medsosMention.findMany({
-        where: { ...aktif, tentangDireksi: true },
+        where: { ...aktif, tentangDireksi: true, publishedAt: { gte: d90 } },
         orderBy: { publishedAt: "desc" },
         take: 4,
       }),
