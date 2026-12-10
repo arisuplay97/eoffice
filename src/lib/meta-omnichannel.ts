@@ -1,6 +1,6 @@
 import { markChatWaiting } from "@/lib/chat-sla";
 import crypto from "node:crypto";
-import { SumberAduan } from "@prisma/client";
+import { StatusAduan, SumberAduan } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAllRuntimeSettings, getRuntimeSettingNumber, upsertRuntimeSetting } from "@/lib/settings";
 import {
@@ -11,6 +11,7 @@ import {
 } from "@/lib/crypto";
 import { checkAndMarkDedup, isBlockedKey, setBlockKey } from "@/lib/rate-limit";
 import { createAduan } from "@/lib/aduan-service";
+import { extractCoordinatesFromText } from "@/lib/aduan-rules";
 import { buildTrackingUrl } from "@/lib/tracking";
 
 /**
@@ -39,7 +40,108 @@ async function findCabangInText(text: string) {
   return candidates.find((x) => lower.includes(` ${x.name} `))?.c || null;
 }
 
+const KATA_KELUHAN = /\b(air|pipa|bocor|mati|keruh|kotor|bau|meter|meteran|tekanan|mampet|macet|kecil|mengalir|rembes)\b/i;
+
+/**
+ * Membaca balasan pelanggan atas templat "Minta Data Pelanggan", dengan label ("Nama: …") maupun
+ * tanpa label (satu isian per baris, urut seperti templat). No pelanggan, No HP, dan kecamatan dibaca terpisah.
+ */
+function parseBalasanFormAduan(text: string, namaCabang: string[]) {
+  const lines = text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const out = { nama: "", keterangan: "", lokasiDetail: "" };
+  const berlabel = lines.map((l) => l.match(/^([a-z][a-z .()/]{1,30}?)\s*[:=]\s*(.*)$/i));
+  if (berlabel.some(Boolean)) {
+    for (const m of berlabel) {
+      if (!m || !m[2].trim()) continue;
+      const label = m[1].toLowerCase();
+      const value = m[2].trim();
+      if (/pelanggan|sambungan|\bsr\b|\bhp\b|whatsapp|\bwa\b|telp|kecamatan|cabang|wilayah/.test(label)) continue;
+      if (/nama/.test(label)) out.nama = value.slice(0, 60);
+      else if (/alamat|lokasi|patokan/.test(label)) out.lokasiDetail = value.slice(0, 180);
+      else if (/keluhan|keterangan|laporan|gangguan/.test(label)) out.keterangan = value.slice(0, 220);
+    }
+    return out.keterangan ? out : null;
+  }
+  if (lines.length < 3) return null;
+  const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const cabangSet = new Set(namaCabang.map(norm).filter(Boolean));
+  const isi = lines.filter(
+    (l) => /[a-z]/i.test(l) && !cabangSet.has(norm(l).replace(/^(cabang|kecamatan|kec)\s+/, ""))
+  );
+  const pertama = isi[0] || "";
+  const adaNama =
+    isi.length >= 2 && pertama.length <= 40 && !/\d/.test(pertama) && pertama.split(/\s+/).length <= 4 && !KATA_KELUHAN.test(pertama);
+  const sisa = adaNama ? isi.slice(1) : isi;
+  if (!sisa.length) return null;
+  // Urutan templat: alamat dulu, keluhan terakhir; baris yang memuat kata gangguan dianggap keluhan.
+  let idx = sisa.findIndex((l) => KATA_KELUHAN.test(l));
+  if (idx < 0) idx = sisa.length - 1;
+  out.nama = adaNama ? pertama : "";
+  out.keterangan = sisa[idx].slice(0, 220);
+  out.lokasiDetail = sisa.filter((_, i) => i !== idx).join(", ").slice(0, 180);
+  return out;
+}
+
+/** Tahap alur formulir aduan, disimpan di kolom count kunci formulir. */
+const TAHAP_ISI_DATA = 1;
+const TAHAP_KONFIRMASI = 2;
+const TAHAP_LOKASI = 3;
+
+const TOMBOL_KONFIRMASI_ADUAN = [
+  { title: "Ya, buat aduan", payload: "ADUAN_YA" },
+  { title: "Tambahkan lokasi", payload: "ADUAN_LOKASI" },
+  { title: "Ganti data", payload: "ADUAN_GANTI" },
+];
+
+/** Isian formulir aduan dari satu pesan; null bila no pelanggan (9 digit, awalan 01–13) atau cabang tidak ada. */
+async function bacaDataAduan(text: string) {
+  if (!text) return null;
+  const cabang = await findCabangInText(text);
+  const nopelMatch = text.match(/(?<!\d)(?:0[1-9]|1[0-3])\d{7}(?!\d)/);
+  if (!cabang || !nopelMatch) return null;
+  const hpMatch = text.match(/(?<!\d)(?:\+?62|0)8\d{8,11}(?!\d)/);
+  const parsed = parseBalasanFormAduan(text, [
+    cabang.nama.replace(/^cabang\s+/i, ""),
+    cabang.wilayah,
+  ]) || { nama: "", keterangan: text, lokasiDetail: "" };
+  return { cabang, noPelanggan: nopelMatch[0], noHp: hpMatch ? hpMatch[0] : "", ...parsed };
+}
+
+/** Lokasi yang dibagikan pelanggan: lampiran lokasi (koordinat/tautan) atau tautan peta di teks. */
+function bacaLokasiMeta(text: string, attachments: any[]) {
+  for (const a of attachments) {
+    const c = a?.payload?.coordinates;
+    const lat = Number(c?.lat ?? c?.latitude);
+    const lng = Number(c?.long ?? c?.lng ?? c?.longitude);
+    if (c && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+      return { latitude: lat, longitude: lng, linkMaps: `https://www.google.com/maps?q=${lat},${lng}` };
+    }
+    const dariUrl = extractCoordinatesFromText(decodeURIComponentAman(String(a?.payload?.url || a?.url || "")));
+    if (dariUrl && String(a?.type || "").toLowerCase() === "location") return dariUrl;
+  }
+  if (/maps|goo\.gl|geo:/i.test(text)) return extractCoordinatesFromText(decodeURIComponentAman(text));
+  return null;
+}
+
+function decodeURIComponentAman(v: string) {
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return v;
+  }
+}
+
 const GRAPH_API_BASE = "https://graph.facebook.com/v21.0";
+
+/** Lama balasan pelanggan atas formulir aduan masih dijadikan tiket. */
+export const META_FORM_ADUAN_TTL_JAM = 24;
+
+export const metaFormAduanKey = (queueKey: string) => `META_FORM_ADUAN_${queueKey.toLowerCase()}`;
+
+/** Balasan admin berupa templat "Minta Data Pelanggan" (memuat isian No. Pelanggan dan Keluhan). */
+export function isMetaFormAduanText(text: string): boolean {
+  return /no\.?\s*pelanggan[^\n]*:/i.test(text) && /keluhan\s*:/i.test(text);
+}
 
 export interface MetaOmnichannelConfig {
   verifyTokenHashOrEnv: string;
@@ -314,6 +416,8 @@ export async function sendMetaMessage(params: {
   linkButtons?: { title: string; url: string }[];
   /** Isi pesan saat tombol dipakai (maks. 640 karakter); bawaan: `text`. */
   buttonText?: string;
+  /** Tombol balasan cepat (maks. 13, judul maks. 20 karakter). Bila ditolak Meta, teks dikirim tanpa tombol. */
+  quickReplies?: { title: string; payload: string }[];
 }): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
   const cfg = await getMetaConfig();
   const token =
@@ -414,20 +518,38 @@ export async function sendMetaMessage(params: {
       console.warn("[meta] tombol ditolak, kirim teks biasa:", btnJson?.error?.message || btnRes.status);
     }
 
-    const res = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(endpointNode)}/messages`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        messaging_type: "RESPONSE",
-        recipient: { id: cleanRecipient },
-        message: { text: params.text.slice(0, 1900) },
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    const json = (await res.json()) as Record<string, any>;
+    const kirimTeks = (quickReplies?: { title: string; payload: string }[]) =>
+      fetch(`${GRAPH_API_BASE}/${encodeURIComponent(endpointNode)}/messages`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          messaging_type: "RESPONSE",
+          recipient: { id: cleanRecipient },
+          message: {
+            text: params.text.slice(0, 1900),
+            ...(quickReplies?.length
+              ? {
+                  quick_replies: quickReplies.slice(0, 13).map((q) => ({
+                    content_type: "text",
+                    title: q.title.slice(0, 20),
+                    payload: q.payload,
+                  })),
+                }
+              : {}),
+          },
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+    let res = await kirimTeks(params.quickReplies);
+    let json = (await res.json().catch(() => ({}))) as Record<string, any>;
+    if ((!res.ok || json.error) && params.quickReplies?.length) {
+      console.warn("[meta] tombol balasan ditolak, kirim teks biasa:", json?.error?.message || res.status);
+      res = await kirimTeks();
+      json = (await res.json().catch(() => ({}))) as Record<string, any>;
+    }
     if (!res.ok || json.error) {
       return { ok: false, error: json?.error?.message || `HTTP ${res.status}` };
     }
@@ -538,9 +660,13 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
 
       const text = String(msg.text || "").trim();
       const attachments = Array.isArray(msg.attachments) ? msg.attachments : [];
-      const firstAttachment = attachments.find(
-        (a: any) => a?.payload?.url || a?.url || a?.file_url
+      const lokasi = bacaLokasiMeta(text, attachments);
+      const adaLampiranLokasi = attachments.some(
+        (a: any) => String(a?.type || "").toLowerCase() === "location"
       );
+      const firstAttachment = adaLampiranLokasi
+        ? undefined
+        : attachments.find((a: any) => a?.payload?.url || a?.url || a?.file_url);
       const firstMediaUrl =
         firstAttachment?.payload?.url || firstAttachment?.url || firstAttachment?.file_url || null;
       const isInboundVideo =
@@ -557,9 +683,11 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
         ? ["Menyebut akun Anda di story", text].filter(Boolean).join("\n")
         : isStoryReply
         ? ["Membalas story Anda", text].filter(Boolean).join("\n")
+        : adaLampiranLokasi
+        ? [`📍 Lokasi dibagikan${lokasi ? `: ${lokasi.linkMaps}` : ""}`, text].filter(Boolean).join("\n")
         : text || fallbackMediaLabel;
 
-      if (!text && !firstMediaUrl) continue;
+      if (!text && !firstMediaUrl && !adaLampiranLokasi) continue;
 
       const queueKey = `${prefix}:${senderId}`;
       const senderName = await fetchMetaSenderName(channel, senderId, token);
@@ -567,43 +695,126 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
       const windowExpiresAt = new Date(now.getTime() + 24 * 3600 * 1000);
 
       let createdTicketId: string | undefined;
-      const looksLikeComplaint =
-        text.length >= 12 &&
-        /(#lapor|lapor|aduan|air mati|pipa bocor|air keruh|tekanan rendah|meter rusak|tidak mengalir)/i.test(
-          text
-        );
+      // Tiket hanya dibuat dari alur yang dibuka admin dengan templat "Minta Data Pelanggan" di Chat Pelanggan:
+      // isi data → konfirmasi (Ya / Tambahkan lokasi / Ganti data) → tiket.
+      const formKey = metaFormAduanKey(queueKey);
+      const formRow = cfg.autoReplyEnabled
+        ? await prisma.rateLimitBucket.findUnique({ where: { key: formKey } }).catch(() => null)
+        : null;
+      const tahap = formRow && formRow.expiresAt > now ? formRow.count : 0;
+      const balasan: { text: string; quickReplies?: { title: string; payload: string }[] }[] = [];
 
-      if (looksLikeComplaint) {
+      if (tahap) {
         try {
-          // Tiket hanya dibuat bila cabang/kecamatan disebut; selain itu pesan masuk inbox untuk ditangani admin.
-          const cabang = await findCabangInText(text);
-          // Tanpa tanya-jawab: pesan tetap masuk inbox dan admin yang menindaklanjuti.
-          if (!cabang) throw new MetaTriageOnly();
-          const nopelMatch = text.match(/\b\d{5,20}\b/);
-          const created = await createAduan({
-            cabangId: cabang.id,
-            wilayah: cabang.wilayah,
-            namaPelanggan: senderName,
-            noPelanggan: nopelMatch ? nopelMatch[0] : "-",
-            noHp: queueKey,
-            jenisGangguan: text,
-            keterangan: text,
-            sumberAduan:
-              channel === "FACEBOOK" ? SumberAduan.FACEBOOK : SumberAduan.INSTAGRAM,
-            photoUrls: firstMediaUrl ? [firstMediaUrl] : [],
-            source: "WEBHOOK_ADUAN",
-            actorNama: `${channel === "FACEBOOK" ? "Facebook Messenger" : "Instagram DM"} (${senderName})`,
-            enforceBusinessHours: false,
-            enforceActiveLimit: false,
+          const setTahap = (count: number) =>
+            prisma.rateLimitBucket.update({ where: { key: formKey }, data: { count } });
+          const linked = await prisma.chatAdminQueue.findUnique({
+            where: { phone: queueKey },
+            select: { id: true, aduanId: true },
           });
-          createdTicketId = created.aduan.id;
-          ticketsCreated.push(createdTicketId);
+          // Satu akun hanya boleh punya satu aduan yang belum selesai.
+          const cekAduanAktif = async () => {
+            const aktif = await prisma.aduan.findFirst({
+              where: {
+                status: { notIn: [StatusAduan.SELESAI, StatusAduan.BATAL] },
+                OR: [{ noHp: queueKey }, ...(linked?.aduanId ? [{ id: linked.aduanId }] : [])],
+              },
+              select: { id: true },
+              orderBy: { waktuMasuk: "desc" },
+            });
+            if (!aktif) return;
+            balasan.push({
+              text: `Anda masih memiliki aduan aktif dengan ID ${aktif.id}. Mohon tunggu hingga selesai sebelum membuat aduan baru.`,
+            });
+            await setBlockKey(formKey, 0);
+            throw new MetaTriageOnly();
+          };
 
-          const trackingUrl = buildTrackingUrl(createdTicketId);
-          if (cfg.autoReplyEnabled && token) {
-            await sendMetaMessage({
-              channel,
-              recipientId: senderId,
+          const payload = String(msg.quick_reply?.payload || "");
+          const ketik = text.toLowerCase().replace(/[^a-z ]+/g, " ").trim();
+          const dataBaru = payload ? null : await bacaDataAduan(text);
+          const pilihYa = payload === "ADUAN_YA" || /^(ya|iya|y|ok|oke|benar|betul|sudah benar|ya buat aduan)$/.test(ketik);
+          const pilihLokasi = payload === "ADUAN_LOKASI" || /^(lokasi|tambah lokasi|tambahkan lokasi)$/.test(ketik);
+          const pilihGanti = payload === "ADUAN_GANTI" || /^(ganti|ganti data|ubah|ubah data|salah)$/.test(ketik);
+
+          if (dataBaru) {
+            await cekAduanAktif();
+            balasan.push({
+              text: [
+                "Mohon periksa data aduan Anda:",
+                "",
+                `Nama: ${dataBaru.nama || senderName}`,
+                `No. Pelanggan: ${dataBaru.noPelanggan}`,
+                `No. HP/WhatsApp: ${dataBaru.noHp || "-"}`,
+                `Alamat/Patokan: ${dataBaru.lokasiDetail || "-"}`,
+                `Kecamatan/Cabang: ${dataBaru.cabang.nama}`,
+                `Keluhan: ${dataBaru.keterangan}`,
+                "",
+                "Pilih tombol di bawah, atau balas dengan mengetik:",
+                "YA - buat aduan",
+                "LOKASI - tambahkan lokasi, lalu aduan dibuat",
+                "GANTI - perbaiki data",
+              ].join("\n"),
+              quickReplies: TOMBOL_KONFIRMASI_ADUAN,
+            });
+            await setTahap(TAHAP_KONFIRMASI);
+          } else if (tahap >= TAHAP_KONFIRMASI && pilihGanti) {
+            balasan.push({ text: "Baik, silakan kirim ulang data aduan Anda dalam 1 pesan sesuai format sebelumnya." });
+            await setTahap(TAHAP_ISI_DATA);
+          } else if (tahap >= TAHAP_KONFIRMASI && pilihLokasi && !lokasi) {
+            balasan.push({
+              text: "Silakan bagikan lokasi Anda di chat ini (tombol + lalu Lokasi), atau tempel tautan Google Maps. Aduan langsung dibuat setelah lokasi kami terima.",
+            });
+            await setTahap(TAHAP_LOKASI);
+          } else if (tahap >= TAHAP_KONFIRMASI && (pilihYa || lokasi)) {
+            // Data aduan = isian lengkap terakhir pelanggan di percakapan ini.
+            const kandidat = linked
+              ? await prisma.crmMessage.findMany({
+                  where: {
+                    queueId: linked.id,
+                    sender: "CUSTOMER",
+                    createdAt: { gte: new Date(now.getTime() - META_FORM_ADUAN_TTL_JAM * 3600 * 1000) },
+                  },
+                  orderBy: { createdAt: "desc" },
+                  take: 15,
+                  select: { message: true },
+                })
+              : [];
+            let data: Awaited<ReturnType<typeof bacaDataAduan>> = null;
+            for (const k of kandidat) {
+              data = await bacaDataAduan(k.message);
+              if (data) break;
+            }
+            if (!data) throw new MetaTriageOnly();
+            await cekAduanAktif();
+
+            const created = await createAduan({
+              cabangId: data.cabang.id,
+              wilayah: data.cabang.wilayah,
+              namaPelanggan: data.nama && data.nama.length >= 3 ? data.nama : senderName,
+              noPelanggan: data.noPelanggan,
+              // Tanpa No HP, kode akun dipakai agar aduan tetap tersambung ke DM-nya.
+              noHp: data.noHp || queueKey,
+              jenisGangguan: data.keterangan,
+              keterangan: data.keterangan,
+              lokasiDetail: data.lokasiDetail,
+              latitude: lokasi?.latitude,
+              longitude: lokasi?.longitude,
+              linkMaps: lokasi?.linkMaps,
+              sumberAduan:
+                channel === "FACEBOOK" ? SumberAduan.FACEBOOK : SumberAduan.INSTAGRAM,
+              photoUrls: [],
+              source: "WEBHOOK_ADUAN",
+              actorNama: `${channel === "FACEBOOK" ? "Facebook Messenger" : "Instagram DM"} (${senderName})`,
+              enforceBusinessHours: false,
+              enforceActiveLimit: false,
+            });
+            createdTicketId = created.aduan.id;
+            ticketsCreated.push(createdTicketId);
+            await setBlockKey(formKey, 0);
+
+            const trackingUrl = buildTrackingUrl(createdTicketId);
+            balasan.push({
               text: [
                 `Halo ${senderName}, laporan gangguan Anda telah tercatat di SIAGA TIARA PERUMDAM Tirta Ardhia Rinjani dengan ID Tiket: ${createdTicketId}. Tim kami akan segera menindaklanjuti.`,
                 ...(trackingUrl ? [``, `Pantau progres aduan: ${trackingUrl}`] : []),
@@ -652,6 +863,17 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           mediaUrl: firstMediaUrl || storyReplyUrl,
         },
       });
+
+      if (token) {
+        for (const b of balasan) {
+          const res = await sendMetaMessage({ channel, recipientId: senderId, ...b });
+          if (res.ok) {
+            await prisma.crmMessage.create({
+              data: { queueId: queue.id, sender: "ADMIN", message: b.text },
+            });
+          }
+        }
+      }
 
       if (cfg.pengumumanEnabled && token) {
         try {

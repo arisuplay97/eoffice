@@ -20,7 +20,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { formatDateTime } from "@/lib/utils";
+import { displayNoHp, formatDateTime } from "@/lib/utils";
 import {
   CABANG_LIST,
   JENIS_GANGGUAN_LABELS,
@@ -137,7 +137,7 @@ export function TicketDrawer({
         setStatus(a.status || "DALAM_PENGERJAAN");
         setPrioritas(a.prioritas || "SEDANG");
         setUnit(a.unit || "Teknik");
-        setNoHp(a.noHp || "");
+        setNoHp(displayNoHp(a.noHp) === "-" ? "" : a.noHp);
         setSelectedPetugasIds(
           (a.penugasan || []).map((p: { petugasId: string }) => p.petugasId)
         );
@@ -541,7 +541,7 @@ export function TicketDrawer({
                             </div>
                             <div className="flex items-center gap-2 text-fg-2 font-mono text-[11.5px]">
                               <Phone className="w-3.5 h-3.5 text-fg-3 shrink-0" />
-                              {detail.noHp}
+                              {displayNoHp(detail.noHp)}
                             </div>
                             <div className="flex items-start gap-2 text-fg-2">
                               <MapPin className="w-3.5 h-3.5 text-fg-3 shrink-0 mt-0.5" />

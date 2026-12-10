@@ -3,7 +3,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canAccessCrmInbox, getSession } from "@/lib/auth";
 import { isWithinWhatsApp24hWindow, sendKiriminMedia, sendKiriminText } from "@/lib/kirimin";
-import { sendMetaMessage } from "@/lib/meta-omnichannel";
+import {
+  getMetaConfig,
+  isMetaFormAduanText,
+  META_FORM_ADUAN_TTL_JAM,
+  metaFormAduanKey,
+  sendMetaMessage,
+} from "@/lib/meta-omnichannel";
+import { setBlockKey } from "@/lib/rate-limit";
 import { notifyMobileChatReply } from "@/lib/fcm";
 
 export const dynamic = "force-dynamic";
@@ -238,6 +245,11 @@ export async function POST(req: NextRequest) {
           delivered: res.ok,
           note: res.error,
         };
+        // Templat "Minta Data Pelanggan": balasan pelanggan yang lengkap dijadikan tiket.
+        if (res.ok && isMetaFormAduanText(cleanText) && (await getMetaConfig()).autoReplyEnabled) {
+          await setBlockKey(metaFormAduanKey(queue.phone), META_FORM_ADUAN_TTL_JAM * 3600);
+          deliveryStatus.note = "Formulir data terkirim. Balasan pelanggan yang lengkap otomatis menjadi tiket.";
+        }
       } else if (normalizedChannel === "MOBILE") {
         const pushRes = await notifyMobileChatReply(
           queue.phone,

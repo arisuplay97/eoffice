@@ -23,7 +23,7 @@ import { BranchRankingView } from "./BranchRankingView";
 import { SettingsView } from "./SettingsView";
 import { AiIntegrationCard } from "./AiIntegrationCard";
 import { ToggleSwitch } from "@/components/ui/Controls";
-import { formatDateTime } from "@/lib/utils";
+import { displayNoHp, formatDateTime } from "@/lib/utils";
 import { SUMBER_ADUAN_OPTIONS } from "@/lib/constants";
 
 const ReportsView = dynamic(() => import("./ReportsView").then((m) => m.ReportsView), {
@@ -746,7 +746,7 @@ export function OperationalViews(props: OperationalViewsProps) {
                   <ToggleSwitch
                     checked={metaForm.autoReplyEnabled}
                     onChange={(val) => setMetaForm({ ...metaForm, autoReplyEnabled: val })}
-                    label="Auto-buat tiket &amp; balas ID tiket"
+                    label="Buat tiket dari balasan templat Minta Data Pelanggan &amp; balas ID tiket"
                   />
                 </div>
 
@@ -1035,7 +1035,7 @@ export function OperationalViews(props: OperationalViewsProps) {
                     <td className="py-2.5 px-2 max-w-[125px]">
                       <div className="font-medium text-fg truncate">{row.namaPelanggan}</div>
                       <div className="text-[10px] text-fg-3 truncate font-mono">
-                        {row.noPelanggan} • {row.noHp}
+                        {row.noPelanggan} • {displayNoHp(row.noHp)}
                       </div>
                     </td>
                     <td className="py-2.5 px-2 max-w-[140px]">

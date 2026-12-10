@@ -1,3 +1,4 @@
+import { displayNoHp } from "@/lib/utils";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
@@ -58,7 +59,7 @@ export async function GET() {
       id: item.id,
       namaPelanggan: item.namaPelanggan,
       noPelanggan: item.noPelanggan || "-",
-      noHp: item.noHp || "-",
+      noHp: displayNoHp(item.noHp),
       jenisGangguan: item.jenisGangguan,
       prioritas: item.prioritas,
       cabangNama: item.cabang?.nama || "-",

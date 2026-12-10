@@ -240,7 +240,7 @@ export async function notifyPetugasForNewAduan(aduan: {
       `Prioritas: *${PRIORITAS_LABELS[aduan.prioritas]}*`,
       `Jenis: ${JENIS_GANGGUAN_LABELS[aduan.jenisGangguan]} (${aduan.unit})`,
       `Pelanggan: ${aduan.namaPelanggan} | No.Pel: ${aduan.noPelanggan}`,
-      `No HP: ${aduan.noHp}`,
+      `No HP: ${/^(fb|ig):/i.test(aduan.noHp) ? "-" : aduan.noHp}`,
       aduan.lokasiDetail ? `Lokasi: ${aduan.lokasiDetail}` : null,
       aduan.keterangan ? `Keluhan: ${aduan.keterangan}` : null,
       aduan.linkMaps ? `Maps: ${aduan.linkMaps}` : null,
@@ -750,6 +750,14 @@ export async function notifyCustomerStatusUpdated(params: {
     }
     const sent = await notifyMetaCustomerDone(metaQueue, params.aduanId, params.finalPhotoUrl);
     return { waSent: false, fcmSent: false, reason: sent };
+  }
+
+  // Aduan bersumber Facebook/Instagram tidak pernah dikabari lewat WhatsApp, meski No HP-nya terisi.
+  const asal = await prisma.aduan
+    .findUnique({ where: { id: params.aduanId }, select: { sumberAduan: true } })
+    .catch(() => null);
+  if (asal?.sumberAduan === "FACEBOOK" || asal?.sumberAduan === "INSTAGRAM") {
+    return { waSent: false, fcmSent: false, reason: "META_NO_CHAT" };
   }
 
   // 1. FCM Push (Tiara Mobile) — selalu dicoba non-blocking

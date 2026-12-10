@@ -322,7 +322,7 @@ const QUICK_TEMPLATES = [
   {
     title: "Minta Data Pelanggan",
     text: [
-      "Agar laporan dapat segera kami proses, mohon lengkapi data berikut:",
+      "Hallo {nama}, terima kasih telah menghubungi Perumdam Tirta Ardhia Rinjani. Agar aduan Bapak/Ibu dapat kami tindak lanjuti, mohon lengkapi data berikut:",
       "",
       "Nama:",
       "No. Pelanggan (SR):",
@@ -339,6 +339,13 @@ const QUICK_TEMPLATES = [
     text: "Penanganan gangguan telah selesai dilakukan dan aliran air sudah kembali normal. Terima kasih atas kesabaran Anda.",
   },
 ];
+
+/** Mengisi {nama} di templat dengan nama akun pelanggan; nama bawaan (mis. "IG User 0051") dan nomor dilewati. */
+function isiTemplat(text: string, nama?: string | null): string {
+  const n = String(nama || "").trim();
+  const pakai = n && !/^(ig|fb) user \d+$/i.test(n) && /[a-z]/i.test(n);
+  return text.replace(/\s*\{nama\}/, pakai ? ` ${n}` : "");
+}
 
 const STATUS_TABS: Array<{ key: StatusFilterKey; label: string }> = [
   { key: "ALL", label: "Semua" },
@@ -1244,13 +1251,14 @@ export default function CrmPage() {
                         key={tpl.title}
                         type="button"
                         onClick={() => {
-                          setReplyText((prev) => (prev ? `${prev}\n${tpl.text}` : tpl.text));
+                          const isi = isiTemplat(tpl.text, selectedQueue?.nama);
+                          setReplyText((prev) => (prev ? `${prev}\n${isi}` : isi));
                           setShowTemplates(false);
                         }}
                         className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-surface-2 transition-colors"
                       >
                         <div className="text-xs font-semibold text-fg">{tpl.title}</div>
-                        <div className="text-[11px] text-fg-3 line-clamp-1 mt-0.5">{tpl.text}</div>
+                        <div className="text-[11px] text-fg-3 line-clamp-1 mt-0.5">{isiTemplat(tpl.text, selectedQueue?.nama)}</div>
                       </button>
                     ))}
                   </motion.div>

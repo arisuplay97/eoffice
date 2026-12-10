@@ -14,6 +14,12 @@ export function formatDate(d: Date | string | null | undefined, withTime = false
   return new Intl.DateTimeFormat("id-ID", opts).format(date);
 }
 
+/** No HP untuk tampilan: kode akun Instagram/Facebook (ig:…/fb:…) tidak ditampilkan. */
+export function displayNoHp(noHp: string | null | undefined): string {
+  const v = String(noHp || "").trim();
+  return !v || /^(fb|ig):/i.test(v) ? "-" : v;
+}
+
 export function formatDateTime(d: Date | string | null | undefined) {
   return formatDate(d, true);
 }
