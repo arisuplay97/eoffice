@@ -95,9 +95,8 @@ function nilaiKataKunci(text: string) {
   return { sentimen, topik, mendesak };
 }
 
-async function cariWilayah(text: string): Promise<string | null> {
+function cariWilayah(text: string, cabang: { nama: string }[]): string | null {
   const t = text.toLowerCase();
-  const cabang = await prisma.cabang.findMany({ select: { nama: true } });
   for (const c of cabang) {
     const nama = c.nama.replace(/^cabang\s+/i, "").trim();
     if (nama.length >= 4 && new RegExp(`\\b${nama.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(t)) {
@@ -362,37 +361,63 @@ async function ambilTagFacebook(pageId: string, token: string): Promise<RawMenti
 }
 
 async function simpan(items: RawMention[]): Promise<string[]> {
-  const baru: string[] = [];
+  const unik = new Map<string, RawMention>();
   for (const it of items) {
-    if (!it.externalId || !it.isi.trim()) continue;
-    const ada = await prisma.medsosMention.findUnique({
-      where: { sumber_externalId: { sumber: it.sumber, externalId: it.externalId } },
-      select: { id: true, tentangDireksi: true, penulis: true },
-    });
-    if (ada) {
+    if (it.externalId && it.isi.trim()) unik.set(`${it.sumber}:${it.externalId}`, it);
+  }
+  const daftar = [...unik.values()];
+  if (daftar.length === 0) return [];
+
+  // Satu kueri untuk semua sebutan yang sudah tersimpan, supaya tidak memanggil database per sebutan.
+  const [lama, cabang] = await Promise.all([
+    prisma.medsosMention.findMany({
+      where: {
+        sumber: { in: [...new Set(daftar.map((d) => d.sumber))] },
+        externalId: { in: daftar.map((d) => d.externalId) },
+      },
+      select: { id: true, sumber: true, externalId: true, tentangDireksi: true, penulis: true },
+    }),
+    prisma.cabang.findMany({ select: { nama: true } }),
+  ]);
+  const ada = new Map(lama.map((l) => [`${l.sumber}:${l.externalId}`, l]));
+
+  const baru: string[] = [];
+  const kerja: (() => Promise<void>)[] = [];
+  for (const it of daftar) {
+    const a = ada.get(`${it.sumber}:${it.externalId}`);
+    if (a) {
       // Nama akun baru tersedia setelah izin Meta ditambahkan: lengkapi sebutan lama
-      if (it.penulis && !/^Pengguna /.test(it.penulis) && /^Pengguna /.test(ada.penulis || "")) {
-        await prisma.medsosMention.update({ where: { id: ada.id }, data: { penulis: it.penulis } });
-      }
-      if (it.tentangDireksi && !ada.tentangDireksi) {
-        await prisma.medsosMention.update({ where: { id: ada.id }, data: { tentangDireksi: true } });
+      const namaBaru = Boolean(it.penulis && !/^Pengguna /.test(it.penulis) && /^Pengguna /.test(a.penulis || ""));
+      const direksiBaru = Boolean(it.tentangDireksi && !a.tentangDireksi);
+      if (namaBaru || direksiBaru) {
+        kerja.push(async () => {
+          await prisma.medsosMention.update({
+            where: { id: a.id },
+            data: { ...(namaBaru ? { penulis: it.penulis } : {}), ...(direksiBaru ? { tentangDireksi: true } : {}) },
+          });
+        });
       }
       continue;
     }
     const teks = `${it.judul || ""} ${it.isi}`;
     const k = nilaiKataKunci(teks);
-    const row = await prisma.medsosMention.create({
-      data: {
-        ...it,
-        isi: it.isi.slice(0, 2000),
-        sentimen: k.sentimen,
-        topik: k.topik,
-        mendesak: k.mendesak,
-        wilayah: await cariWilayah(teks),
-      },
-      select: { id: true },
+    kerja.push(async () => {
+      const row = await prisma.medsosMention.create({
+        data: {
+          ...it,
+          isi: it.isi.slice(0, 2000),
+          sentimen: k.sentimen,
+          topik: k.topik,
+          mendesak: k.mendesak,
+          wilayah: cariWilayah(teks, cabang),
+        },
+        select: { id: true },
+      });
+      baru.push(row.id);
     });
-    baru.push(row.id);
+  }
+  for (let i = 0; i < kerja.length; i += 8) {
+    await Promise.all(kerja.slice(i, i + 8).map((f) => f()));
   }
   return baru;
 }
@@ -410,9 +435,10 @@ function ambilJson(text: string): any {
 }
 
 /** Menilai ulang sebutan dengan AI, 20 sebutan per panggilan supaya hemat. */
-async function nilaiDenganAi(ids: string[]): Promise<number> {
+async function nilaiDenganAi(ids: string[], batasWaktu = Infinity): Promise<number> {
   let dinilai = 0;
   for (let i = 0; i < ids.length && i < 60; i += 20) {
+    if (Date.now() > batasWaktu) break;
     const rows = await prisma.medsosMention.findMany({
       where: { id: { in: ids.slice(i, i + 20) }, sentimenOleh: { not: "ADMIN" } },
       select: { id: true, sumber: true, judul: true, isi: true },
@@ -512,49 +538,59 @@ export async function sinkronMedsos(): Promise<{ hasil: MedsosSyncResult[]; dini
   const hasil: MedsosSyncResult[] = [];
   const semuaBaru: string[] = [];
 
-  const jalankan = async (sumber: string, aktif: boolean, siap: boolean, belumSiap: string, fn: () => Promise<RawMention[]>) => {
-    if (!aktif) return;
-    if (!siap) {
-      hasil.push({ sumber, ok: false, baru: 0, error: belumSiap });
-      return;
-    }
-    try {
-      const baru = await simpan(await fn());
-      semuaBaru.push(...baru);
-      hasil.push({ sumber, ok: true, baru: baru.length });
-    } catch (err) {
-      hasil.push({ sumber, ok: false, baru: 0, error: err instanceof Error ? err.message : "Gagal mengambil data." });
-    }
-  };
-
+  // Vercel memutus permintaan setelah 60 detik; pekerjaan tambahan dilewati bila waktunya sudah menipis.
+  const mulai = Date.now();
   const igSiap = Boolean(meta.instagramAccountId && meta.instagramAccessToken);
   const fbSiap = Boolean(meta.facebookPageId && meta.facebookPageToken);
   const igBelum = "Instagram belum tersambung di Integrasi API.";
   const fbBelum = "Halaman Facebook belum tersambung di Integrasi API.";
 
-  await jalankan(
-    "BERITA",
-    st.beritaEnabled,
-    st.kataKunci.length + st.namaDireksi.length > 0,
-    "Kata kunci berita masih kosong.",
-    () => ambilBerita(st.kataKunci, st.namaDireksi)
-  );
-  if (st.beritaEnabled) {
+  const sumberAktif: { sumber: string; aktif: boolean; siap: boolean; belumSiap: string; fn: () => Promise<RawMention[]> }[] = [
+    {
+      sumber: "BERITA",
+      aktif: st.beritaEnabled,
+      siap: st.kataKunci.length + st.namaDireksi.length > 0,
+      belumSiap: "Kata kunci berita masih kosong.",
+      fn: () => ambilBerita(st.kataKunci, st.namaDireksi),
+    },
+    { sumber: "IG_KOMENTAR", aktif: st.igKomentarEnabled, siap: igSiap, belumSiap: igBelum, fn: () => ambilKomentarInstagram(meta.instagramAccountId, meta.instagramAccessToken) },
+    { sumber: "FB_KOMENTAR", aktif: st.fbKomentarEnabled, siap: fbSiap, belumSiap: fbBelum, fn: () => ambilKomentarFacebook(meta.facebookPageId, meta.facebookPageToken) },
+    { sumber: "IG_TAG", aktif: st.igTagEnabled, siap: igSiap, belumSiap: igBelum, fn: () => ambilTagInstagram(meta.instagramAccountId, meta.instagramAccessToken) },
+    { sumber: "FB_TAG", aktif: st.fbTagEnabled, siap: fbSiap, belumSiap: fbBelum, fn: () => ambilTagFacebook(meta.facebookPageId, meta.facebookPageToken) },
+  ].filter((s) => s.aktif);
+
+  // Semua sumber diambil bersamaan; penyimpanannya tetap berurutan.
+  const ambil = await Promise.allSettled(sumberAktif.map((s) => (s.siap ? s.fn() : Promise.resolve([] as RawMention[]))));
+  for (let i = 0; i < sumberAktif.length; i++) {
+    const s = sumberAktif[i];
+    const r = ambil[i];
+    if (!s.siap) {
+      hasil.push({ sumber: s.sumber, ok: false, baru: 0, error: s.belumSiap });
+      continue;
+    }
+    try {
+      if (r.status === "rejected") throw r.reason;
+      const baru = await simpan(r.value);
+      semuaBaru.push(...baru);
+      hasil.push({ sumber: s.sumber, ok: true, baru: baru.length });
+    } catch (err) {
+      hasil.push({ sumber: s.sumber, ok: false, baru: 0, error: err instanceof Error ? err.message : "Gagal mengambil data." });
+    }
+  }
+
+  if (st.beritaEnabled && Date.now() - mulai < 25_000) {
     try {
       await lengkapiBerita(st.kataKunci, st.namaDireksi);
     } catch (err) {
       console.warn("[medsos] melengkapi berita gagal:", err);
     }
   }
-  await jalankan("IG_KOMENTAR", st.igKomentarEnabled, igSiap, igBelum, () => ambilKomentarInstagram(meta.instagramAccountId, meta.instagramAccessToken));
-  await jalankan("FB_KOMENTAR", st.fbKomentarEnabled, fbSiap, fbBelum, () => ambilKomentarFacebook(meta.facebookPageId, meta.facebookPageToken));
-  await jalankan("IG_TAG", st.igTagEnabled, igSiap, igBelum, () => ambilTagInstagram(meta.instagramAccountId, meta.instagramAccessToken));
-  await jalankan("FB_TAG", st.fbTagEnabled, fbSiap, fbBelum, () => ambilTagFacebook(meta.facebookPageId, meta.facebookPageToken));
 
   let dinilaiAi = 0;
   if (st.aiEnabled && st.aiSiap && semuaBaru.length > 0) {
     try {
-      dinilaiAi = await nilaiDenganAi(semuaBaru);
+      // Sisanya tetap berlabel kata kunci dan bisa dinilai lewat tombol Nilai Ulang dengan AI.
+      dinilaiAi = await nilaiDenganAi(semuaBaru, mulai + 28_000);
     } catch (err) {
       console.warn("[medsos] penilaian AI gagal:", err);
     }
