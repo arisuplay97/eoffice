@@ -207,9 +207,9 @@ export function DashboardSidebar({
             title="SIAGA TIARA"
             className="flex items-center gap-3 min-w-0 text-left"
           >
-            <span className="flex h-11 w-9 shrink-0 items-center justify-center">
-              <Image src="/logo.png" alt="" width={31} height={44} className="h-11 w-auto object-contain dark:hidden" priority />
-              <Image src="/logo-white.png" alt="" width={29} height={44} className="hidden h-11 w-auto object-contain dark:block" priority />
+            <span className="flex h-9 w-8 shrink-0 items-center justify-center">
+              <Image src="/logo.png" alt="" width={31} height={44} className="h-9 w-auto object-contain dark:hidden" priority />
+              <Image src="/logo-white.png" alt="" width={29} height={44} className="hidden h-9 w-auto object-contain dark:block" priority />
             </span>
             {!isCompact && (
               <div className="min-w-0">
