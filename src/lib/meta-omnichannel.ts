@@ -125,6 +125,34 @@ async function bacaDataAduan(text: string) {
 }
 
 /** Lokasi yang dibagikan pelanggan: lampiran lokasi (koordinat/tautan) atau tautan peta di teks. */
+export const META_KIRIMAN_TAK_TERBACA_KEY = "DEBUG_META_KIRIMAN_TAK_TERBACA";
+
+async function catatKirimanMetaTakTerbaca(channel: string, ev: unknown) {
+  const row = await prisma.systemSetting.findUnique({ where: { key: META_KIRIMAN_TAK_TERBACA_KEY } });
+  let daftar: unknown[] = [];
+  try {
+    const parsed = JSON.parse(row?.value || "[]");
+    if (Array.isArray(parsed)) daftar = parsed;
+  } catch {
+    daftar = [];
+  }
+  daftar.unshift({
+    waktu: new Date().toISOString(),
+    kanal: channel,
+    isi: JSON.stringify(ev).slice(0, 4000),
+  });
+  const value = JSON.stringify(daftar.slice(0, 5));
+  await prisma.systemSetting.upsert({
+    where: { key: META_KIRIMAN_TAK_TERBACA_KEY },
+    update: { value },
+    create: {
+      key: META_KIRIMAN_TAK_TERBACA_KEY,
+      value,
+      description: "5 kiriman Instagram/Facebook terakhir yang tidak terbaca sistem",
+    },
+  });
+}
+
 function bacaLokasiMeta(text: string, attachments: any[]) {
   for (const a of attachments) {
     const c = a?.payload?.coordinates;
@@ -713,6 +741,10 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
 
       // Kiriman yang isinya tidak diserahkan Meta (mis. lokasi langsung Instagram): tetap dicatat agar admin tahu.
       const tidakTerbaca = !text && !firstMediaUrl && !adaLampiranLokasi;
+      // Simpan bentuk asli kiriman yang tidak terbaca (mis. lokasi langsung) untuk ditelusuri admin.
+      if (!lokasi && (tidakTerbaca || adaLampiranLokasi)) {
+        await catatKirimanMetaTakTerbaca(channel, ev).catch(() => {});
+      }
       if (tidakTerbaca && !attachments.length && !msg.is_unsupported) continue;
       const tipeLampiran = attachments.map((a: any) => String(a?.type || "")).filter(Boolean).join(", ");
       if (tidakTerbaca) {

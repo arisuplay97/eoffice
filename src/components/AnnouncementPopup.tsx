@@ -236,9 +236,16 @@ export default function AnnouncementPopup({
             <div className="px-6 pt-1 pb-2 flex justify-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/animations/aduan-baru.svg"
+                src="/animations/aduan-baru-terang.svg"
                 alt="Animasi Aduan Baru"
-                className="w-[270px] sm:w-[300px] h-[172px] object-contain select-none pointer-events-none"
+                className="w-[270px] sm:w-[300px] h-[172px] object-contain select-none pointer-events-none dark:hidden"
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/animations/aduan-baru.svg"
+                alt=""
+                loading="lazy"
+                className="hidden w-[270px] sm:w-[300px] h-[172px] object-contain select-none pointer-events-none dark:block"
               />
             </div>
 
@@ -464,9 +471,16 @@ export function CompletedPopup({
             <div className="px-6 pt-1 pb-2 flex justify-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/animations/aduan-selesai.svg"
+                src="/animations/aduan-selesai-terang.svg"
                 alt="Animasi Aduan Selesai"
-                className="w-[270px] sm:w-[300px] h-[172px] object-contain select-none pointer-events-none"
+                className="w-[270px] sm:w-[300px] h-[172px] object-contain select-none pointer-events-none dark:hidden"
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/animations/aduan-selesai.svg"
+                alt=""
+                loading="lazy"
+                className="hidden w-[270px] sm:w-[300px] h-[172px] object-contain select-none pointer-events-none dark:block"
               />
             </div>
 

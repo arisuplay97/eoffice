@@ -34,6 +34,8 @@ import {
 import { useTheme } from "@/components/ThemeProvider";
 import { splitChatGagal } from "@/lib/utils";
 import { TicketDrawer } from "@/components/dashboard/TicketDrawer";
+import AnnouncementPopup from "@/components/AnnouncementPopup";
+import { useAduanBaru } from "@/hooks/useAduanBaru";
 import { CreateTicketDrawer } from "@/components/dashboard/CreateTicketDrawer";
 
 type ChannelKey = "ALL" | "WHATSAPP" | "INSTAGRAM" | "FACEBOOK" | "MOBILE";
@@ -378,7 +380,8 @@ export default function CrmPage() {
   const [messages, setMessages] = useState<CrmMessageItem[]>([]);
   const [linkedAduan, setLinkedAduan] = useState<LinkedAduanInfo | null>(null);
   const [createAduanOpen, setCreateAduanOpen] = useState(false);
-  const [me, setMe] = useState<{ cabangId?: string | null; cabangNama?: string | null; canSeeAll?: boolean } | null>(null);
+  const [me, setMe] = useState<{ role?: string; cabangId?: string | null; cabangNama?: string | null; canSeeAll?: boolean } | null>(null);
+  const { pendingAduan, dismiss: dismissAduanBaru, dismissAll: dismissAllAduanBaru } = useAduanBaru(me?.role);
 
   useEffect(() => {
     fetch("/api/auth/me")
@@ -1624,6 +1627,17 @@ export default function CrmPage() {
         onClose={() => setDetailAduanId(null)}
         canRejectPhoto
         canReassign
+      />
+
+      <AnnouncementPopup
+        items={pendingAduan}
+        suppressed={createAduanOpen}
+        onDismiss={dismissAduanBaru}
+        onDismissAll={dismissAllAduanBaru}
+        onViewDetail={(id) => {
+          dismissAduanBaru(id);
+          setDetailAduanId(id);
+        }}
       />
 
       <CreateTicketDrawer
