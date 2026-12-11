@@ -8,6 +8,7 @@ import {
   Inbox,
   LayoutDashboard,
   LogOut,
+  Menu,
   MapPinned,
   Megaphone,
   Star,
@@ -32,6 +33,7 @@ interface DashboardSidebarProps {
   onToggleCollapse: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  onOpenMobile: () => void;
   openInboxCount: number;
   activeTicketsCount: number;
   overdueCount: number;
@@ -59,6 +61,7 @@ export function DashboardSidebar({
   onToggleCollapse,
   mobileOpen,
   onCloseMobile,
+  onOpenMobile,
   openInboxCount,
   activeTicketsCount,
   overdueCount,
@@ -186,6 +189,24 @@ export function DashboardSidebar({
         ]
       : []),
   ];
+
+  // Bilah menu bawah (HP): empat menu utama + tombol Menu untuk sisanya.
+  const operasional = navGroups[0].items;
+  const bottomItems = [
+    operasional.find((i) => i.id === "dashboard"),
+    operasional.find((i) => i.id === "ticketing"),
+    operasional.find((i) => i.id === "coordination"),
+    operasional.find((i) => i.id === "inbox") ?? navGroups[1].items.find((i) => i.id === "map"),
+  ].filter((i): i is NonNullable<typeof i> => Boolean(i));
+  const BOTTOM_LABELS: Record<string, string> = {
+    dashboard: "Ringkasan",
+    ticketing: "Aduan",
+    coordination: "Koordinasi",
+    inbox: "Chat",
+    map: "Peta",
+  };
+  const menuAktif =
+    mobileOpen || !bottomItems.some((i) => i.type === "section" && i.id === activeSection);
 
   const renderSidebarBody = (isMobileDrawer: boolean) => {
     const isCompact = !isMobileDrawer && collapsed;
@@ -418,17 +439,82 @@ export function DashboardSidebar({
               className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
             />
             <motion.aside
-              initial={{ x: -275 }}
-              animate={{ x: 0 }}
-              exit={{ x: -275 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-              className="relative z-10 w-[270px] max-w-[85vw] h-full"
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              className="fixed inset-x-0 bottom-0 z-10 h-[82dvh] rounded-t-2xl overflow-hidden border-t border-line shadow-2xl"
             >
               {renderSidebarBody(true)}
             </motion.aside>
           </div>
         )}
       </AnimatePresence>
+
+      <nav
+        aria-label="Menu utama"
+        className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-surface/95 backdrop-blur-md border-t border-line pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 h-[58px]">
+          {bottomItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = !mobileOpen && item.type === "section" && activeSection === item.id;
+            const badge = "badge" in item ? item.badge : undefined;
+            const danger = "badgeTone" in item && item.badgeTone === "danger";
+            const inner = (
+              <>
+                <span className="relative">
+                  <Icon className="w-[21px] h-[21px]" strokeWidth={isActive ? 2.2 : 1.8} />
+                  {badge !== undefined && (
+                    <span
+                      className={`absolute -top-1.5 left-3 min-w-[16px] h-4 px-1 rounded-full text-[9.5px] font-semibold leading-4 text-center tabular ${
+                        danger ? "bg-rose-500 text-white" : "bg-primary text-primary-fg"
+                      }`}
+                    >
+                      {badge > 99 ? "99+" : badge}
+                    </span>
+                  )}
+                </span>
+                <span className="text-[10.5px] font-medium leading-none">
+                  {BOTTOM_LABELS[item.id] || item.label}
+                </span>
+              </>
+            );
+            const cls = `flex flex-col items-center justify-center gap-1.5 transition-colors ${
+              isActive ? "text-primary" : "text-fg-3 active:text-fg"
+            }`;
+            return item.type === "link" ? (
+              <Link key={item.id} href={item.href} className={cls}>
+                {inner}
+              </Link>
+            ) : (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={isActive ? "page" : undefined}
+                onClick={() => {
+                  onCloseMobile();
+                  onSelectSection(item.id);
+                }}
+                className={cls}
+              >
+                {inner}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            aria-label="Buka semua menu"
+            onClick={mobileOpen ? onCloseMobile : onOpenMobile}
+            className={`flex flex-col items-center justify-center gap-1.5 transition-colors ${
+              menuAktif ? "text-primary" : "text-fg-3 active:text-fg"
+            }`}
+          >
+            <Menu className="w-[21px] h-[21px]" strokeWidth={menuAktif ? 2.2 : 1.8} />
+            <span className="text-[10.5px] font-medium leading-none">Menu</span>
+          </button>
+        </div>
+      </nav>
     </>
   );
 }

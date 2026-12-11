@@ -23,10 +23,27 @@ function calcPercentDelta(current: number, previous: number): number {
   return Math.round(((current - previous) / previous) * 100);
 }
 
+// Semua batas hari dihitung dalam WITA (UTC+8), bukan jam server.
+const WITA_MS = 8 * 3600000;
+function wita(y: number, m: number, d: number, h = 0, mi = 0, sec = 0, ms = 0): Date {
+  return new Date(Date.UTC(y, m, d, h, mi, sec, ms) - WITA_MS);
+}
+function awalHariWita(d: Date): Date {
+  const w = new Date(d.getTime() + WITA_MS);
+  return wita(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate());
+}
+
+const MAKS_HARI_GRAFIK = 90;
+
+function toHourKey(d: Date): string {
+  return new Date(d.getTime() + WITA_MS).toISOString().slice(0, 13);
+}
+
 function toDayKey(d: Date): string {
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
+  const w = new Date(d.getTime() + WITA_MS);
+  const yyyy = w.getUTCFullYear();
+  const mm = String(w.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(w.getUTCDate()).padStart(2, "0");
   return `${yyyy}-${mm}-${dd}`;
 }
 
@@ -58,6 +75,10 @@ export async function GET(req: NextRequest) {
 
     const now = new Date();
     const nowMs = now.getTime();
+    const nowWita = new Date(nowMs + WITA_MS);
+    const Y = nowWita.getUTCFullYear();
+    const M = nowWita.getUTCMonth();
+    const D = nowWita.getUTCDate();
 
     // Record real online presence for the currently authenticated user
     await prisma.user
@@ -69,37 +90,40 @@ export async function GET(req: NextRequest) {
 
     // Determine period date window + comparison previous window for real delta %
     let rangeStart: Date;
-    let rangeEnd: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    let rangeEnd: Date = wita(Y, M, D, 23, 59, 59, 999);
     let trendDays = 7;
 
     if (period === "today") {
-      rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-      trendDays = 7;
+      rangeStart = wita(Y, M, D, 0, 0, 0);
+      trendDays = 1;
     } else if (period === "last_7_days") {
-      rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 0, 0, 0);
+      rangeStart = wita(Y, M, D - 6, 0, 0, 0);
       trendDays = 7;
     } else if (period === "last_30_days") {
-      rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29, 0, 0, 0);
+      rangeStart = wita(Y, M, D - 29, 0, 0, 0);
       trendDays = 30;
     } else if (period === "last_month") {
-      rangeStart = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0);
-      rangeEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
-      trendDays = 14;
+      rangeStart = wita(Y, M - 1, 1, 0, 0, 0);
+      rangeEnd = wita(Y, M, 0, 23, 59, 59, 999);
+      trendDays = Math.round((rangeEnd.getTime() + 1 - rangeStart.getTime()) / 86400000);
     } else if (period === "custom" && customStart && customEnd) {
       const s = new Date(customStart);
       const e = new Date(customEnd);
-      rangeStart = isNaN(s.getTime()) ? new Date(now.getFullYear(), now.getMonth(), 1) : s;
-      rangeStart.setHours(0, 0, 0, 0);
-      rangeEnd = isNaN(e.getTime()) ? rangeEnd : e;
-      rangeEnd.setHours(23, 59, 59, 999);
-      const span = Math.max(1, Math.round((rangeEnd.getTime() - rangeStart.getTime()) / 86400000) + 1);
-      trendDays = Math.min(30, Math.max(7, span));
+      // "YYYY-MM-DD" terbaca sebagai tengah malam UTC; pakai tanggalnya sebagai hari WITA.
+      rangeStart = isNaN(s.getTime())
+        ? wita(Y, M, 1)
+        : wita(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate());
+      rangeEnd = isNaN(e.getTime())
+        ? rangeEnd
+        : wita(e.getUTCFullYear(), e.getUTCMonth(), e.getUTCDate(), 23, 59, 59, 999);
+      const span = Math.max(1, Math.round((rangeEnd.getTime() + 1 - rangeStart.getTime()) / 86400000));
+      trendDays = Math.min(MAKS_HARI_GRAFIK, span);
     } else if (period === "all") {
       rangeStart = new Date(2020, 0, 1);
-      trendDays = 14;
+      trendDays = MAKS_HARI_GRAFIK;
     } else {
-      rangeStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
-      trendDays = 14;
+      rangeStart = wita(Y, M, 1, 0, 0, 0);
+      trendDays = D;
     }
 
     const spanMs = Math.max(86400000, rangeEnd.getTime() - rangeStart.getTime());
@@ -127,9 +151,8 @@ export async function GET(req: NextRequest) {
       baseScopeWhere.wilayah = { contains: filterWilayah, mode: "insensitive" };
     }
 
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-    const trendStart = new Date(rangeEnd.getTime() - (trendDays - 1) * 86400000);
-    trendStart.setHours(0, 0, 0, 0);
+    const startOfToday = wita(Y, M, D, 0, 0, 0);
+    const trendStart = awalHariWita(new Date(rangeEnd.getTime() - (trendDays - 1) * 86400000));
 
     // Parallel DB queries — 100% REAL DATA, strictly RBAC-isolated for chat
     const [
@@ -138,8 +161,9 @@ export async function GET(req: NextRequest) {
       activeCountsByBranch,
       prevPeriodCount,
       prevResolvedCount,
+      selesaiDalamRentang,
       chatQueues,
-      waLogsTrend,
+      trendAduan,
       recentStatusLogs,
       recentDocs,
       recentCrmMessages,
@@ -202,7 +226,15 @@ export async function GET(req: NextRequest) {
         where: {
           ...baseScopeWhere,
           status: StatusAduan.SELESAI,
-          waktuMasuk: { gte: prevStart, lte: prevEnd },
+          waktuSelesai: { gte: prevStart, lte: prevEnd },
+        },
+      }),
+      // Aduan Selesai: tiket yang diselesaikan pada rentang ini (sama dengan garis Selesai di grafik).
+      prisma.aduan.count({
+        where: {
+          ...baseScopeWhere,
+          status: StatusAduan.SELESAI,
+          waktuSelesai: { gte: rangeStart, lte: rangeEnd },
         },
       }),
       // STRICT RBAC: only Admin receives customer chat queues
@@ -212,13 +244,31 @@ export async function GET(req: NextRequest) {
             take: 150,
           })
         : Promise.resolve([]),
-      isAdmin
-        ? prisma.whatsAppLog.findMany({
-            where: { createdAt: { gte: trendStart, lte: rangeEnd } },
-            select: { direction: true, createdAt: true },
-            take: 5000,
-          })
-        : Promise.resolve([]),
+      // Grafik Volume Pengaduan: hanya tiket, dihitung pada hari kejadiannya.
+      prisma.aduan.findMany({
+        where: {
+          ...baseScopeWhere,
+          OR: [
+            { waktuMasuk: { gte: trendStart, lte: rangeEnd } },
+            { waktuRespons: { gte: trendStart, lte: rangeEnd } },
+            { waktuSelesai: { gte: trendStart, lte: rangeEnd } },
+            { statusLogs: { some: { waktu: { gte: trendStart, lte: rangeEnd } } } },
+          ],
+        },
+        select: {
+          status: true,
+          waktuMasuk: true,
+          waktuRespons: true,
+          waktuSelesai: true,
+          statusLogs: {
+            where: { statusBaru: { notIn: [StatusAduan.BARU, StatusAduan.BATAL] } },
+            orderBy: { waktu: "asc" },
+            take: 1,
+            select: { waktu: true },
+          },
+        },
+        take: 5000,
+      }),
       prisma.statusLog.findMany({
         where: !user.canSeeAll && user.cabangId ? { aduan: { cabangId: user.cabangId } } : {},
         include: {
@@ -435,7 +485,6 @@ export async function GET(req: NextRequest) {
 
     const openChats = chatQueues.filter((q) => q.status === "OPEN" || q.status === "IN_PROGRESS");
     const waitingChats = chatQueues.filter((q) => q.status === "OPEN" && !q.lastAdminAt);
-    const resolvedChats = chatQueues.filter((q) => q.status === "RESOLVED" || q.status === "DONE");
 
     const avgResponseHours = responseSamples > 0 ? totalResponseHours / responseSamples : 0;
     const avgResponseText = responseSamples > 0 ? formatDurasi(avgResponseHours) : "-";
@@ -449,12 +498,13 @@ export async function GET(req: NextRequest) {
         ? Math.round((rated.reduce((sum, a) => sum + (a.rating || 0), 0) / (rated.length * 5)) * 100)
         : persenResponsTepatWaktu;
 
-    const totalConversations = periodEnriched.length + (isAdmin ? chatQueues.length : 0);
-    const openConversations = aduanAktifDitangani + (isAdmin ? openChats.length : 0);
-    const waitingForResponse = aduanBaruCount + (isAdmin ? waitingChats.length : 0);
-    const resolvedConversations = aduanSelesaiCount + (isAdmin ? resolvedChats.length : 0);
+    // Kartu KPI hanya menghitung tiket; chat pelanggan punya hitungannya sendiri di Chat Pelanggan.
+    const totalConversations = periodEnriched.length;
+    const openConversations = aduanAktifDitangani;
+    const waitingForResponse = aduanBaruCount;
+    const resolvedConversations = selesaiDalamRentang;
     const resolutionRate =
-      totalConversations > 0 ? Math.round((resolvedConversations / totalConversations) * 100) : 0;
+      totalConversations > 0 ? Math.round((aduanSelesaiCount / totalConversations) * 100) : 0;
 
     // Conversation Trends
     const trendBuckets: Array<{
@@ -466,33 +516,37 @@ export async function GET(req: NextRequest) {
     }> = [];
     const bucketIndex = new Map<string, number>();
 
-    for (let i = 0; i < trendDays; i++) {
-      const d = new Date(trendStart.getTime() + i * 86400000);
-      const key = toDayKey(d);
-      const label = d.toLocaleDateString("id-ID", { day: "2-digit", month: "short" });
+    // Rentang satu hari ditampilkan per jam; selebihnya per hari.
+    const perJam = trendDays === 1;
+    const bucketKey = perJam ? toHourKey : toDayKey;
+    const jumlahBucket = perJam ? 24 : trendDays;
+    for (let i = 0; i < jumlahBucket; i++) {
+      const d = new Date(trendStart.getTime() + i * (perJam ? 3600000 : 86400000));
+      const key = bucketKey(d);
+      const label = perJam
+        ? `${String(i).padStart(2, "0")}.00`
+        : d.toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "short",
+            timeZone: "Asia/Makassar",
+          });
       bucketIndex.set(key, i);
       trendBuckets.push({ dateKey: key, label, incoming: 0, outgoing: 0, resolved: 0 });
     }
 
-    for (const a of enriched) {
-      const inIdx = bucketIndex.get(toDayKey(a.waktuMasuk));
+    for (const a of trendAduan) {
+      const inIdx = bucketIndex.get(bucketKey(a.waktuMasuk));
       if (inIdx !== undefined) trendBuckets[inIdx].incoming++;
 
-      if (a.waktuSelesai) {
-        const resIdx = bucketIndex.get(toDayKey(a.waktuSelesai));
+      if (a.waktuSelesai && a.status === StatusAduan.SELESAI) {
+        const resIdx = bucketIndex.get(bucketKey(a.waktuSelesai));
         if (resIdx !== undefined) trendBuckets[resIdx].resolved++;
       }
-      if (a.effectiveResponse) {
-        const outIdx = bucketIndex.get(toDayKey(a.effectiveResponse));
+      const responsPertama = a.waktuRespons || a.statusLogs[0]?.waktu || null;
+      if (responsPertama) {
+        const outIdx = bucketIndex.get(bucketKey(responsPertama));
         if (outIdx !== undefined) trendBuckets[outIdx].outgoing++;
       }
-    }
-
-    for (const w of waLogsTrend) {
-      const idx = bucketIndex.get(toDayKey(w.createdAt));
-      if (idx === undefined) continue;
-      if (w.direction === "INBOUND") trendBuckets[idx].incoming++;
-      else trendBuckets[idx].outgoing++;
     }
 
     const last7 = trendBuckets.slice(-7);
@@ -824,8 +878,8 @@ export async function GET(req: NextRequest) {
     const aduanBaruList = activeAll.filter((a) => a.status === StatusAduan.BARU).slice(0, 50).map(mapRow);
     const aduanProsesList = activeAll.filter((a) => isStatusAktifDitangani(a.status)).slice(0, 50).map(mapRow);
 
-    const curMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const prevMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const curMonthStart = wita(Y, M, 1);
+    const prevMonthStart = wita(Y, M - 1, 1);
     const selesai = enriched
       .filter((a) => {
         if (a.status !== StatusAduan.SELESAI) return false;
@@ -892,7 +946,7 @@ export async function GET(req: NextRequest) {
         },
         resolvedConversations: {
           value: resolvedConversations,
-          delta: calcPercentDelta(aduanSelesaiCount, prevResolvedCount),
+          delta: calcPercentDelta(selesaiDalamRentang, prevResolvedCount),
           resolutionRate,
           sparkline: sparklines.resolved,
         },

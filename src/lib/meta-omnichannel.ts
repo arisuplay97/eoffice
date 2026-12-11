@@ -267,6 +267,8 @@ export async function saveMetaConfig(input: Partial<{
   instagramAccessToken: string;
   autoReplyEnabled: boolean;
 }>) {
+  // Token mungkin berubah: buang hasil pemeriksaan token yang tersimpan.
+  await prisma.systemSetting.deleteMany({ where: { key: "META_STATUS_TOKEN" } });
   // Store verifyToken as ONE-WAY SHA-256 hash
   if (input.verifyToken && input.verifyToken.trim()) {
     await upsertRuntimeSetting(
@@ -455,6 +457,139 @@ export async function testMetaConnection(channel: "facebook" | "instagram"): Pro
       error: err instanceof Error ? err.message : "Gagal menghubungi Meta Graph API",
     };
   }
+}
+
+export const META_STATUS_TOKEN_KEY = "META_STATUS_TOKEN";
+const META_STATUS_TOKEN_TTL_MS = 6 * 3600_000;
+const META_STATUS_TOKEN_TTL_GAGAL_MS = 30 * 60_000;
+const META_TOKEN_PERINGATAN_HARI = 7;
+
+export interface StatusTokenMeta {
+  kanal: "Facebook" | "Instagram";
+  /** null = Meta tidak bisa dihubungi, status tidak diketahui. */
+  sah: boolean | null;
+  kedaluwarsa: string | null;
+  aksesDataBerakhir: string | null;
+  galat: string | null;
+}
+
+export interface PeringatanTokenMeta {
+  tingkat: "bahaya" | "peringatan";
+  pesan: string;
+}
+
+async function periksaSatuTokenMeta(
+  kanal: StatusTokenMeta["kanal"],
+  token: string,
+  appToken: string
+): Promise<StatusTokenMeta> {
+  const hasil: StatusTokenMeta = { kanal, sah: null, kedaluwarsa: null, aksesDataBerakhir: null, galat: null };
+  try {
+    const url = `${GRAPH_API_BASE}/debug_token?input_token=${encodeURIComponent(token)}`;
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${appToken || token}` },
+      signal: AbortSignal.timeout(6_000),
+    });
+    const json = (await res.json()) as Record<string, any>;
+    const d = json?.data;
+    if (d && typeof d.is_valid === "boolean") {
+      hasil.sah = d.is_valid;
+      if (Number(d.expires_at) > 0) hasil.kedaluwarsa = new Date(Number(d.expires_at) * 1000).toISOString();
+      if (Number(d.data_access_expires_at) > 0) {
+        hasil.aksesDataBerakhir = new Date(Number(d.data_access_expires_at) * 1000).toISOString();
+      }
+      if (!d.is_valid) hasil.galat = String(d.error?.message || "Token tidak sah").slice(0, 300);
+      return hasil;
+    }
+    // debug_token tidak tersedia untuk token ini: cukup pastikan token masih diterima Meta.
+    const me = await fetch(`${GRAPH_API_BASE}/me?fields=id`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(6_000),
+    });
+    const meJson = (await me.json()) as Record<string, any>;
+    if (me.ok && meJson?.id) hasil.sah = true;
+    else if (Number(meJson?.error?.code) === 190) {
+      hasil.sah = false;
+      hasil.galat = String(meJson.error.message || "Token tidak sah").slice(0, 300);
+    }
+  } catch {
+    // Meta tidak terjangkau: status tetap tidak diketahui, tanpa peringatan.
+  }
+  return hasil;
+}
+
+export function peringatanTokenMeta(daftar: StatusTokenMeta[], kini = Date.now()): PeringatanTokenMeta[] {
+  const out: PeringatanTokenMeta[] = [];
+  const sisaHari = (iso: string) => Math.ceil((new Date(iso).getTime() - kini) / 86400000);
+  for (const t of daftar) {
+    if (t.sah === false) {
+      out.push({
+        tingkat: "bahaya",
+        pesan: `Sambungan ${t.kanal} tidak sah lagi. Pesan ${t.kanal} tidak bisa dibalas sampai disambungkan ulang.`,
+      });
+      continue;
+    }
+    for (const [iso, apa] of [
+      [t.kedaluwarsa, "kedaluwarsa"],
+      [t.aksesDataBerakhir, "kehilangan izin akses data"],
+    ] as const) {
+      if (!iso) continue;
+      const h = sisaHari(iso);
+      if (h <= 0) {
+        out.push({ tingkat: "bahaya", pesan: `Sambungan ${t.kanal} sudah ${apa}. Sambungkan ulang sekarang.` });
+      } else if (h <= META_TOKEN_PERINGATAN_HARI) {
+        out.push({
+          tingkat: "peringatan",
+          pesan: `Sambungan ${t.kanal} akan ${apa} dalam ${h} hari. Sambungkan ulang sebelum itu.`,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/** Status token Meta; hasil disimpan 6 jam supaya Meta tidak ditanya tiap Dashboard dibuka. */
+export async function cekStatusTokenMeta(paksa = false): Promise<{
+  diperiksa: string;
+  token: StatusTokenMeta[];
+  peringatan: PeringatanTokenMeta[];
+}> {
+  if (!paksa) {
+    const row = await prisma.systemSetting.findUnique({ where: { key: META_STATUS_TOKEN_KEY } });
+    try {
+      const c = JSON.parse(row?.value || "null");
+      if (c && Array.isArray(c.token) && new Date(c.berlakuSampai).getTime() > Date.now()) {
+        return { diperiksa: c.diperiksa, token: c.token, peringatan: peringatanTokenMeta(c.token) };
+      }
+    } catch {
+      // simpanan rusak: periksa ulang
+    }
+  }
+
+  const cfg = await getMetaConfig();
+  const rt = await getAllRuntimeSettings();
+  const appId = (rt.META_APP_ID || process.env.META_APP_ID || "").trim();
+  const appToken = appId && cfg.appSecret ? `${appId}|${cfg.appSecret}` : "";
+
+  const tugas: Promise<StatusTokenMeta>[] = [];
+  if (cfg.facebookConfigured) tugas.push(periksaSatuTokenMeta("Facebook", cfg.facebookPageToken, appToken));
+  if (cfg.instagramConfigured && cfg.instagramAccessToken) {
+    tugas.push(
+      cfg.instagramAccessToken === cfg.facebookPageToken && tugas.length
+        ? tugas[0].then((f) => ({ ...f, kanal: "Instagram" as const }))
+        : periksaSatuTokenMeta("Instagram", cfg.instagramAccessToken, appToken)
+    );
+  }
+  const token = await Promise.all(tugas);
+  const diperiksa = new Date().toISOString();
+  const ttl = token.some((t) => t.sah === null) ? META_STATUS_TOKEN_TTL_GAGAL_MS : META_STATUS_TOKEN_TTL_MS;
+  const value = JSON.stringify({ diperiksa, berlakuSampai: new Date(Date.now() + ttl).toISOString(), token });
+  await prisma.systemSetting.upsert({
+    where: { key: META_STATUS_TOKEN_KEY },
+    update: { value },
+    create: { key: META_STATUS_TOKEN_KEY, value, description: "Hasil pemeriksaan token Meta terakhir" },
+  });
+  return { diperiksa, token, peringatan: peringatanTokenMeta(token) };
 }
 
 export async function sendMetaMessage(params: {

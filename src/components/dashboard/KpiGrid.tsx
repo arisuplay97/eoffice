@@ -173,8 +173,11 @@ export function KpiGrid({ kpis, loading }: KpiGridProps) {
                 className="h-full rounded-full bg-emerald-500"
               />
             </div>
-            <span className="text-[10px] font-medium text-fg-2 tabular">
-              {kpis.resolvedConversations.resolutionRate}%
+            <span
+              className="text-[10px] font-medium text-fg-2 tabular"
+              title="Bagian tiket yang masuk pada rentang ini dan sudah tuntas"
+            >
+              {kpis.resolvedConversations.resolutionRate}% tuntas
             </span>
           </div>
         </div>

@@ -23,6 +23,7 @@ import {
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
 import { DashboardTopbar } from "@/components/dashboard/DashboardTopbar";
 import { KpiGrid } from "@/components/dashboard/KpiGrid";
+import { MetaTokenBanner } from "@/components/dashboard/MetaTokenBanner";
 import { WorkloadSection } from "@/components/dashboard/WorkloadSection";
 import { AnalyticsSection } from "@/components/dashboard/AnalyticsSection";
 import { AgentPerformanceSection } from "@/components/dashboard/AgentPerformanceSection";
@@ -349,6 +350,7 @@ export default function DashboardPage() {
         onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
+        onOpenMobile={() => setMobileMenuOpen(true)}
         openInboxCount={isAdmin ? data?.chatAdmin?.openCount ?? 0 : 0}
         medsosCount={medsosCount}
         activeTicketsCount={(data?.cards?.aduanAktif ?? 0) + (data?.cards?.aduanBaru ?? 0)}
@@ -365,7 +367,6 @@ export default function DashboardPage() {
           activeSection={activeSection}
           searchQuery={searchQuery}
           onSearchChange={handleSearchChange}
-          onOpenMobileMenu={() => setMobileMenuOpen(true)}
           rightPanelMinimized={rightPanelMinimized}
           onToggleRightPanelDesktop={toggleRightPanelDesktop}
           onOpenRightPanelMobile={() => setRightDrawerOpen(true)}
@@ -376,7 +377,10 @@ export default function DashboardPage() {
           onSelectNotification={(id) => setActiveTicket({ id, tab: "ringkasan" })}
         />
 
-        <main className="flex-1 px-4 sm:px-6 py-5 space-y-5 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 px-4 sm:px-6 py-5 pb-24 lg:pb-5 space-y-5 max-w-[1440px] w-full mx-auto">
+          {isSuper && activeSection === "dashboard" && (
+            <MetaTokenBanner onBukaPengaturan={() => setActiveSection("settings")} />
+          )}
           {/* Clean Quiet Workspace Sub-Header (Zero Duplicate Horizontal Tabs!) */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-line">
             <div className="flex items-center gap-2.5 min-w-0">

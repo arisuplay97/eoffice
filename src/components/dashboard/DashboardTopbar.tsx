@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Bell,
-  Menu,
   Moon,
   PanelRightClose,
   PanelRightOpen,
@@ -23,7 +22,6 @@ interface DashboardTopbarProps {
   activeSection: DashboardSectionKey;
   searchQuery: string;
   onSearchChange: (q: string) => void;
-  onOpenMobileMenu: () => void;
   rightPanelMinimized: boolean;
   onToggleRightPanelDesktop: () => void;
   onOpenRightPanelMobile: () => void;
@@ -53,7 +51,6 @@ export function DashboardTopbar({
   activeSection,
   searchQuery,
   onSearchChange,
-  onOpenMobileMenu,
   rightPanelMinimized,
   onToggleRightPanelDesktop,
   onOpenRightPanelMobile,
@@ -96,15 +93,6 @@ export function DashboardTopbar({
     <header className="sticky top-0 z-20 h-14 bg-surface/85 backdrop-blur-md border-b border-line px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
       {/* Left: Mobile Trigger + Clean Breadcrumb */}
       <div className="flex items-center gap-2.5 shrink-0">
-        <button
-          type="button"
-          onClick={onOpenMobileMenu}
-          aria-label="Buka menu navigasi"
-          className="lg:hidden btn-outline h-9 w-9 p-0"
-        >
-          <Menu className="w-4 h-4" />
-        </button>
-
         <div className="flex items-center gap-2 text-[13.5px] whitespace-nowrap">
           <span className="font-semibold text-fg">
             {SECTION_LABELS[activeSection] || "Dashboard"}

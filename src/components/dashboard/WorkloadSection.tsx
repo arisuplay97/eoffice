@@ -56,9 +56,17 @@ export function WorkloadSection({
     return <div className="h-[88px] skeleton rounded-xl" />;
   }
 
+  const openItems = workload.new + workload.inProgress + workload.pending;
+
   const items = [
     { key: "BARU", label: "Baru", count: workload.new, color: "#38BDF8", sub: "Belum direspons" },
-    { key: "NOT_ASSIGNED", label: "Tanpa Petugas", count: workload.notAssigned, color: "#F97316", sub: "Perlu penugasan" },
+    {
+      key: "NOT_ASSIGNED",
+      label: "Tanpa Petugas",
+      count: workload.notAssigned,
+      color: "#F97316",
+      sub: `Dari ${openItems} tiket terbuka`,
+    },
     { key: "ASSIGNED", label: "Ditugaskan", count: workload.assigned, color: "#A855F7", sub: "Teknisi siap" },
     { key: "IN_PROGRESS", label: "Dikerjakan", count: workload.inProgress, color: "#3B82F6", sub: "Dalam proses" },
     { key: "PENDING", label: "Kendala", count: workload.pending, color: "#F59E0B", sub: "Tertunda" },
@@ -69,8 +77,6 @@ export function WorkloadSection({
     1,
     workload.new + workload.inProgress + workload.pending + workload.resolved
   );
-  const openItems = workload.new + workload.inProgress + workload.pending;
-
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between px-0.5">
