@@ -1,3 +1,4 @@
+import { CHAT_GAGAL_MARKER } from "@/lib/utils";
 import { chatReplySlaData, getChatSlaMenit } from "@/lib/chat-sla";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -179,6 +180,17 @@ export async function GET(req: NextRequest) {
   }
 }
 
+function jelaskanGagalKirim(channel: string, note?: string): string {
+  const raw = String(note || "").trim();
+  if (channel !== "WHATSAPP" && /outside of (the )?allowed window|24[\s-]?h/i.test(raw)) {
+    return "di luar batas 24 jam Meta. Pelanggan harus mengirim pesan lebih dulu, baru bisa dibalas.";
+  }
+  if (/token|session|expired|OAuth/i.test(raw) && channel !== "WHATSAPP") {
+    return `token ${channel === "FACEBOOK" ? "Facebook" : "Instagram"} bermasalah (${raw}). Periksa Pengaturan → Integrasi API.`;
+  }
+  return raw || "ditolak oleh kanal tujuan.";
+}
+
 export async function POST(req: NextRequest) {
   try {
     const user = await getSession();
@@ -291,11 +303,19 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      // Balasan yang ditolak Meta/WhatsApp tetap disimpan, tetapi ditandai gagal beserta alasannya.
+      let tersimpan = storedMessage;
+      if (deliveryStatus && !deliveryStatus.delivered && deliveryStatus.channel !== "MOBILE") {
+        const alasan = jelaskanGagalKirim(deliveryStatus.channel, deliveryStatus.note);
+        deliveryStatus.note = `Gagal terkirim: ${alasan}`;
+        tersimpan = `${storedMessage}${CHAT_GAGAL_MARKER}${alasan}`;
+      }
+
       await prisma.crmMessage.create({
         data: {
           queueId,
           sender: "ADMIN",
-          message: storedMessage,
+          message: tersimpan,
           mediaUrl: cleanMediaUrl || null,
           createdAt: now,
         },
@@ -304,13 +324,13 @@ export async function POST(req: NextRequest) {
       await prisma.chatAdminQueue.update({
         where: { id: queueId },
         data: {
-          lastAdminMessage: storedMessage,
+          lastAdminMessage: tersimpan,
           lastAdminAt: now,
           status: status || "IN_PROGRESS",
           assignedTo: user.nama,
           unreadCount: 0,
           updatedAt: now,
-          ...chatReplySlaData(queue, now),
+          ...(tersimpan === storedMessage ? chatReplySlaData(queue, now) : {}),
         },
       });
     } else if (status || aduanId !== undefined) {

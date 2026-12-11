@@ -13,6 +13,7 @@ import { checkAndMarkDedup, isBlockedKey, setBlockKey } from "@/lib/rate-limit";
 import { createAduan } from "@/lib/aduan-service";
 import { extractCoordinatesFromText } from "@/lib/aduan-rules";
 import { buildTrackingUrl } from "@/lib/tracking";
+import { JENIS_GANGGUAN_LABELS } from "@/lib/constants";
 
 /**
  * Meta Graph API v21.0 Connector — Facebook Messenger & Instagram DM Omnichannel
@@ -27,16 +28,32 @@ class MetaTriageOnly extends Error {}
 
 /** Cabang yang nama/wilayah/kodenya disebut di dalam teks pesan (nama terpanjang didahulukan). */
 async function findCabangInText(text: string) {
-  const lower = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+  const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const all = await prisma.cabang.findMany({ where: { aktif: true } });
   const candidates = all
     .flatMap((c) =>
       [c.nama.replace(/^cabang\s+/i, ""), c.wilayah]
-        .map((n) => n.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim())
+        .map(norm)
         .filter((n) => n.length >= 4)
         .map((name) => ({ c, name }))
     )
     .sort((a, b) => b.name.length - a.name.length);
+  const lines = text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  // 1) Baris berlabel kecamatan/cabang/wilayah, 2) baris yang isinya hanya nama cabang
+  //    (alamat seperti "Praya Muhajirin" tidak boleh mengalahkan baris kecamatan "Pujut").
+  for (const l of lines) {
+    const m = l.match(/^\s*(?:kecamatan|kec|cabang|wilayah)\b[^:=]*[:=]\s*(.+)$/i);
+    if (!m) continue;
+    const v = ` ${norm(m[1])} `;
+    const hit = candidates.find((x) => v.includes(` ${x.name} `));
+    if (hit) return hit.c;
+  }
+  for (const l of [...lines].reverse()) {
+    const v = norm(l).replace(/^(cabang|kecamatan|kec)\s+/, "");
+    const hit = candidates.find((x) => x.name === v);
+    if (hit) return hit.c;
+  }
+  const lower = ` ${norm(text)} `;
   return candidates.find((x) => lower.includes(` ${x.name} `))?.c || null;
 }
 
@@ -120,6 +137,12 @@ function bacaLokasiMeta(text: string, attachments: any[]) {
     if (dariUrl && String(a?.type || "").toLowerCase() === "location") return dariUrl;
   }
   if (/maps|goo\.gl|geo:/i.test(text)) return extractCoordinatesFromText(decodeURIComponentAman(text));
+  // Bentuk lain (mis. kartu lokasi Instagram): cari koordinat di mana pun dalam lampiran non-media.
+  for (const a of attachments) {
+    if (/^(image|video|audio|file|story_mention)$/i.test(String(a?.type || ""))) continue;
+    const dariIsi = extractCoordinatesFromText(decodeURIComponentAman(JSON.stringify(a ?? "")));
+    if (dariIsi) return dariIsi;
+  }
   return null;
 }
 
@@ -661,9 +684,10 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
       const text = String(msg.text || "").trim();
       const attachments = Array.isArray(msg.attachments) ? msg.attachments : [];
       const lokasi = bacaLokasiMeta(text, attachments);
-      const adaLampiranLokasi = attachments.some(
-        (a: any) => String(a?.type || "").toLowerCase() === "location"
-      );
+      const adaLampiranLokasi = attachments.some((a: any) => {
+        const tipe = String(a?.type || "").toLowerCase();
+        return tipe === "location" || (Boolean(lokasi) && !/^(image|video|audio|file|story_mention)$/.test(tipe));
+      });
       const firstAttachment = adaLampiranLokasi
         ? undefined
         : attachments.find((a: any) => a?.payload?.url || a?.url || a?.file_url);
@@ -687,7 +711,19 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
         ? [`📍 Lokasi dibagikan${lokasi ? `: ${lokasi.linkMaps}` : ""}`, text].filter(Boolean).join("\n")
         : text || fallbackMediaLabel;
 
-      if (!text && !firstMediaUrl && !adaLampiranLokasi) continue;
+      // Kiriman yang isinya tidak diserahkan Meta (mis. lokasi langsung Instagram): tetap dicatat agar admin tahu.
+      const tidakTerbaca = !text && !firstMediaUrl && !adaLampiranLokasi;
+      if (tidakTerbaca && !attachments.length && !msg.is_unsupported) continue;
+      const tipeLampiran = attachments.map((a: any) => String(a?.type || "")).filter(Boolean).join(", ");
+      if (tidakTerbaca) {
+        console.warn("[meta] kiriman tidak terbaca:", JSON.stringify(msg).slice(0, 1500));
+      }
+      const namaKanal = channel === "FACEBOOK" ? "Messenger" : "Instagram";
+      const teksTersimpan = tidakTerbaca
+        ? lokasi
+          ? `📍 Lokasi dibagikan: ${lokasi.linkMaps}`
+          : `[Kiriman tidak terbaca oleh sistem${tipeLampiran ? ` (${tipeLampiran})` : ""}. Buka aplikasi ${namaKanal} untuk melihatnya.]`
+        : displayText;
 
       const queueKey = `${prefix}:${senderId}`;
       const senderName = await fetchMetaSenderName(channel, senderId, token);
@@ -702,7 +738,15 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
         ? await prisma.rateLimitBucket.findUnique({ where: { key: formKey } }).catch(() => null)
         : null;
       const tahap = formRow && formRow.expiresAt > now ? formRow.count : 0;
-      const balasan: { text: string; quickReplies?: { title: string; payload: string }[] }[] = [];
+      const balasan: {
+        text: string;
+        quickReplies?: { title: string; payload: string }[];
+        buttonText?: string;
+        linkButtons?: { title: string; url: string }[];
+      }[] = [];
+      // Di tahap lokasi, kiriman lokasi yang titiknya tidak diserahkan Meta tetap membuat tiket (tanpa titik peta).
+      const lokasiTanpaTitik =
+        tahap === TAHAP_LOKASI && !lokasi && (adaLampiranLokasi || tidakTerbaca);
 
       if (tahap) {
         try {
@@ -763,10 +807,10 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
             await setTahap(TAHAP_ISI_DATA);
           } else if (tahap >= TAHAP_KONFIRMASI && pilihLokasi && !lokasi) {
             balasan.push({
-              text: "Silakan bagikan lokasi Anda di chat ini (tombol + lalu Lokasi), atau tempel tautan Google Maps. Aduan langsung dibuat setelah lokasi kami terima.",
+              text: "Silakan bagikan lokasi Anda di chat ini. Aduan langsung dibuat setelah lokasi kami terima.",
             });
             await setTahap(TAHAP_LOKASI);
-          } else if (tahap >= TAHAP_KONFIRMASI && (pilihYa || lokasi)) {
+          } else if (tahap >= TAHAP_KONFIRMASI && (pilihYa || lokasi || lokasiTanpaTitik)) {
             // Data aduan = isian lengkap terakhir pelanggan di percakapan ini.
             const kandidat = linked
               ? await prisma.crmMessage.findMany({
@@ -797,7 +841,12 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
               noHp: data.noHp || queueKey,
               jenisGangguan: data.keterangan,
               keterangan: data.keterangan,
-              lokasiDetail: data.lokasiDetail,
+              lokasiDetail: lokasiTanpaTitik
+                ? [data.lokasiDetail, `Lokasi dibagikan di DM ${namaKanal} (lihat di aplikasi ${namaKanal})`]
+                    .filter(Boolean)
+                    .join(" | ")
+                    .slice(0, 240)
+                : data.lokasiDetail,
               latitude: lokasi?.latitude,
               longitude: lokasi?.longitude,
               linkMaps: lokasi?.linkMaps,
@@ -813,13 +862,25 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
             ticketsCreated.push(createdTicketId);
             await setBlockKey(formKey, 0);
 
+            // Sama dengan pesan saat aduan dibuat dari dashboard.
             const trackingUrl = buildTrackingUrl(createdTicketId);
             balasan.push({
               text: [
-                `Halo ${senderName}, laporan gangguan Anda telah tercatat di SIAGA TIARA PERUMDAM Tirta Ardhia Rinjani dengan ID Tiket: ${createdTicketId}. Tim kami akan segera menindaklanjuti.`,
-                ...(trackingUrl ? [``, `Pantau progres aduan: ${trackingUrl}`] : []),
+                `✅ ADUAN ANDA BERHASIL DIBUAT`,
+                `ID Tiket: ${createdTicketId}`,
+                `Jenis: ${JENIS_GANGGUAN_LABELS[created.aduan.jenisGangguan]}`,
+                `Status: Baru`,
+                ``,
+                `Tim PERUMDAM Tirta Ardhia Rinjani akan segera menindaklanjuti laporan Anda. Simpan ID Tiket di atas untuk memantau perkembangan.`,
               ].join("\n"),
             });
+            if (trackingUrl) {
+              balasan.push({
+                text: `Pantau progres aduan Anda:\n${trackingUrl}`,
+                buttonText: `Pantau progres aduan Anda:`,
+                linkButtons: [{ title: "Cek Status Aduan", url: trackingUrl }],
+              });
+            }
           }
         } catch (err) {
           if (!(err instanceof MetaTriageOnly)) console.warn("[meta] auto-ticket failed:", err);
@@ -834,7 +895,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           status: "OPEN",
           aduanId: createdTicketId || undefined,
           context: channel === "FACEBOOK" ? "Facebook Messenger" : "Instagram DM",
-          lastCustomerMessage: displayText,
+          lastCustomerMessage: teksTersimpan,
           lastCustomerAt: now,
           windowExpiresAt,
           unreadCount: { increment: 1 },
@@ -846,7 +907,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           status: "OPEN",
           aduanId: createdTicketId || null,
           context: channel === "FACEBOOK" ? "Facebook Messenger" : "Instagram DM",
-          lastCustomerMessage: displayText,
+          lastCustomerMessage: teksTersimpan,
           lastCustomerAt: now,
           windowExpiresAt,
           unreadCount: 1,
@@ -859,7 +920,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
         data: {
           queueId: queue.id,
           sender: "CUSTOMER",
-          message: displayText,
+          message: teksTersimpan,
           mediaUrl: firstMediaUrl || storyReplyUrl,
         },
       });

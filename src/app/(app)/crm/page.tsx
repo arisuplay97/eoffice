@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  AlertCircle,
   ArrowLeft,
   Check,
   CheckCheck,
@@ -31,6 +32,7 @@ import {
   X,
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
+import { splitChatGagal } from "@/lib/utils";
 import { TicketDrawer } from "@/components/dashboard/TicketDrawer";
 import { CreateTicketDrawer } from "@/components/dashboard/CreateTicketDrawer";
 
@@ -825,7 +827,8 @@ export default function CrmPage() {
               const isSelected = selectedQueueId === item.id;
               const chMeta = CHANNEL_META[item.channel];
               const lastMsg = item.messages?.[0] || null;
-              const rawPreview = lastMsg?.message || item.lastCustomerMessage;
+              const pratinjau = splitChatGagal(lastMsg?.message || item.lastCustomerMessage || "");
+              const rawPreview = pratinjau.gagal ? `Gagal terkirim: ${pratinjau.text}` : pratinjau.text;
               const previewText = formatThreadPreview(rawPreview, chMeta.label);
               const lastTime = lastMsg?.createdAt || item.updatedAt;
               const isRepliedByAdmin = lastMsg?.sender === "ADMIN" && item.unreadCount === 0;
@@ -876,6 +879,8 @@ export default function CrmPage() {
                         <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shrink-0 tabular">
                           {item.unreadCount > 99 ? "99+" : item.unreadCount}
                         </span>
+                      ) : isRepliedByAdmin && pratinjau.gagal ? (
+                        <AlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
                       ) : isRepliedByAdmin ? (
                         <CheckCheck className="w-3.5 h-3.5 text-sky-400 shrink-0" />
                       ) : null}
@@ -1047,7 +1052,8 @@ export default function CrmPage() {
                     const hasMedia = Boolean(msg.mediaUrl);
                     const isVideo =
                       isVideoMedia(msg.mediaUrl, msg.message) || Boolean(failedImageIds[msg.id]);
-                    const displayCaption = cleanBubbleCaption(msg.message, hasMedia);
+                    const { text: isiPesan, gagal: gagalKirim } = splitChatGagal(msg.message);
+                    const displayCaption = cleanBubbleCaption(isiPesan, hasMedia);
 
                     return (
                       <React.Fragment key={msg.id}>
@@ -1177,9 +1183,20 @@ export default function CrmPage() {
                                   }`}
                                 >
                                   {formatBubbleTime(msg.createdAt)}
-                                  {isOutgoing && <CheckCheck className="w-3.5 h-3.5 text-white/90" />}
+                                  {isOutgoing &&
+                                    (gagalKirim ? (
+                                      <AlertCircle className="w-3.5 h-3.5 text-red-200" />
+                                    ) : (
+                                      <CheckCheck className="w-3.5 h-3.5 text-white/90" />
+                                    ))}
                                 </span>
                                 <span className="block clear-both" />
+                                {gagalKirim && (
+                                  <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-red-600 px-2.5 py-1.5 text-[11px] font-medium leading-snug text-white">
+                                    <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" />
+                                    <span>Gagal terkirim: {gagalKirim}</span>
+                                  </div>
+                                )}
                               </div>
                             </div>
                           </div>

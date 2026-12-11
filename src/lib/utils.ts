@@ -89,3 +89,13 @@ export function generateAduanId(kodeCabang: string): string {
   const cleanKode = (kodeCabang || "PRY").toUpperCase().trim().replace(/[^A-Z]/g, "") || "PRY";
   return `${cleanKode}${randomPart}`;
 }
+
+/** Penanda di akhir pesan admin yang ditolak kanal (Meta/WhatsApp), diikuti alasannya. */
+export const CHAT_GAGAL_MARKER = "\n\n⚠ Gagal terkirim: ";
+
+/** Memisahkan isi pesan dari alasan gagal kirim (null bila pesan terkirim). */
+export function splitChatGagal(message: string): { text: string; gagal: string | null } {
+  const i = message.lastIndexOf(CHAT_GAGAL_MARKER);
+  if (i < 0) return { text: message, gagal: null };
+  return { text: message.slice(0, i), gagal: message.slice(i + CHAT_GAGAL_MARKER.length).trim() };
+}
