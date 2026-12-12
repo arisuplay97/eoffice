@@ -127,7 +127,29 @@ async function bacaDataAduan(text: string) {
 /** Lokasi yang dibagikan pelanggan: lampiran lokasi (koordinat/tautan) atau tautan peta di teks. */
 export const META_KIRIMAN_TAK_TERBACA_KEY = "DEBUG_META_KIRIMAN_TAK_TERBACA";
 
-async function catatKirimanMetaTakTerbaca(channel: string, ev: unknown) {
+/**
+ * Tanya balik ke Meta isi sebuah pesan (per mid) ketika webhook hanya menyerahkan lampiran kosong.
+ * Mengembalikan jawaban mentah (dipotong) untuk dicatat, dan lampiran yang bisa dicoba dibaca titiknya.
+ */
+async function tanyaIsiPesanMeta(mid: string, token: string): Promise<{ mentah: string; lampiran: any[] }> {
+  if (!mid || !token) return { mentah: "", lampiran: [] };
+  try {
+    const res = await fetch(
+      `${GRAPH_API_BASE}/${encodeURIComponent(mid)}?fields=id,created_time,message,attachments,shares`,
+      { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5_000) }
+    );
+    const json: any = await res.json().catch(() => null);
+    const lampiran = [
+      ...(Array.isArray(json?.attachments?.data) ? json.attachments.data : []),
+      ...(Array.isArray(json?.shares?.data) ? json.shares.data : []),
+    ];
+    return { mentah: `HTTP ${res.status} ${JSON.stringify(json ?? null)}`.slice(0, 2500), lampiran };
+  } catch (err) {
+    return { mentah: `gagal: ${err instanceof Error ? err.message : String(err)}`.slice(0, 300), lampiran: [] };
+  }
+}
+
+async function catatKirimanMetaTakTerbaca(channel: string, ev: unknown, jawabanMeta = "") {
   const row = await prisma.systemSetting.findUnique({ where: { key: META_KIRIMAN_TAK_TERBACA_KEY } });
   let daftar: unknown[] = [];
   try {
@@ -140,6 +162,7 @@ async function catatKirimanMetaTakTerbaca(channel: string, ev: unknown) {
     waktu: new Date().toISOString(),
     kanal: channel,
     isi: JSON.stringify(ev).slice(0, 4000),
+    ...(jawabanMeta ? { jawabanMeta } : {}),
   });
   const value = JSON.stringify(daftar.slice(0, 5));
   await prisma.systemSetting.upsert({
@@ -846,7 +869,19 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
 
       const text = String(msg.text || "").trim();
       const attachments = Array.isArray(msg.attachments) ? msg.attachments : [];
-      const lokasi = bacaLokasiMeta(text, attachments);
+      let lokasi = bacaLokasiMeta(text, attachments);
+      // Lampiran tanpa isi (mis. lokasi langsung Instagram datang sebagai kartu kosong): tanya balik ke Meta.
+      const lampiranKosong =
+        !lokasi &&
+        !text &&
+        attachments.length > 0 &&
+        !attachments.some((a: any) => a?.payload?.url || a?.url || a?.file_url);
+      let jawabanMeta = "";
+      if (lampiranKosong && msg.mid) {
+        const tanya = await tanyaIsiPesanMeta(String(msg.mid), token);
+        jawabanMeta = tanya.mentah;
+        lokasi = bacaLokasiMeta(String(msg.text || ""), tanya.lampiran);
+      }
       const adaLampiranLokasi = attachments.some((a: any) => {
         const tipe = String(a?.type || "").toLowerCase();
         return tipe === "location" || (Boolean(lokasi) && !/^(image|video|audio|file|story_mention)$/.test(tipe));
@@ -878,7 +913,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
       const tidakTerbaca = !text && !firstMediaUrl && !adaLampiranLokasi;
       // Simpan bentuk asli kiriman yang tidak terbaca (mis. lokasi langsung) untuk ditelusuri admin.
       if (!lokasi && (tidakTerbaca || adaLampiranLokasi)) {
-        await catatKirimanMetaTakTerbaca(channel, ev).catch(() => {});
+        await catatKirimanMetaTakTerbaca(channel, ev, jawabanMeta).catch(() => {});
       }
       if (tidakTerbaca && !attachments.length && !msg.is_unsupported) continue;
       const tipeLampiran = attachments.map((a: any) => String(a?.type || "")).filter(Boolean).join(", ");
