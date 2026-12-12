@@ -6,6 +6,7 @@ const PUBLIC_PATHS = [
   "/tv",
   "/verify",
   "/lacak",
+  "/kebijakan-privasi",
   "/api/lacak",
   "/api/auth/login",
   "/api/webhook",
