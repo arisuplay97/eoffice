@@ -590,6 +590,40 @@
   mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
 }
 
+/* ---------- Alur saat aduan selesai ---------- */
+.lk-steps[data-done="true"] .lk-pipe-fill {
+  background: linear-gradient(90deg, #5fd3a6, var(--lk-accent));
+  box-shadow: 0 0 12px -1px color-mix(in srgb, var(--lk-accent) 65%, transparent);
+}
+.lk-steps[data-done="true"] .lk-pipe-fill::after {
+  background-image: linear-gradient(100deg, transparent 0 30%, rgba(255, 255, 255, 0.95) 50%, transparent 70%);
+  background-size: 34% 100%;
+  background-repeat: no-repeat;
+  background-position: -60% 0;
+  opacity: 1;
+}
+.lk-node-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+  border-radius: 999px;
+  opacity: 0;
+  pointer-events: none;
+  color: var(--lk-accent);
+  box-shadow:
+    0 -34px 0 currentColor,
+    24px -24px 0 #f5b83d,
+    34px 0 0 currentColor,
+    24px 24px 0 #f5b83d,
+    0 34px 0 currentColor,
+    -24px 24px 0 #f5b83d,
+    -34px 0 0 currentColor,
+    -24px -24px 0 #f5b83d;
+}
+
 /* ---------- Live ---------- */
 .lk-live-dot {
   position: relative;
@@ -842,6 +876,34 @@
   }
   .lk-node-ring {
     animation: lk-spin 2.4s linear infinite;
+  }
+  .lk-steps[data-done="true"] .lk-pipe-fill {
+    animation: lk-done-fill 1500ms var(--lk-ease) 150ms both;
+  }
+  .lk-steps[data-done="true"] .lk-pipe-fill::after {
+    animation: lk-done-shine 2.8s ease-in-out 1.9s infinite;
+  }
+  .lk-steps[data-done="true"] .lk-node {
+    animation: lk-done-pop 640ms cubic-bezier(0.34, 1.56, 0.64, 1) calc(var(--i) * 420ms + 150ms) both;
+  }
+  .lk-steps[data-done="true"] .lk-node[data-state="final"] {
+    animation:
+      lk-done-pop 760ms cubic-bezier(0.34, 1.7, 0.64, 1) calc(var(--i) * 420ms + 150ms) both,
+      lk-breathe 3.2s ease-in-out 2.4s infinite;
+  }
+  .lk-steps[data-done="true"] .lk-node svg path {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+    animation: lk-check-draw 380ms ease-out calc(var(--i) * 420ms + 420ms) forwards;
+  }
+  .lk-steps[data-done="true"] .lk-step > span:not(.lk-node) {
+    animation: lk-rise 520ms var(--lk-ease) calc(var(--i) * 420ms + 300ms) both;
+  }
+  .lk-steps[data-done="true"] .lk-node-ring {
+    animation: lk-spin 3.6s linear infinite, lk-done-fade 600ms ease-out 1.9s both;
+  }
+  .lk-node-burst {
+    animation: lk-done-burst 900ms ease-out 1.75s both;
   }
   .lk-pipe-fill[data-live="true"]::after {
     animation: lk-flow 0.9s linear infinite;
@@ -1324,4 +1386,26 @@
   40% { transform: translateY(2px) scale(1.008, 0.992); }
   47% { transform: translateY(0) scale(1); }
   68% { transform: translateY(-2px) scale(1.004); }
+}
+
+@keyframes lk-done-fill {
+  from { clip-path: inset(-12px 100% -12px 0); }
+  to { clip-path: inset(-12px 0 -12px 0); }
+}
+@keyframes lk-done-shine {
+  0% { background-position: -60% 0; }
+  55%, 100% { background-position: 160% 0; }
+}
+@keyframes lk-done-pop {
+  from { opacity: 0; transform: scale(0.35); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes lk-done-fade {
+  from { opacity: 0; }
+  to { opacity: 0.85; }
+}
+@keyframes lk-done-burst {
+  0% { opacity: 0; transform: scale(0.25) rotate(0deg); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.25) rotate(35deg); }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import {
   AlertTriangle,
@@ -238,18 +238,10 @@ function durasi(ms: number): string {
   return `${Math.floor(jam / 24)} hr ${jam % 24} j`;
 }
 
-function sejak(ms: number): string {
-  const detik = Math.max(0, Math.round(ms / 1000));
-  if (detik < 8) return "baru saja";
-  if (detik < 60) return `${detik} dtk lalu`;
-  return `${Math.floor(detik / 60)} mnt lalu`;
-}
-
 export default function LacakClient({ id, k }: { id: string; k: string }) {
   const [aduan, setAduan] = useState<TrackedAduan | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
-  const [syncedAt, setSyncedAt] = useState(0);
   const [now, setNow] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -284,7 +276,6 @@ export default function LacakClient({ id, k }: { id: string; k: string }) {
       setError(null);
       setOffline(false);
       setAduan(next);
-      setSyncedAt(Date.now());
       setNow(Date.now());
     } catch {
       setOffline(true);
@@ -384,23 +375,13 @@ export default function LacakClient({ id, k }: { id: string; k: string }) {
             <div className="truncate text-[11.5px] text-[#5b6b7d]">PERUMDAM Tirta Ardhia Rinjani</div>
           </div>
         </div>
-        {aduan && (
+        {aduan && offline && (
           <div
             className="flex shrink-0 items-center gap-2 rounded-full bg-white px-3 py-1.5 text-[12px] font-medium text-[#5b6b7d] shadow-[0_0_0_1px_rgba(11,31,51,0.08)]"
             aria-live="polite"
           >
-            {offline ? (
-              <>
-                <span className="h-[7px] w-[7px] rounded-full bg-amber-500" />
-                Menyambung ulang
-              </>
-            ) : (
-              <>
-                <span className="lk-live-dot" />
-                <span className="font-semibold text-emerald-700">Live</span>
-                <span className="hidden text-[#8a97a6] sm:inline">· diperbarui {sejak(now - syncedAt)}</span>
-              </>
-            )}
+            <span className="h-[7px] w-[7px] rounded-full bg-amber-500" />
+            Menyambung ulang
           </div>
         )}
       </div>
@@ -642,7 +623,7 @@ export default function LacakClient({ id, k }: { id: string; k: string }) {
 
           <div className="lk-board">
             {!cancelled && (
-              <div className="lk-steps relative">
+              <div className="lk-steps relative" data-done={done}>
                 <div className="lk-pipe" aria-hidden>
                   <div
                     className="lk-pipe-fill"
@@ -659,9 +640,10 @@ export default function LacakClient({ id, k }: { id: string; k: string }) {
                     const reached = i <= stageIndex && !current;
                     const Icon = stage.icon;
                     return (
-                      <li key={stage.label} className="flex flex-col items-center text-center" aria-current={current ? "step" : undefined}>
+                      <li key={stage.label} className="lk-step flex flex-col items-center text-center" style={{ "--i": i } as CSSProperties} aria-current={current ? "step" : undefined}>
                         <span className="lk-node" data-state={current ? "current" : final ? "final" : reached ? "reached" : "todo"}>
-                          {current && <span className="lk-node-ring" aria-hidden />}
+                          {(current || final) && <span className="lk-node-ring" aria-hidden />}
+                          {final && <span className="lk-node-burst" aria-hidden />}
                           {reached ? <Check className="h-[18px] w-[18px]" strokeWidth={3} /> : <Icon className="h-[18px] w-[18px]" strokeWidth={2.1} />}
                         </span>
                         <span
