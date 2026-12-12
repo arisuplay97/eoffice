@@ -1,5 +1,6 @@
 "use client";
 
+import { kompresFotoBilaBesar } from "@/lib/kompres-foto";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -530,7 +531,7 @@ export default function CrmPage() {
     setUploadingMedia(true);
     try {
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", await kompresFotoBilaBesar(file));
       const res = await fetch("/api/crm/upload", {
         method: "POST",
         body: fd,

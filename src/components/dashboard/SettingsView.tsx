@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import {
+  Activity,
   AlertTriangle,
   Bot,
   CheckCircle2,
@@ -33,6 +35,8 @@ const ROLE_NAMA: Record<string, string> = {
   DIREKSI: "Direksi",
 };
 
+const StatusSambungan = dynamic(() => import("./StatusSambungan").then((m) => m.StatusSambungan), { ssr: false });
+
 interface SettingsViewProps {
   isAdmin: boolean;
   /** Admin Pusat/Super Admin: boleh menambah akun dan mengelola akun pusat. */
@@ -42,13 +46,22 @@ interface SettingsViewProps {
   only?: "pengumuman";
   /** Isi bagian Integrasi API dan Otomatisasi SLA (dirender oleh OperationalViews). */
   extra?: (key: "integrations" | "automation") => React.ReactNode;
-  initialTab?: "integrations";
+  initialTab?: "integrations" | "status";
 }
 
 export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra, initialTab }: SettingsViewProps) {
-  const [tab, setTab] = useState<"runtime" | "petugas" | "pengumuman" | "users" | "integrations" | "automation">(
-    only || initialTab || "runtime"
+  const [tab, setTab] = useState<"runtime" | "petugas" | "pengumuman" | "users" | "integrations" | "status" | "automation">(
+    () => {
+      // Pita peringatan token Meta di Dashboard meminta tab Status Sambungan lewat penanda ini.
+      if (!only && isSuper && typeof window !== "undefined" && sessionStorage.getItem("siaga_tab_pengaturan") === "status") {
+        return "status";
+      }
+      return only || initialTab || "runtime";
+    }
   );
+  useEffect(() => {
+    sessionStorage.removeItem("siaga_tab_pengaturan");
+  }, []);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -173,6 +186,9 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
     ...(extra
       ? [
           { key: "integrations" as const, label: "Integrasi API", desc: "Meta, WhatsApp, AI & webhook", icon: Plug },
+          ...(isSuper
+            ? [{ key: "status" as const, label: "Status Sambungan", desc: "Keadaan database, WhatsApp, Meta & AI", icon: Activity }]
+            : []),
           { key: "automation" as const, label: "Otomatisasi SLA", desc: "Aturan prioritas & alur notifikasi", icon: Bot },
         ]
       : []),
@@ -236,7 +252,9 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
 
           {/* Right Content Canvas */}
           <div className={only ? "lg:col-span-12" : "lg:col-span-9"}>
-            {extra && (tab === "integrations" || tab === "automation") ? (
+            {tab === "status" ? (
+              isSuper ? <StatusSambungan /> : null
+            ) : extra && (tab === "integrations" || tab === "automation") ? (
               extra(tab)
             ) : loading && !data ? (
               <div className="card p-6 space-y-3">
@@ -283,6 +301,44 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
                         </div>
                       ))}
                     </div>
+
+                    {isSuper && (
+                      <div className="p-5 border-b border-line grid grid-cols-1 lg:grid-cols-2 gap-5">
+                        {[
+                          {
+                            key: "CHAT_HAPUS_OTOMATIS_HARI",
+                            label: "Hapus Chat Pelanggan Lama Otomatis",
+                            mati: "Mati (chat disimpan selamanya)",
+                            pilihan: ["30", "90", "180", "365"],
+                            ket: "Menghapus permanen isi Chat Pelanggan (WhatsApp, Instagram, Facebook, Tiara Mobile) beserta lampirannya dari sistem ini saja; percakapan di akun WhatsApp/Instagram/Facebook tidak terhapus. Chat yang tiketnya masih terbuka tidak ikut dihapus.",
+                          },
+                          {
+                            key: "FOTO_TIKET_HAPUS_OTOMATIS_HARI",
+                            label: "Hapus Foto Tiket Lama Otomatis",
+                            mati: "Mati (foto disimpan selamanya)",
+                            pilihan: ["90", "180", "365", "730"],
+                            ket: "Menghapus permanen foto pada tiket yang sudah Selesai atau Batal, dihitung dari tanggal selesainya. Data tiket, riwayat status, dan penilaian pelanggan tetap ada; tiket yang masih terbuka tidak disentuh.",
+                          },
+                        ].map((f) => (
+                          <div key={f.key}>
+                            <label className="label">{f.label}</label>
+                            <select
+                              value={f.pilihan.includes(runtimeForm[f.key]) ? runtimeForm[f.key] : "0"}
+                              onChange={(e) => setRuntimeForm((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                              className="field"
+                            >
+                              <option value="0">{f.mati}</option>
+                              {f.pilihan.map((h) => (
+                                <option key={h} value={h}>
+                                  Lebih tua dari {h} hari
+                                </option>
+                              ))}
+                            </select>
+                            <p className="text-[11.5px] text-fg-3 mt-1.5">{f.ket}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     {/* Modern Animated Toggle Switches */}
                     <div className="divide-y divide-[color:var(--c-line)] px-5">

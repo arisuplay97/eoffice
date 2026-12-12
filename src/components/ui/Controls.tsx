@@ -1,5 +1,6 @@
 "use client";
 
+import { kompresFotoBilaBesar } from "@/lib/kompres-foto";
 import React, { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -397,10 +398,10 @@ export function PhotoDropzone({ file, onChange }: PhotoDropzoneProps) {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  const handleFiles = (files: FileList | null) => {
+  const handleFiles = async (files: FileList | null) => {
     const f = files?.[0];
     if (f && f.type.startsWith("image/")) {
-      onChange(f);
+      onChange(await kompresFotoBilaBesar(f));
     }
   };
 
@@ -411,7 +412,7 @@ export function PhotoDropzone({ file, onChange }: PhotoDropzoneProps) {
         type="file"
         accept="image/jpeg,image/png,image/webp"
         className="hidden"
-        onChange={(e) => handleFiles(e.target.files)}
+        onChange={(e) => void handleFiles(e.target.files)}
       />
 
       {file && previewUrl ? (
@@ -425,7 +426,7 @@ export function PhotoDropzone({ file, onChange }: PhotoDropzoneProps) {
           <div className="min-w-0 flex-1">
             <div className="text-xs font-medium text-fg truncate">{file.name}</div>
             <div className="text-[11px] text-fg-3 tabular">
-              {(file.size / 1024).toFixed(0)} KB • Siap diunggah
+              {file.size >= 1024 * 1024 ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : `${(file.size / 1024).toFixed(0)} KB`} • Siap diunggah
             </div>
           </div>
           <button
@@ -452,7 +453,7 @@ export function PhotoDropzone({ file, onChange }: PhotoDropzoneProps) {
           onDrop={(e) => {
             e.preventDefault();
             setDragging(false);
-            handleFiles(e.dataTransfer.files);
+            void handleFiles(e.dataTransfer.files);
           }}
           className={`w-full py-5 px-4 rounded-lg border border-dashed text-center transition-colors flex flex-col items-center gap-1.5 ${
             dragging
@@ -464,7 +465,7 @@ export function PhotoDropzone({ file, onChange }: PhotoDropzoneProps) {
           <div className="text-xs font-medium text-fg">
             Klik untuk pilih foto atau seret berkas ke sini
           </div>
-          <div className="text-[11px] text-fg-3">JPG, PNG, atau WebP — maks. 5 MB</div>
+          <div className="text-[11px] text-fg-3">JPG, PNG, atau WebP — di atas 5 MB dikecilkan otomatis</div>
         </button>
       )}
     </div>

@@ -59,6 +59,14 @@ export const DEFAULT_RUNTIME_SETTINGS: Record<string, { value: string; descripti
     value: "15",
     description: "Target waktu balasan admin untuk chat pelanggan (menit)",
   },
+  CHAT_HAPUS_OTOMATIS_HARI: {
+    value: "0",
+    description: "Hapus otomatis isi Chat Pelanggan yang lebih tua dari sekian hari (0 = mati)",
+  },
+  FOTO_TIKET_HAPUS_OTOMATIS_HARI: {
+    value: "0",
+    description: "Hapus otomatis foto tiket Selesai/Batal yang lebih tua dari sekian hari (0 = mati)",
+  },
   RATE_LIMIT_ENABLED: {
     value: "YA",
     description: "Aktifkan anti-spam rate limit pelanggan WhatsApp",

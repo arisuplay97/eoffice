@@ -22,7 +22,7 @@ import { getMetaConfig } from "@/lib/meta-omnichannel";
 export const dynamic = "force-dynamic";
 
 /** Kunci yang hanya boleh diubah Admin Pusat (integrasi, AI, Medsos Center). */
-const SUPER_ONLY_KEY = /^(MEDSOS_|META_|AI_|GEMINI|FACEBOOK|INSTAGRAM|KIRIMIN|FCM_|BILLING)/i;
+const SUPER_ONLY_KEY = /^(MEDSOS_|META_|AI_|GEMINI|FACEBOOK|INSTAGRAM|KIRIMIN|FCM_|BILLING|CHAT_HAPUS_|FOTO_TIKET_HAPUS_)/i;
 const ROLE_AKUN_BARU: Role[] = [Role.ADMIN_CABANG, HUBLANG_ROLE, Role.DIREKSI, Role.ADMIN_PUSAT];
 
 export async function GET() {

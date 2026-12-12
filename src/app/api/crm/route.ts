@@ -1,4 +1,5 @@
 import { CHAT_GAGAL_MARKER } from "@/lib/utils";
+import { bersihkanDataLama } from "@/lib/chat-retensi";
 import { chatReplySlaData, getChatSlaMenit } from "@/lib/chat-sla";
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -110,6 +111,9 @@ export async function GET(req: NextRequest) {
 
       return NextResponse.json({ ok: true, messages, linkedAduan });
     }
+
+    // Hapus chat dan foto tiket lama (bila diaktifkan) berjalan di latar; daftar tidak menunggunya.
+    void bersihkanDataLama().catch((e) => console.warn("[chat-retensi]", e));
 
     const rawQueues = await prisma.chatAdminQueue.findMany({
       orderBy: { updatedAt: "desc" },
