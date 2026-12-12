@@ -1118,6 +1118,38 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
 
       await markChatWaiting(queue.id, now);
 
+      // Lokasi bertitik yang menyusul setelah tiket jadi (mis. lokasi langsung dikirim ulang): isikan ke tiket terbuka yang belum bertitik.
+      if (lokasi && !createdTicketId) {
+        try {
+          const tanpaTitik = await prisma.aduan.findFirst({
+            where: {
+              status: { notIn: [StatusAduan.SELESAI, StatusAduan.BATAL] },
+              latitude: null,
+              OR: [{ noHp: queueKey }, ...(queue.aduanId ? [{ id: queue.aduanId }] : [])],
+            },
+            select: { id: true, lokasiDetail: true },
+            orderBy: { waktuMasuk: "desc" },
+          });
+          if (tanpaTitik) {
+            await prisma.aduan.update({
+              where: { id: tanpaTitik.id },
+              data: {
+                latitude: lokasi.latitude,
+                longitude: lokasi.longitude,
+                linkMaps: lokasi.linkMaps,
+                lokasiDetail:
+                  (tanpaTitik.lokasiDetail || "")
+                    .split(" | ")
+                    .filter((x) => !x.startsWith("Lokasi dibagikan di DM "))
+                    .join(" | ") || null,
+              },
+            });
+          }
+        } catch (err) {
+          console.warn("[meta] isi titik susulan gagal:", err);
+        }
+      }
+
       await prisma.crmMessage.create({
         data: {
           queueId: queue.id,
