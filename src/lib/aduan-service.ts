@@ -880,6 +880,25 @@ export async function updateAduanStatus(params: {
     throw new AduanDomainError("FORBIDDEN", "Akses cabang ditolak.", 403);
   }
 
+  const assignmentTargetIds = Array.isArray(params.petugasIds)
+    ? [...new Set(params.petugasIds.filter(Boolean))]
+    : params.petugasId
+    ? [params.petugasId]
+    : [];
+  if (assignmentTargetIds.length > 0) {
+    const branchPetugas = await prisma.petugas.findMany({
+      where: { id: { in: assignmentTargetIds }, cabangId: existing.cabangId },
+      select: { id: true },
+    });
+    if (branchPetugas.length !== assignmentTargetIds.length) {
+      throw new AduanDomainError(
+        "FORBIDDEN",
+        "Petugas yang dipilih bukan petugas cabang aduan ini.",
+        403
+      );
+    }
+  }
+
   const nextStatus = params.status
     ? normalizeStatusInput(String(params.status)) || existing.status
     : existing.status;

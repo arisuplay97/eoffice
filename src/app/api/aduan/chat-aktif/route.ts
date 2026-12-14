@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSession } from "@/lib/auth";
+import { canAccessCrmInbox, getSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +11,12 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const user = await getSession();
   if (!user) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  if (!canAccessCrmInbox(user.role)) {
+    return NextResponse.json(
+      { ok: false, error: "Hanya admin pusat yang bisa melihat chat Instagram/Facebook." },
+      { status: 403 }
+    );
+  }
 
   const channel = (new URL(req.url).searchParams.get("channel") || "").toUpperCase();
   if (channel !== "INSTAGRAM" && channel !== "FACEBOOK") {
