@@ -236,7 +236,7 @@ export function formatBillingWhatsAppReply(res: BillingLookupResult): string {
 
   if (res.status === "NO_BILL") {
     return [
-      `✅ *INFORMASI TAGIHAN AIR*`,
+      `*INFORMASI TAGIHAN AIR*`,
       `No Pelanggan: *${res.noPelanggan}*`,
       res.nama ? `Nama: ${res.nama}` : null,
       ``,
@@ -247,15 +247,15 @@ export function formatBillingWhatsAppReply(res: BillingLookupResult): string {
   }
 
   if (res.status !== "HAS_BILL") {
-    return `⚠️ ${res.message}`;
+    return res.message;
   }
 
   const lines = [
-    `💧 *RINCIAN TAGIHAN AIR PERUMDAM TIARA*`,
+    `*RINCIAN TAGIHAN AIR PERUMDAM TIARA*`,
     `No Pelanggan: *${res.noPelanggan}*`,
     `Nama: ${res.nama || "-"}`,
     res.alamat && res.alamat !== "-" ? `Alamat: ${res.alamat}` : null,
-    `Jumlah Lembar: *${res.totalLembar} bulan*`,
+    `Jumlah Tagihan: *${res.totalLembar} bulan*`,
     ``,
   ].filter((x) => x !== null) as string[];
 
@@ -267,7 +267,9 @@ export function formatBillingWhatsAppReply(res: BillingLookupResult): string {
   if (res.totalLembar > res.items.length) {
     lines.push(`...dan ${res.totalLembar - res.items.length} periode lainnya.`);
   }
-  lines.push(``, `💰 *Total Tagihan: ${rp(res.totalTagihan)}*`);
+  lines.push(``, `*Total Tagihan: ${rp(res.totalTagihan)}*`);
+  lines.push(``, `Mohon segera melakukan pembayaran tagihan tersebut. Terima kasih.`);
+  lines.push(``);
   lines.push(`_Ketik nomor pelanggan lain untuk cek ulang, atau ketik *menu* untuk kembali._`);
   return lines.join("\n");
 }
