@@ -230,7 +230,7 @@ export function ConfirmDialog({
 }
 
 /* =====================================================================
-   3. PinResetDialog (Replaces window.prompt() for Admin PIN Reset)
+   3. PinResetDialog (Replaces window.prompt() for account password reset)
    ===================================================================== */
 interface PinResetDialogProps {
   open: boolean;
@@ -266,8 +266,8 @@ export function PinResetDialog({
   const handleConfirm = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = pin.trim();
-    if (cleaned.length < 4 || cleaned.length > 12) {
-      setErr("PIN harus terdiri dari 4 hingga 12 karakter.");
+    if (cleaned.length < 6 || cleaned.length > 32) {
+      setErr("Kata sandi harus 6–32 karakter (boleh huruf, angka, atau campuran).");
       return;
     }
     onSubmit(cleaned);
@@ -299,7 +299,7 @@ export function PinResetDialog({
                   <KeyRound className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-fg leading-tight">Atur Ulang PIN</h3>
+                  <h3 className="text-sm font-semibold text-fg leading-tight">Atur Ulang Kata Sandi</h3>
                   <p className="text-[11px] text-fg-3 mt-0.5">
                     {targetName} {targetUsername ? `(@${targetUsername})` : ""}
                   </p>
@@ -318,17 +318,18 @@ export function PinResetDialog({
             <form onSubmit={handleConfirm}>
               <div className="p-5 space-y-3">
                 <div>
-                  <label className="label">PIN Baru (4–12 karakter)</label>
+                  <label className="label">Kata Sandi Baru (6–32 karakter)</label>
                   <div className="relative">
                     <input
                       ref={inputRef}
                       type={showPin ? "text" : "password"}
                       value={pin}
+                      maxLength={32}
                       onChange={(e) => {
                         setPin(e.target.value);
                         setErr("");
                       }}
-                      placeholder="Masukkan PIN akses baru"
+                      placeholder="Huruf, angka, atau campuran"
                       autoComplete="new-password"
                       className="field font-mono pr-9 h-10"
                     />
@@ -345,7 +346,7 @@ export function PinResetDialog({
                   <p className="text-[11px] font-medium text-rose-500">{err}</p>
                 )}
                 <p className="text-[11px] text-fg-3 leading-relaxed">
-                  PIN baru akan langsung di-hash dengan bcrypt dan menggantikan PIN lama akun ini.
+                  Kata sandi baru akan langsung di-hash dengan bcrypt dan menggantikan kata sandi akun ini.
                 </p>
               </div>
 
@@ -364,7 +365,7 @@ export function PinResetDialog({
                   className="btn-solid h-8 px-4"
                 >
                   {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  Simpan PIN Baru
+                  Simpan Kata Sandi Baru
                 </button>
               </div>
             </form>

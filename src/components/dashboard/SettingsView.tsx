@@ -182,7 +182,7 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
   const navItems = [
     { key: "runtime" as const, label: "SLA & Operasional", desc: "Target SLA, jam kerja & batas spam", icon: Clock },
     { key: "petugas" as const, label: "Petugas Lapangan WA", desc: "Nomor WhatsApp teknisi cabang", icon: Smartphone },
-    { key: "users" as const, label: "Akun & Keamanan", desc: "Kelola akun cabang & atur ulang PIN", icon: Users },
+    { key: "users" as const, label: "Akun & Keamanan", desc: "Kelola akun cabang & atur ulang kata sandi", icon: Users },
     ...(extra
       ? [
           { key: "integrations" as const, label: "Integrasi API", desc: "Meta, WhatsApp, AI & webhook", icon: Plug },
@@ -737,7 +737,7 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
                         </h3>
                         <p className="text-[11.5px] text-fg-3 mt-0.5">
                           {isSuper
-                            ? "Seluruh PIN dan kata sandi tersimpan aman dengan hash bcrypt (cost 12)."
+                            ? "Seluruh kata sandi akun tersimpan aman dengan hash bcrypt (cost 12)."
                             : "Anda dapat mengelola akun cabang. Akun pusat dan direksi dikelola Admin Pusat."}
                         </p>
                       </div>
@@ -808,7 +808,7 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
                                   className="btn-outline h-8 px-3 text-[11.5px] whitespace-nowrap"
                                 >
                                   <KeyRound className="w-3.5 h-3.5 text-fg-2" />
-                                  Ubah PIN
+                                  Ubah Kata Sandi
                                 </button>
                               </td>
                             </tr>
@@ -824,7 +824,7 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
         </div>
       </div>
 
-      {/* Modern Pin Reset Modal replacing window.prompt() */}
+      {/* Modern password reset modal replacing window.prompt() */}
       <PinResetDialog
         open={Boolean(pinTarget)}
         targetName={pinTarget?.nama || ""}
@@ -871,7 +871,7 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
       {newUser && (
         <EditDialog
           title="Tambah Akun"
-          subtitle="Akun langsung aktif dan bisa login dengan username dan PIN ini"
+          subtitle="Akun langsung aktif dan bisa login dengan username dan kata sandi ini"
           saving={saving}
           error={feedback?.type === "err" ? feedback.text : ""}
           onClose={() => setNewUser(null)}
@@ -937,14 +937,13 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
             </div>
           )}
           <div>
-            <label className="label">PIN (6–12 digit angka)</label>
+            <label className="label">Kata sandi (6–32 karakter, huruf/angka/campuran)</label>
             <input
               type="password"
-              inputMode="numeric"
-              maxLength={12}
+              maxLength={32}
               autoComplete="new-password"
               value={newUser.pin}
-              onChange={(e) => setNewUser({ ...newUser, pin: e.target.value.replace(/[^0-9]/g, "") })}
+              onChange={(e) => setNewUser({ ...newUser, pin: e.target.value })}
               className="field h-10 font-mono"
             />
           </div>

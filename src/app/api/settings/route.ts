@@ -154,8 +154,11 @@ export async function POST(req: NextRequest) {
       if (!ROLE_AKUN_BARU.includes(role)) {
         return NextResponse.json({ ok: false, error: "Peran akun tidak valid." }, { status: 400 });
       }
-      if (!/^\d{6,12}$/.test(pin)) {
-        return NextResponse.json({ ok: false, error: "PIN harus berupa 6–12 digit angka." }, { status: 400 });
+      if (pin.length < 6 || pin.length > 32) {
+        return NextResponse.json(
+          { ok: false, error: "Kata sandi harus 6–32 karakter (boleh huruf, angka, atau campuran)." },
+          { status: 400 }
+        );
       }
       if (role === Role.ADMIN_CABANG) {
         const cabang = cabangId ? await prisma.cabang.findUnique({ where: { id: cabangId } }) : null;
@@ -211,10 +214,13 @@ export async function POST(req: NextRequest) {
     if (action === "reset_pin") {
       const userId = String(body.userId || "");
       const newPin = String(body.newPin || "").trim();
-      if (!/^\d{4,12}$/.test(newPin)) {
-        return NextResponse.json({ ok: false, error: "PIN baru harus berupa 4–12 digit angka." }, { status: 400 });
+      if (newPin.length < 6 || newPin.length > 32) {
+        return NextResponse.json(
+          { ok: false, error: "Kata sandi harus 6–32 karakter (boleh huruf, angka, atau campuran)." },
+          { status: 400 }
+        );
       }
-      // Hash PIN with bcrypt cost 12 — never store plaintext PIN!
+      // Hash the account password with bcrypt cost 12 — never store plaintext!
       const hashedPin = await hashPasswordOrPin(newPin);
       await prisma.user.update({
         where: { id: userId },
@@ -223,7 +229,7 @@ export async function POST(req: NextRequest) {
       await revokeUserSessions(userId);
       return NextResponse.json({
         ok: true,
-        message: "PIN akun berhasil diubah. Kata sandi lama tidak berlaku lagi.",
+        message: "Kata sandi akun berhasil diubah. Kata sandi lama tidak berlaku lagi.",
       });
     }
 
