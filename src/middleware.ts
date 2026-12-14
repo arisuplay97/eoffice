@@ -11,6 +11,7 @@ const PUBLIC_PATHS = [
   "/api/auth/login",
   "/api/webhook",
   "/api/mobile",
+  "/api/v1",
   "/api/files",
   "/api/health",
 ];
