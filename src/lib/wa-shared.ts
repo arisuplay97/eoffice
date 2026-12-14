@@ -115,7 +115,7 @@ export interface TrackingAduan {
 }
 
 /** buildWhatsAppTrackingReply_ : tanpa data internal (prioritas, unit, catatan). */
-export function buildTrackingReply(d: TrackingAduan, docCount = 0): string {
+export function buildTrackingReply(d: TrackingAduan, docCount = 0, trackingUrl = ""): string {
   const lines = [
     "🔎 *Status Aduan SIAGA TIARA*",
     "",
@@ -135,9 +135,9 @@ export function buildTrackingReply(d: TrackingAduan, docCount = 0): string {
   }
   if (d.linkMaps) lines.push(`Maps: ${d.linkMaps}`);
   if (docCount > 0) {
-    lines.push("", `📷 Dokumentasi foto tersedia: *${docCount} file*.`);
-    lines.push("Ketik *lihat foto* untuk membuka bukti penanganan.");
+    lines.push("", `📷 Dokumentasi foto tersedia: *${docCount} file*${trackingUrl ? " (lihat di link pantau)" : ""}.`);
   }
+  if (trackingUrl) lines.push("", "Pantau progres aduan:", trackingUrl);
   lines.push("", "Ketik *menu* untuk kembali ke layanan utama.");
   return lines.join("\n");
 }

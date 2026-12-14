@@ -11,9 +11,8 @@ import {
   createAduan,
   findAduanByFlexibleId,
 } from "@/lib/aduan-service";
-import { sendKiriminImage, sendKiriminReplyButtons, sendKiriminText, type ReplyButton } from "@/lib/kirimin";
+import { sendKiriminReplyButtons, sendKiriminText, sendKiriminUrlButton, type ReplyButton } from "@/lib/kirimin";
 import { formatBillingWhatsAppReply, lookupCustomerBilling } from "@/lib/billing";
-import { TIPE_DOKUMENTASI_LABELS } from "@/lib/aduan-rules";
 import {
   extractAduanId,
   hasLokasiPatokan,
@@ -40,7 +39,7 @@ import {
 } from "@/lib/wa-shared";
 
 /**
- * Alur pelanggan: buat aduan (FAST_*), cek status, lihat foto, cek tagihan.
+ * Alur pelanggan: buat aduan (FAST_*), cek status, cek tagihan.
  * Diporting dari 05_Pelanggan_Menu_Aduan.gs (V12.13), tanpa Asisten Virtual.
  */
 
@@ -99,7 +98,7 @@ const phoneWhere = (phone: string) => {
 };
 
 // ---------------------------------------------------------------------
-// CEK STATUS, LIHAT FOTO, TAGIHAN
+// CEK STATUS, TAGIHAN
 // ---------------------------------------------------------------------
 
 export async function replyStatusById(phone: string, rawId: string): Promise<WaReply> {
@@ -112,11 +111,10 @@ export async function replyStatusById(phone: string, rawId: string): Promise<WaR
   }
   await setSessionState(phone, "MAIN", { lastAduanId: aduan.id });
   const buttons: ReplyButton[] = [
-    ...(aduan.dokumentasi.length ? [{ id: `LIHAT_FOTO_${aduan.id}`, title: "Lihat Foto" }] : []),
     { id: "MENU_2_STATUS", title: "Cek Aduan Lain" },
     MENU_BTN,
   ];
-  return send(phone, buildTrackingReply(aduan, aduan.dokumentasi.length), "STATUS_BY_ID", buttons);
+  return send(phone, buildTrackingReply(aduan, aduan.dokumentasi.length, buildTrackingUrl(aduan.id)), "STATUS_BY_ID", buttons);
 }
 
 export async function startCekStatus(phone: string): Promise<WaReply> {
@@ -135,10 +133,9 @@ export async function startCekStatus(phone: string): Promise<WaReply> {
   }
   await setSessionState(phone, "AWAIT_ID", { lastAduanId: recent.id });
   const reply =
-    buildTrackingReply(recent, recent.dokumentasi.length) +
+    buildTrackingReply(recent, recent.dokumentasi.length, buildTrackingUrl(recent.id)) +
     "\n\n_Untuk mengecek aduan lain, balas dengan ID Aduan atau Nomor Pelanggan Anda._";
   return send(phone, reply, "STATUS_LATEST", [
-    ...(recent.dokumentasi.length ? [{ id: `LIHAT_FOTO_${recent.id}`, title: "Lihat Foto" }] : []),
     MENU_BTN,
   ]);
 }
@@ -162,30 +159,6 @@ export async function handleAwaitId(phone: string, text: string, session: WaSess
       ? "⚠️ Data tidak ditemukan. Ketik *Hubungi Admin* jika Anda butuh bantuan petugas, atau ketik *menu*."
       : "⚠️ ID Aduan/Nomor Pelanggan tidak ditemukan. Pastikan penulisan benar, atau ketik *menu*.";
   return send(phone, reply, "AWAIT_ID_NOT_FOUND");
-}
-
-export async function sendLihatFoto(phone: string, rawId: string, session: WaSession): Promise<WaReply> {
-  const wantedId = rawId || String(session.data.lastAduanId || "");
-  const aduan = wantedId
-    ? await findAduanByFlexibleId(wantedId)
-    : await prisma.aduan.findFirst({
-        where: phoneWhere(phone),
-        include: { dokumentasi: { where: { isValid: true }, orderBy: { createdAt: "desc" } } },
-        orderBy: { waktuMasuk: "desc" },
-      });
-  if (!aduan) {
-    return send(phone, "Belum ada aduan yang bisa ditampilkan fotonya. Kirim *ID Aduan* terlebih dahulu.", "LIHAT_FOTO_NO_ADUAN", [MENU_BTN]);
-  }
-  const docs = aduan.dokumentasi.slice(0, 5);
-  if (!docs.length) {
-    return send(phone, `Belum ada foto dokumentasi untuk aduan *${aduan.id}*.`, "LIHAT_FOTO_EMPTY", [MENU_BTN]);
-  }
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").replace(/\/+$/, "");
-  for (const doc of docs) {
-    const url = /^https?:\/\//i.test(doc.fotoUrl) ? doc.fotoUrl : `${appUrl}${doc.fotoUrl.startsWith("/") ? "" : "/"}${doc.fotoUrl}`;
-    await sendKiriminImage(phone, url, `${TIPE_DOKUMENTASI_LABELS[doc.tipeFoto]} · ${aduan.id}`);
-  }
-  return send(phone, `📷 ${docs.length} foto dokumentasi aduan *${aduan.id}* sudah dikirim.`, "LIHAT_FOTO_SENT", [MENU_BTN]);
 }
 
 export async function startCekTagihan(phone: string): Promise<WaReply> {
@@ -417,7 +390,7 @@ async function submitAduan(inbound: CustomerInbound, d: Draft): Promise<WaReply>
     await setSessionState(inbound.phone, "MAIN", { lastAduanId: res.aduan.id });
     const trackingUrl = buildTrackingUrl(res.aduan.id);
     // Teks mengikuti buildNewAduanCreatedReply_ (Apps Script V12.13), ditambah link pantau.
-    const reply = [
+    const kepala = [
       "✅ *Aduan Berhasil Dibuat*",
       "",
       `ID Aduan: *${res.aduan.id}*`,
@@ -430,6 +403,9 @@ async function submitAduan(inbound: CustomerInbound, d: Draft): Promise<WaReply>
       "",
       "Mohon maaf atas ketidaknyamanannya. Petugas akan segera melakukan pengecekan dan penanganan.",
       "",
+    ];
+    const reply = [
+      ...kepala,
       ...(trackingUrl
         ? [
             "Pantau progres pengerjaan secara langsung di:",
@@ -437,12 +413,25 @@ async function submitAduan(inbound: CustomerInbound, d: Draft): Promise<WaReply>
             "",
             "Link ini hanya dikirim sekali, mohon simpan pesan ini. Anda juga bisa memberi penilaian layanan di halaman yang sama.",
           ]
-        : ["Simpan ID Aduan ini untuk tracking. Gunakan tombol *Cek Tiket Ini* untuk melihat perkembangan aduan."]),
+        : ["Simpan ID Aduan ini. Perkembangan aduan dapat dilihat lewat menu *Cek Status Aduan*."]),
     ].join("\n");
-    return send(inbound.phone, reply, "FAST_ADUAN_CREATED", [
-      { id: `CEK_TIKET_${res.aduan.id}`, title: "Cek Tiket Ini" },
-      MENU_BTN,
-    ]);
+    const tombolLama = [MENU_BTN];
+    if (!trackingUrl) return send(inbound.phone, reply, "FAST_ADUAN_CREATED", tombolLama);
+    // Link pantau sebagai tombol di pesan konfirmasi yang sama (bukan pesan tambahan).
+    const denganTombol = [
+      ...kepala,
+      "Ketuk tombol *Pantau Aduan* di bawah untuk melihat progres pengerjaan dan memberi penilaian layanan.",
+      "",
+      "Balas *0* untuk kembali ke Menu Utama.",
+    ].join("\n");
+    await sendKiriminUrlButton(
+      inbound.phone,
+      denganTombol,
+      { title: "Pantau Aduan", url: trackingUrl },
+      { text: reply, buttons: tombolLama },
+      "FAST_ADUAN_CREATED"
+    );
+    return { reply: denganTombol, action: "FAST_ADUAN_CREATED" };
   } catch (err) {
     const msg = err instanceof AduanDomainError ? err.message : "Maaf, terjadi kendala saat menyimpan aduan. Silakan coba lagi.";
     await clearSessionState(inbound.phone);

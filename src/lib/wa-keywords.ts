@@ -435,10 +435,6 @@ export function isCekStatusCommand(lower: string): boolean {
   );
 }
 
-export function isLihatFotoCommand(lower: string): boolean {
-  return lower === "lihat foto" || lower.startsWith("lihat foto") || lower.includes("foto aduan");
-}
-
 /** isFastAduanCommand_ */
 export function isBuatAduanCommand(text: string): boolean {
   const norm = String(text || "")

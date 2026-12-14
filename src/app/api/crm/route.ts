@@ -8,6 +8,9 @@ import { isWithinWhatsApp24hWindow, sendKiriminMedia, sendKiriminText } from "@/
 import {
   getMetaConfig,
   isMetaFormAduanText,
+  isMetaTagihanText,
+  metaTagihanKey,
+  META_TAGIHAN_TTL_JAM,
   META_FORM_ADUAN_TTL_JAM,
   metaFormAduanKey,
   sendMetaMessage,
@@ -265,6 +268,10 @@ export async function POST(req: NextRequest) {
         if (res.ok && isMetaFormAduanText(cleanText) && (await getMetaConfig()).autoReplyEnabled) {
           await setBlockKey(metaFormAduanKey(queue.phone), META_FORM_ADUAN_TTL_JAM * 3600);
           deliveryStatus.note = "Formulir data terkirim. Balasan pelanggan yang lengkap otomatis menjadi tiket.";
+        } else if (res.ok && isMetaTagihanText(cleanText) && (await getMetaConfig()).autoReplyEnabled) {
+          // Templat "Cek Tagihan": nomor pelanggan yang diketik pelanggan dibalas otomatis dengan tagihannya.
+          await setBlockKey(metaTagihanKey(queue.phone), META_TAGIHAN_TTL_JAM * 3600);
+          deliveryStatus.note = "Permintaan nomor pelanggan terkirim. Nomor yang diketik pelanggan otomatis dibalas dengan tagihannya.";
         }
       } else if (normalizedChannel === "MOBILE") {
         const pushRes = await notifyMobileChatReply(

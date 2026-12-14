@@ -1,4 +1,48 @@
 import { normalizeNoPelanggan } from "@/lib/phone";
+import { getAllRuntimeSettings, upsertRuntimeSetting } from "@/lib/settings";
+import { decryptSecret, encryptSecret } from "@/lib/crypto";
+
+
+/** Alamat & token API tagihan: dari Pengaturan → Integrasi API; bila kosong, dari environment server. */
+export async function getBillingConfig(): Promise<{ baseUrl: string; token: string; dariPengaturan: boolean }> {
+  const rt = await getAllRuntimeSettings().catch(() => ({}) as Record<string, string>);
+  let token = "";
+  try {
+    token = decryptSecret(rt.BILLING_API_TOKEN) || "";
+  } catch {
+    token = "";
+  }
+  const dariPengaturan = Boolean(token);
+  if (!token) token = (process.env.BILLING_API_TOKEN || "").trim();
+  const baseUrl = String(rt.BILLING_API_BASE_URL || process.env.BILLING_API_BASE_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  return { baseUrl, token, dariPengaturan };
+}
+
+/** Alamat API tagihan: http/https ke host publik; alamat lokal & jaringan dalam ditolak. */
+export function isAllowedBillingBaseUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return false;
+    if (u.username || u.password) return false;
+    const h = u.hostname.toLowerCase();
+    if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h.includes(":")) return false;
+    if (/^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return false;
+    return h.includes(".");
+  } catch {
+    return false;
+  }
+}
+
+export async function saveBillingConfig(input: { baseUrl?: string; token?: string }) {
+  if (input.token && input.token.trim()) {
+    await upsertRuntimeSetting("BILLING_API_TOKEN", encryptSecret(input.token.trim()), "AES-256-GCM encrypted token API tagihan");
+  }
+  if (input.baseUrl !== undefined) {
+    await upsertRuntimeSetting("BILLING_API_BASE_URL", input.baseUrl.trim().replace(/\/+$/, ""), "Alamat dasar API tagihan");
+  }
+}
 
 /**
  * PDAM Billing API Client — Diporting dari 04_WhatsApp_Core_ChatAdmin_Billing.gs
@@ -71,15 +115,12 @@ export async function lookupCustomerBilling(rawNoPelanggan: string): Promise<Bil
     };
   }
 
-  const baseUrl = (process.env.BILLING_API_BASE_URL || "http://loteng.homeip.net/webapi/pelanggan").replace(
-    /\/+$/,
-    ""
-  );
-  const token = (process.env.BILLING_API_TOKEN || "").trim();
+  const { baseUrl, token } = await getBillingConfig();
   const maskEnabled = (process.env.BILLING_MASK_CUSTOMER_DATA || "YA").toUpperCase() !== "TIDAK";
   const maxRows = Math.max(1, Number(process.env.BILLING_MAX_DETAIL_ROWS || 6));
 
-  if (!token) {
+  // Alamat tidak punya nilai bawaan di kode: tanpa alamat atau token, tidak ada server yang dihubungi.
+  if (!token || !baseUrl) {
     return {
       ok: false,
       status: "UNCONFIGURED",
@@ -177,7 +218,7 @@ export async function lookupCustomerBilling(rawNoPelanggan: string): Promise<Bil
       message: `Ditemukan ${allItems.length} lembar tagihan aktif.`,
     };
   } catch (err) {
-    console.warn("[billing] lookup failed:", err);
+    console.warn("[billing] lookup failed:", err instanceof Error ? err.name : "error");
     return {
       ok: false,
       status: "ERROR",

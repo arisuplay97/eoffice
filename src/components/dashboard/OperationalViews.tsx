@@ -22,6 +22,7 @@ import type { DashboardPayload, DashboardSectionKey, DashboardTicketRow } from "
 import { BranchRankingView } from "./BranchRankingView";
 import { SettingsView } from "./SettingsView";
 import { AiIntegrationCard } from "./AiIntegrationCard";
+import { BillingIntegrationCard } from "./BillingIntegrationCard";
 import { ToggleSwitch } from "@/components/ui/Controls";
 import { displayNoHp, formatDateTime } from "@/lib/utils";
 import { SUMBER_ADUAN_OPTIONS } from "@/lib/constants";
@@ -769,6 +770,8 @@ export function OperationalViews(props: OperationalViewsProps) {
         )}
 
         {section === "integrations" && isSuper && <AiIntegrationCard />}
+
+        {section === "integrations" && isSuper && <BillingIntegrationCard />}
 
         <div className="card p-5 space-y-4">
           <div>

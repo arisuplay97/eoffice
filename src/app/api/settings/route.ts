@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { getBillingConfig } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { getSession, canManageSettings, isSuperRole, HUBLANG_ROLE, revokeUserSessions } from "@/lib/auth";
 import { Role } from "@prisma/client";
@@ -89,7 +90,7 @@ export async function GET() {
       integrations: {
         whatsappBotConfigured: isKiriminConfigured(),
         fcmPushConfigured: isFcmConfigured(),
-        billingConfigured: Boolean(process.env.BILLING_API_TOKEN),
+        billingConfigured: await getBillingConfig().then((c) => Boolean(c.token && c.baseUrl)),
         facebookConfigured: metaCfg.facebookConfigured,
         instagramConfigured: metaCfg.instagramConfigured,
       },

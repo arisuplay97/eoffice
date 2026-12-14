@@ -100,6 +100,7 @@ export function staffInteractiveToCommand(id: string): string {
 
   if (u === "PETUGAS_MENU") return "petugas menu";
   if (u === "PETUGAS_DAFTAR") return "petugas daftar";
+  if (u.startsWith("PETUGAS_DAFTAR_PAGE_")) return `petugas daftar page ${rest("PETUGAS_DAFTAR_PAGE_")}`;
   if (u === "PETUGAS_CARI") return "petugas cari";
   if (u === "PETUGAS_UPDATE") return "petugas update";
   if (u === "PETUGAS_FOTO") return "petugas foto";
@@ -265,7 +266,7 @@ function aduanListLines(d: ActiveAduan, no: number, withCabang: boolean): string
   if (withCabang) lines.push(`Cabang: ${d.cabang.nama}`);
   lines.push(`Status/Prioritas: ${STATUS_LABELS[d.status]} / ${PRIORITAS_LABELS[d.prioritas]}`);
   lines.push(`Pelanggan: ${d.namaPelanggan || "-"}${d.noPelanggan ? ` • NoPel: ${d.noPelanggan}` : ""}`);
-  if (d.noHp) lines.push(`No HP: ${d.noHp}`);
+  if (d.noHp && !/^(fb|ig):/i.test(d.noHp)) lines.push(`No HP: ${d.noHp}`);
   lines.push(`Jenis: ${JENIS_GANGGUAN_LABELS[d.jenisGangguan]}`);
   if (d.keterangan) lines.push(`Ket: ${d.keterangan.substring(0, 120)}`);
   if (d.lokasiDetail) lines.push(`Lokasi: ${d.lokasiDetail.substring(0, 100)}`);
@@ -298,7 +299,7 @@ function candidatesReply(
     );
     const refInfo = [];
     if (d.noPelanggan) refInfo.push(`No Pel: ${d.noPelanggan}`);
-    if (d.noHp) refInfo.push(`No HP: ${d.noHp}`);
+    if (d.noHp && !/^(fb|ig):/i.test(d.noHp)) refInfo.push(`No HP: ${d.noHp}`);
     if (refInfo.length) lines.push(`   ${refInfo.join(" | ")}`);
     if (d.lokasiDetail) lines.push(`   Lokasi: ${d.lokasiDetail.substring(0, 80)}`);
   });
@@ -920,6 +921,50 @@ const QUICK_STATUS_WORDS = [
   "dalam pengerjaan", "kendala", "selesai", "ditunda", "batal",
 ];
 
+const PETUGAS_PAGE_SIZE = 8;
+
+async function sendPetugasDaftarPage(ctx: Ctx, pageInput: number): Promise<WaReply> {
+  const cabangId = ctx.petugas.cabangId;
+  const total = await prisma.aduan.count({ where: { ...ACTIVE_WHERE, cabangId } });
+  if (!total) {
+    await clearSessionState(ctx.phone);
+    const reply = `📋 *Daftar Aduan Cabang*\n\nTidak ada aduan aktif untuk ${ctx.petugas.cabang.nama}.`;
+    return sendWaReply(ctx.phone, reply, "PETUGAS_DAFTAR", MENU_PETUGAS_BTN);
+  }
+  const lastPage = Math.ceil(total / PETUGAS_PAGE_SIZE);
+  const page = Math.min(lastPage, Math.max(1, Math.floor(Number(pageInput) || 1)));
+  const offset = (page - 1) * PETUGAS_PAGE_SIZE;
+  const list = await listActiveAduan(cabangId, PETUGAS_PAGE_SIZE, offset);
+  await setSessionState(ctx.phone, "PETUGAS_DAFTAR", { page });
+
+  const lines = [
+    "📋 *Daftar Aduan Cabang*",
+    `Cabang: *${ctx.petugas.cabang.nama}*`,
+    `Menampilkan ${offset + 1}–${offset + list.length} dari *${total}* aduan aktif.`,
+    "",
+  ];
+  list.forEach((d, idx) => lines.push(...aduanListLines(d, offset + idx + 1, false)));
+  lines.push("Balas *ID Aduan* untuk buka detail.");
+  if (list.length) {
+    lines.push(
+      `Untuk ubah status, kirim FOTO dokumentasi. Di pesan foto tulis: *${list[0].id} respon* atau *${list[0].id} selesai*.`
+    );
+  }
+  const hasNext = page < lastPage;
+  if (hasNext || page > 1) {
+    const nav = [
+      hasNext ? `Ketik *berikutnya* untuk aduan ${offset + list.length + 1}–${Math.min(total, offset + list.length + PETUGAS_PAGE_SIZE)}.` : "",
+      page > 1 ? "Ketik *sebelumnya* untuk kembali." : "",
+    ].filter(Boolean);
+    lines.push("", nav.join(" "));
+  }
+  const buttons: ReplyButton[] = [];
+  if (page > 1) buttons.push({ id: `PETUGAS_DAFTAR_PAGE_${page - 1}`, title: "Sebelumnya" });
+  if (hasNext) buttons.push({ id: `PETUGAS_DAFTAR_PAGE_${page + 1}`, title: "Berikutnya" });
+  buttons.push(MENU_PETUGAS_BTN[0]);
+  return sendWaReply(ctx.phone, lines.join("\n"), "PETUGAS_DAFTAR", buttons);
+}
+
 /** handlePetugasWhatsAppMessage_ */
 async function handlePetugasMessage(ctx: Ctx): Promise<WaReply> {
   const { lower, session, phone } = ctx;
@@ -1042,24 +1087,18 @@ async function handlePetugasMessage(ctx: Ctx): Promise<WaReply> {
       await clearSessionState(phone);
       return sendPetugasMenu(ctx);
     }
+    const daftarPage = Number(session.data.page || 1);
+    if (session.state === "PETUGAS_DAFTAR" && (lower.includes("berikutnya") || lower === "next" || lower === "lanjut")) {
+      return sendPetugasDaftarPage(ctx, daftarPage + 1);
+    }
+    if (session.state === "PETUGAS_DAFTAR" && (lower.includes("sebelumnya") || lower === "prev")) {
+      return sendPetugasDaftarPage(ctx, daftarPage - 1);
+    }
+    if (lower.startsWith("petugas daftar page ")) {
+      return sendPetugasDaftarPage(ctx, Number(lower.replace(/[^0-9]/g, "")) || 1);
+    }
     if (lower === "1" || lower === "petugas daftar" || lower.includes("daftar aduan")) {
-      const list = await listActiveAduan(ctx.petugas.cabangId, 8);
-      if (!list.length) {
-        const reply = `📋 *Daftar Aduan Cabang*\n\nTidak ada aduan aktif untuk ${ctx.petugas.cabang.nama}.`;
-        return sendWaReply(phone, reply, "PETUGAS_DAFTAR", MENU_PETUGAS_BTN);
-      }
-      const lines = [
-        "📋 *Daftar Aduan Cabang*",
-        `Cabang: *${ctx.petugas.cabang.nama}*`,
-        `Ditampilkan maksimal ${list.length} aduan aktif.`,
-        "",
-      ];
-      list.forEach((d, idx) => lines.push(...aduanListLines(d, idx + 1, false)));
-      lines.push("Balas *ID Aduan* untuk buka detail.");
-      lines.push(
-        `Untuk ubah status, kirim FOTO dokumentasi. Di pesan foto tulis: *${list[0].id} respon* atau *${list[0].id} selesai*.`
-      );
-      return sendWaReply(phone, lines.join("\n"), "PETUGAS_DAFTAR", MENU_PETUGAS_BTN);
+      return sendPetugasDaftarPage(ctx, 1);
     }
     if (lower === "2" || lower === "petugas cari" || lower.includes("cari aduan") || lower.includes("cari id")) {
       await setSessionState(phone, "PETUGAS_CARI_ADUAN", {});

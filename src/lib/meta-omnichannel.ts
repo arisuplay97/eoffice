@@ -9,7 +9,11 @@ import {
   hashTokenSha256,
   verifyHashedToken,
 } from "@/lib/crypto";
-import { checkAndMarkDedup, isBlockedKey, setBlockKey } from "@/lib/rate-limit";
+import { checkAndMarkDedup, incrementRateLimit, isBlockedKey, setBlockKey } from "@/lib/rate-limit";
+import { formatBillingWhatsAppReply, lookupCustomerBilling } from "@/lib/billing";
+import { INFO_LAYANAN_PAGES } from "@/lib/info-layanan";
+import { findAduanByFlexibleId } from "@/lib/aduan-service";
+import { buildTrackingReply } from "@/lib/wa-shared";
 import { createAduan } from "@/lib/aduan-service";
 import { extractCoordinatesFromText } from "@/lib/aduan-rules";
 import { buildTrackingUrl } from "@/lib/tracking";
@@ -217,6 +221,78 @@ export function isMetaFormAduanText(text: string): boolean {
   return /no\.?\s*pelanggan[^\n]*:/i.test(text) && /keluhan\s*:/i.test(text);
 }
 
+/** Lama alur cek tagihan terbuka sejak admin mengirim templat "Cek Tagihan" (atau pelanggan menekan tombolnya). */
+export const META_TAGIHAN_TTL_JAM = 24;
+/** Batas cek tagihan per akun per jam. */
+const META_TAGIHAN_MAKS_PER_JAM = 5;
+
+export const metaTagihanKey = (queueKey: string) => `META_TAGIHAN_${queueKey.toLowerCase()}`;
+
+export const META_TAGIHAN_MINTA_NOMOR =
+  "Untuk cek tagihan air, silakan ketik Nomor ID Pelanggan Anda sesuai lembar tagihan (contoh: 010082341).";
+
+/** Balasan admin berupa templat "Cek Tagihan". */
+export function isMetaTagihanText(text: string): boolean {
+  return /cek tagihan/i.test(text) && /nomor id pelanggan/i.test(text);
+}
+
+/** Alur menu otomatis (setelah launching): menu utama terbuka, menunggu ID tiket. */
+const metaMenuKey = (queueKey: string) => `META_MENU_${queueKey.toLowerCase()}`;
+const metaBantuanKey = (queueKey: string) => `META_BANTUAN_${queueKey.toLowerCase()}`;
+const metaProgresKey = (queueKey: string) => `META_PROGRES_${queueKey.toLowerCase()}`;
+
+const META_MENU_UTAMA = [
+  { title: "Buat Aduan", payload: "MENU_ADUAN" },
+  { title: "Cek Progres Aduan", payload: "MENU_PROGRES" },
+  { title: "Cek Tagihan", payload: "MENU_TAGIHAN" },
+  { title: "Info Layanan", payload: "MENU_INFO" },
+];
+const TOMBOL_MENU_UTAMA = { title: "Menu Utama", payload: "MENU_UTAMA" };
+const TOMBOL_HUBUNGI_ADMIN = { title: "Hubungi Admin", payload: "MENU_ADMIN" };
+
+export const META_FORM_ADUAN_ISI = [
+  "Agar aduan Bapak/Ibu dapat kami tindak lanjuti, mohon lengkapi data berikut:",
+  "",
+  "Nama:",
+  "No. Pelanggan (SR):",
+  "No. HP/WhatsApp:",
+  "Alamat/Patokan Lokasi:",
+  "Kecamatan:",
+  "Keluhan:",
+].join("\n");
+
+/** Teks WhatsApp untuk DM: tanda tebal dan petunjuk khusus WhatsApp dibuang (Instagram/Messenger tidak merendernya). */
+function teksUntukDm(teks: string): string {
+  return teks
+    .split("\n")
+    .filter((l) => !/ketik \*(menu|lihat foto)\*/i.test(l))
+    .join("\n")
+    .replace(/(^|[\s(])\*(?=\S)([^*\n]+?)\*(?=[\s.,:)!]|$)/gm, "$1$2")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function formatTagihanMeta(res: Awaited<ReturnType<typeof lookupCustomerBilling>>): string {
+  return teksUntukDm(formatBillingWhatsAppReply(res));
+}
+
+/** Sapaan menu: kalimatnya mengikuti sapaan menu utama WhatsApp. */
+function sapaanMenu(nama: string): string {
+  const n = /^(ig|fb) user \d+$/i.test(nama) || !/[a-z]/i.test(nama) ? "Pelanggan" : nama;
+  return [
+    `Halo ${n} 👋`,
+    "Selamat datang di SIAGA TIARA — Layanan Digital PERUMDAM Tirta Ardhia Rinjani.",
+    "",
+    "Silakan pilih layanan yang Anda butuhkan:",
+    "1. Buat Aduan — Laporkan gangguan air / pipa bocor",
+    "2. Cek Progres Aduan — Pantau progres tiket aduan Anda",
+    "3. Cek Tagihan — Informasi rincian tagihan rekening air",
+    "4. Info Layanan — Cara bayar, sambungan baru, tangki, dll",
+    "",
+    "Ketuk tombol di bawah atau balas dengan angka 1–4.",
+  ].join("\n");
+}
+
 export interface MetaOmnichannelConfig {
   verifyTokenHashOrEnv: string;
   hasVerifyToken: boolean;
@@ -227,6 +303,8 @@ export interface MetaOmnichannelConfig {
   instagramAccessToken: string;
   autoReplyEnabled: boolean;
   pengumumanEnabled: boolean;
+  /** Setelah launching: sapaan dan menu layanan muncul sendiri di chat pertama, tanpa templat dari admin. */
+  menuOtomatis: boolean;
   facebookConfigured: boolean;
   instagramConfigured: boolean;
 }
@@ -257,6 +335,7 @@ export async function getMetaConfig(): Promise<MetaOmnichannelConfig> {
   const instagramAccessToken = explicitIgToken || facebookPageToken;
   const autoReplyEnabled = (rt.META_AUTO_REPLY_ENABLED || "YA").toUpperCase() !== "TIDAK";
   const pengumumanEnabled = (rt.META_PENGUMUMAN_ENABLED || "YA").toUpperCase() !== "TIDAK";
+  const menuOtomatis = (rt.META_MENU_OTOMATIS || "TIDAK").toUpperCase() === "YA";
 
   return {
     verifyTokenHashOrEnv,
@@ -268,6 +347,7 @@ export async function getMetaConfig(): Promise<MetaOmnichannelConfig> {
     instagramAccessToken,
     autoReplyEnabled,
     pengumumanEnabled,
+    menuOtomatis,
     facebookConfigured: Boolean(facebookPageToken),
     instagramConfigured: Boolean(explicitIgToken || (instagramAccountId && facebookPageToken)),
   };
@@ -939,7 +1019,12 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
       const formRow = cfg.autoReplyEnabled
         ? await prisma.rateLimitBucket.findUnique({ where: { key: formKey } }).catch(() => null)
         : null;
-      const tahap = formRow && formRow.expiresAt > now ? formRow.count : 0;
+      const tahapAwal = formRow && formRow.expiresAt > now ? formRow.count : 0;
+      // Tombol Menu Utama (atau ketik "menu") di tengah formulir aduan membatalkan formulir itu.
+      const kembaliKeMenu =
+        cfg.menuOtomatis && (msg.quick_reply?.payload === "MENU_UTAMA" || /^menu$/i.test(text.trim()));
+      if (tahapAwal && kembaliKeMenu) await setBlockKey(formKey, 0);
+      const tahap = kembaliKeMenu ? 0 : tahapAwal;
       const balasan: {
         text: string;
         quickReplies?: { title: string; payload: string }[];
@@ -1086,6 +1171,130 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           }
         } catch (err) {
           if (!(err instanceof MetaTriageOnly)) console.warn("[meta] auto-ticket failed:", err);
+        }
+      }
+
+      // Cek tagihan dibuka admin lewat templat "Cek Tagihan". Setelah launching (menuOtomatis), pelanggan juga
+      // mendapat sapaan + menu layanan di chat pertama dan bisa memilih sendiri.
+      if (!tahap && cfg.autoReplyEnabled && !createdTicketId) {
+        try {
+          const tagihanKey = metaTagihanKey(queueKey);
+          const menuKey = metaMenuKey(queueKey);
+          const progresKey = metaProgresKey(queueKey);
+          const payload = String(msg.quick_reply?.payload || "");
+          const ketik = text.toLowerCase().replace(/\s+/g, " ").trim();
+          const menuTerbuka = cfg.menuOtomatis && (await isBlockedKey(menuKey));
+          const angka = menuTerbuka && /^[1-4]$/.test(ketik) ? ["MENU_ADUAN", "MENU_PROGRES", "MENU_TAGIHAN", "MENU_INFO"][Number(ketik) - 1] : "";
+          const pilih = cfg.menuOtomatis ? payload || angka : "";
+          const tagihanTerbuka = await isBlockedKey(tagihanKey);
+          const nomor = text.match(/^\D{0,20}(\d{6,12})\D{0,5}$/)?.[1];
+          const tombolInfo = Object.entries(INFO_LAYANAN_PAGES).map(([id, p]) => ({ title: p.title, payload: `INFO_${id}` }));
+
+          // Tombol kembali hanya ada setelah launching; di alur templat tidak ada menu untuk dituju.
+          const kembali = cfg.menuOtomatis ? [TOMBOL_MENU_UTAMA] : [];
+          const balasProgres = (aduan: NonNullable<Awaited<ReturnType<typeof findAduanByFlexibleId>>>) => {
+            const url = buildTrackingUrl(aduan.id);
+            balasan.push({ text: teksUntukDm(buildTrackingReply(aduan)), ...(url ? {} : { quickReplies: kembali }) });
+            if (url) {
+              balasan.push({
+                text: `Pantau progres aduan Anda:\n${url}`,
+                buttonText: "Pantau progres aduan Anda:",
+                linkButtons: [{ title: "Cek Status Aduan", url }],
+              });
+              balasan.push({ text: "Ada lagi yang bisa kami bantu?", quickReplies: kembali });
+            }
+          };
+
+          if (pilih === "MENU_ADUAN") {
+            await setBlockKey(formKey, META_FORM_ADUAN_TTL_JAM * 3600);
+            balasan.push({ text: META_FORM_ADUAN_ISI, quickReplies: kembali });
+          } else if (pilih === "MENU_PROGRES") {
+            const antre = await prisma.chatAdminQueue.findUnique({ where: { phone: queueKey }, select: { aduanId: true } });
+            const terakhir = await prisma.aduan.findFirst({
+              where: { OR: [{ noHp: queueKey }, ...(antre?.aduanId ? [{ id: antre.aduanId }] : [])] },
+              orderBy: { waktuMasuk: "desc" },
+              select: { id: true },
+            });
+            const aduan = terakhir ? await findAduanByFlexibleId(terakhir.id) : null;
+            if (aduan) balasProgres(aduan);
+            else {
+              await setBlockKey(progresKey, 3600);
+              balasan.push({ text: "Silakan ketik ID Tiket aduan Anda (contoh: PRY7K2A).", quickReplies: kembali });
+            }
+          } else if (pilih === "MENU_TAGIHAN") {
+            await setBlockKey(tagihanKey, META_TAGIHAN_TTL_JAM * 3600);
+            balasan.push({ text: META_TAGIHAN_MINTA_NOMOR, quickReplies: kembali });
+          } else if (payload === "MENU_ADMIN") {
+            // Pelanggan memilih admin: menu ditutup supaya pesan berikutnya tidak dijawab bot.
+            await Promise.all([setBlockKey(menuKey, 0), setBlockKey(progresKey, 0), setBlockKey(tagihanKey, 0)]);
+            balasan.push({
+              text: "Baik, percakapan ini kami teruskan ke admin. Silakan tulis pertanyaan atau keluhan Anda di sini; admin kami akan membalas pada jam layanan.",
+            });
+          } else if (pilih === "MENU_INFO") {
+            balasan.push({ text: "Silakan pilih informasi yang Anda butuhkan:", quickReplies: [...tombolInfo, ...kembali] });
+          } else if (cfg.menuOtomatis && payload.startsWith("INFO_") && INFO_LAYANAN_PAGES[payload.slice(5)]) {
+            balasan.push({
+              text: teksUntukDm(INFO_LAYANAN_PAGES[payload.slice(5)].body),
+              quickReplies: [
+                ...(INFO_LAYANAN_PAGES[payload.slice(5)].showAdminBtn ? [TOMBOL_HUBUNGI_ADMIN] : []),
+                { title: "Info Lainnya", payload: "MENU_INFO" },
+                TOMBOL_MENU_UTAMA,
+              ],
+            });
+          } else if (cfg.menuOtomatis && (payload === "MENU_UTAMA" || ketik === "menu")) {
+            await Promise.all([setBlockKey(menuKey, 3600), setBlockKey(metaBantuanKey(queueKey), 0)]);
+            balasan.push({ text: sapaanMenu(senderName), quickReplies: META_MENU_UTAMA });
+          } else if (cfg.menuOtomatis && /^[a-z0-9-]{5,16}$/i.test(text) && /[a-z]/i.test(text) && (await isBlockedKey(progresKey))) {
+            const aduan = await findAduanByFlexibleId(text);
+            if (aduan) {
+              await setBlockKey(progresKey, 0);
+              balasProgres(aduan);
+            } else if (/\d/.test(text)) {
+              // Kata biasa tanpa angka ("terima", "halo") tidak dianggap ID tiket yang salah.
+              balasan.push({
+                text: `ID Tiket ${text.toUpperCase()} tidak ditemukan. Periksa kembali ID pada pesan konfirmasi aduan Anda.`,
+                quickReplies: [TOMBOL_HUBUNGI_ADMIN, ...kembali],
+              });
+            }
+          } else if (tagihanTerbuka && nomor) {
+            const jatah = await incrementRateLimit(`META_TAGIHAN_RL_${queueKey.toLowerCase()}`, 3600, META_TAGIHAN_MAKS_PER_JAM);
+            if (!jatah.allowed) {
+              balasan.push({
+                text: "Batas cek tagihan untuk akun ini sudah tercapai. Silakan coba lagi 1 jam kemudian.",
+                quickReplies: [TOMBOL_HUBUNGI_ADMIN, ...kembali],
+              });
+            } else {
+              const hasil = await lookupCustomerBilling(nomor);
+              balasan.push({
+                text:
+                  hasil.status === "UNCONFIGURED"
+                    ? "Layanan cek tagihan belum tersedia saat ini. Admin kami akan membantu Anda."
+                    : `${formatTagihanMeta(hasil)}\n\nKetik nomor pelanggan lain untuk cek ulang.`,
+                // Tombol admin hanya saat pencarian gagal.
+                quickReplies: hasil.ok ? kembali : [TOMBOL_HUBUNGI_ADMIN, ...kembali],
+              });
+            }
+          } else if (cfg.menuOtomatis) {
+            const lama = await prisma.chatAdminQueue.findUnique({
+              where: { phone: queueKey },
+              select: { lastCustomerAt: true },
+            });
+            const bantuanKey = metaBantuanKey(queueKey);
+            if (!tagihanTerbuka && (!lama?.lastCustomerAt || now.getTime() - lama.lastCustomerAt.getTime() > 24 * 3600 * 1000)) {
+              // Chat pertama (atau setelah 24 jam tidak chat): sapaan + menu layanan, satu kali.
+              await Promise.all([setBlockKey(menuKey, 3600), setBlockKey(bantuanKey, 0)]);
+              balasan.push({ text: sapaanMenu(senderName), quickReplies: META_MENU_UTAMA });
+            } else if (menuTerbuka && text && !(await isBlockedKey(bantuanKey))) {
+              // Menu masih terbuka tetapi ketikan bukan pilihan: tawarkan admin, satu kali saja.
+              await setBlockKey(bantuanKey, 3600);
+              balasan.push({
+                text: "Maaf, kami belum memahami pesan Anda. Silakan pilih salah satu layanan, atau ketuk Hubungi Admin untuk dibantu petugas kami.",
+                quickReplies: [...META_MENU_UTAMA, TOMBOL_HUBUNGI_ADMIN],
+              });
+            }
+          }
+        } catch (err) {
+          console.warn("[meta] menu/cek tagihan gagal:", err);
         }
       }
 

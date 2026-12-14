@@ -376,6 +376,17 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
                       </div>
                     </div>
 
+                    {isSuper && (
+                      <div className="border-t border-line px-5 py-3.5">
+                        <ToggleSwitch
+                          checked={(runtimeForm.META_MENU_OTOMATIS || "TIDAK").toUpperCase() === "YA"}
+                          onChange={(val) => setYn("META_MENU_OTOMATIS", val)}
+                          label="Menu Otomatis di Instagram &amp; Facebook"
+                          description="Mati: aduan dan cek tagihan hanya jalan setelah admin mengirim templatnya di Chat Pelanggan. Nyala: pelanggan yang chat duluan langsung mendapat sapaan dan menu Buat Aduan, Cek Progres Aduan, Cek Tagihan, dan Info Layanan. WhatsApp tidak terpengaruh."
+                        />
+                      </div>
+                    )}
+
                     <div className="px-5 py-3.5 border-t border-line bg-surface-2/40 flex justify-end">
                       <button
                         type="button"

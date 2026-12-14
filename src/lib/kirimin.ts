@@ -357,6 +357,42 @@ export async function sendKiriminReplyButtons(
 }
 
 /**
+ * Satu pesan dengan tombol yang membuka tautan (WhatsApp "cta_url"). WhatsApp tidak mengizinkan tombol tautan
+ * dicampur dengan tombol balasan, jadi bila ditolak penyedia, pesan dikirim ulang dalam bentuk lama
+ * (tautan di dalam teks + tombol balasan). Tetap satu pesan yang sampai ke pelanggan.
+ */
+export async function sendKiriminUrlButton(
+  phone: string,
+  bodyText: string,
+  tombol: { title: string; url: string },
+  cadangan: { text: string; buttons: ReplyButton[] },
+  messageType = "INTERACTIVE_URL"
+): Promise<KiriminSendResult> {
+  const norm = normalizePhone(phone);
+  const cfg = getKiriminConfig();
+  if (!norm || !cfg.configured || !/^https:\/\//i.test(tombol.url)) {
+    return sendKiriminReplyButtons(phone, cadangan.text, cadangan.buttons, messageType);
+  }
+
+  const res = await postKirimin({
+    phone_number: norm,
+    channel: "whatsapp",
+    message_type: "interactive",
+    interactive: {
+      type: "cta_url",
+      body: { text: bodyText.slice(0, 1024) },
+      action: { name: "cta_url", parameters: { display_text: tombol.title.slice(0, 20), url: tombol.url } },
+    },
+  });
+
+  if (res.ok) {
+    await logWaOutbound(norm, messageType, bodyText, "SENT");
+    return res;
+  }
+  return sendKiriminReplyButtons(norm, cadangan.text, cadangan.buttons, `${messageType}_FALLBACK`);
+}
+
+/**
  * Kirim Gambar / Media via Kirimin.id (multi-variant payload compatibility)
  */
 export async function sendKiriminImage(

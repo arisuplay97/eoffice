@@ -175,7 +175,13 @@ export function AduanMapView({ branches, canSeeAll, onOpenTicket }: AduanMapView
         btn.className = "peta-popup-btn";
         btn.textContent = "Buka aduan";
         btn.addEventListener("click", () => openRef.current(item.id));
-        box.append(id, judul, meta, btn);
+        const maps = document.createElement("a");
+        maps.className = "peta-popup-maps";
+        maps.href = `https://www.google.com/maps?q=${item.lat},${item.lng}`;
+        maps.target = "_blank";
+        maps.rel = "noopener noreferrer";
+        maps.textContent = "Buka di Google Maps";
+        box.append(id, judul, meta, btn, maps);
         marker.bindPopup(box, { closeButton: false, offset: [0, -6] });
         marker.addTo(layer);
       }
@@ -425,6 +431,22 @@ export function AduanMapView({ branches, canSeeAll, onOpenTicket }: AduanMapView
           font-size: 12px;
           font-weight: 600;
           color: #fff;
+        }
+        .peta-map .leaflet-popup-content a.peta-popup-maps {
+          margin-top: 6px;
+          display: block;
+          border-radius: 8px;
+          border: 1px solid #d4d4d8;
+          background: #fff;
+          padding: 5px 10px;
+          text-align: center;
+          font-size: 12px;
+          font-weight: 600;
+          color: #1a73e8;
+          text-decoration: none;
+        }
+        .peta-map .leaflet-popup-content a.peta-popup-maps:hover {
+          background: #f1f6fe;
         }
       `}</style>
     </div>

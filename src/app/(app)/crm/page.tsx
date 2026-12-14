@@ -315,7 +315,7 @@ function formatThreadPreview(raw?: string | null, fallbackChannelLabel?: string)
     .replace(/^\[(FOTO_WHATSAPP|Foto|Foto Pelanggan|Lampiran Media)\]\s*/i, "📷 ");
 }
 
-const QUICK_TEMPLATES = [
+const QUICK_TEMPLATES: Array<{ title: string; text: string; hanyaMeta?: boolean }> = [
   {
     title: "Konfirmasi Diterima",
     text: "Halo, terima kasih telah menghubungi PERUMDAM Tirta Ardhia Rinjani. Laporan Anda sudah kami terima dan sedang diproses oleh tim terkait.",
@@ -338,6 +338,12 @@ const QUICK_TEMPLATES = [
       "",
       "Terima kasih.",
     ].join("\n"),
+  },
+  {
+    // Instagram/Facebook: nomor yang diketik pelanggan setelah templat ini dibalas otomatis dengan tagihannya.
+    title: "Cek Tagihan",
+    hanyaMeta: true,
+    text: "Untuk cek tagihan air, silakan ketik Nomor ID Pelanggan Anda sesuai lembar tagihan (contoh: 010082341).",
   },
   {
     title: "Penanganan Selesai",
@@ -1267,7 +1273,12 @@ export default function CrmPage() {
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    {QUICK_TEMPLATES.map((tpl) => (
+                    {QUICK_TEMPLATES.filter(
+                      (tpl) =>
+                        !tpl.hanyaMeta ||
+                        selectedQueue?.channel === "INSTAGRAM" ||
+                        selectedQueue?.channel === "FACEBOOK"
+                    ).map((tpl) => (
                       <button
                         key={tpl.title}
                         type="button"
