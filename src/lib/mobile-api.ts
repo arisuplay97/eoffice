@@ -12,7 +12,7 @@ import {
   normalizePhone,
 } from "@/lib/phone";
 import { checkRateLimit, incrementRateLimit } from "@/lib/rate-limit";
-import { getRuntimeSettingBool, getRuntimeSettingNumber } from "@/lib/settings";
+import { getRuntimeSettingNumber } from "@/lib/settings";
 import { TIPE_DOKUMENTASI_LABELS } from "@/lib/aduan-rules";
 import { JENIS_GANGGUAN_LABELS, STATUS_LABELS } from "@/lib/constants";
 import { lookupCustomerBilling } from "@/lib/billing";
@@ -79,7 +79,8 @@ function toAbsoluteUrl(url: string): string {
 // ---------------------------------------------------------------------
 // Pengaman chat Tiara Mobile
 // chatToken = HMAC(nomor HP). Diberikan saat submitAduan dan saat percakapan pertama dibuat,
-// lalu wajib dikirim ulang oleh aplikasi bila MOBILE_CHAT_TOKEN_REQUIRED = YA.
+// bukti kepemilikan selalu diwajibkan kecuali pesan pertama dari nomor baru.
+// Riwayat dan stream selalu memerlukan chatToken atau ID aduan yang cocok.
 // ---------------------------------------------------------------------
 function mobileChatToken(normalizedPhone: string): string {
   const secret = process.env.JWT_SECRET || "";
@@ -105,11 +106,17 @@ async function hasChatProof(normalizedPhone: string, payload: Record<string, unk
 
 async function chatAccessDenied(
   normalizedPhone: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  opts?: { allowNewConversation?: boolean }
 ): Promise<MobileApiResponse | null> {
-  const required = await getRuntimeSettingBool("MOBILE_CHAT_TOKEN_REQUIRED", false);
-  if (!required) return null;
   if (await hasChatProof(normalizedPhone, payload)) return null;
+  if (opts?.allowNewConversation) {
+    const existingQueue = await prisma.chatAdminQueue.findUnique({
+      where: { phone: `mobile:${normalizedPhone}` },
+      select: { id: true },
+    });
+    if (!existingQueue) return null;
+  }
   await incrementRateLimit("MOBILE_LOOKUP_FAIL", 3600);
   return fail("UNAUTHORIZED", "Sesi chat tidak valid. Buka ulang chat dari aplikasi.");
 }
@@ -504,7 +511,7 @@ export async function handleMobileSendChat(
   const queueKey = `mobile:${normalized}`;
   const now = new Date();
 
-  const denied = await chatAccessDenied(normalized, payload);
+  const denied = await chatAccessDenied(normalized, payload, { allowNewConversation: true });
   if (denied) return denied;
   const maxChat = await getRuntimeSettingNumber("MOBILE_CHAT_MAX_PER_MINUTE", 20);
   if (!(await mobileThrottle(`MOBILE_CHAT_SEND_${normalized}`, maxChat, 60))) {
