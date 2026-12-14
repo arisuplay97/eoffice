@@ -383,7 +383,7 @@ export function OperationalViews(props: OperationalViewsProps) {
       },
       {
         key: "wa_bot",
-        title: "Webhook Bot WhatsApp (Kirimin.id)",
+        title: "Webhook Bot WhatsApp",
         method: "POST",
         url: `${baseUrl}/api/webhook/whatsapp`,
         desc: "Alur layanan otomatis Pelanggan (Aduan, Cek Status, Cek Tagihan, Chat Admin) & Petugas lapangan.",

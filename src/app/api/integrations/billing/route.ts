@@ -62,7 +62,13 @@ export async function POST(req: NextRequest) {
       }
       if (res.status === "CUSTOMER_NOT_FOUND") {
         return NextResponse.json(
-          { ok: false, error: `API menjawab (${detik} detik), tetapi nomor ${no} tidak ditemukan. Coba nomor pelanggan lain; bila tetap begitu, periksa token.` },
+          { ok: false, error: `API menjawab (${detik} detik), tetapi nomor ${no} tidak ditemukan. Coba nomor pelanggan lain; bila tetap begitu, periksa token.${res.petunjukApi ? ` Jawaban API: ${res.petunjukApi}` : ""}` },
+          { status: 400 }
+        );
+      }
+      if (res.alamatSalah) {
+        return NextResponse.json(
+          { ok: false, error: `Server menjawab "404 halaman tidak ada" (${detik} detik). Alamat API salah: isi sampai bagian sebelum nama perintah, misalnya berakhir di /pelanggan.` },
           { status: 400 }
         );
       }
