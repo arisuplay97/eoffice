@@ -216,9 +216,15 @@ export async function POST(req: NextRequest) {
       }
       // Hash PIN with bcrypt cost 12 — never store plaintext PIN!
       const hashedPin = await hashPasswordOrPin(newPin);
-      await prisma.user.update({ where: { id: userId }, data: { pin: hashedPin } });
+      await prisma.user.update({
+        where: { id: userId },
+        data: { pin: hashedPin, password: hashedPin },
+      });
       await revokeUserSessions(userId);
-      return NextResponse.json({ ok: true, message: "PIN akun berhasil diubah & di-hash dengan bcrypt." });
+      return NextResponse.json({
+        ok: true,
+        message: "PIN akun berhasil diubah. Kata sandi lama tidak berlaku lagi.",
+      });
     }
 
     if (action === "rename_user") {
