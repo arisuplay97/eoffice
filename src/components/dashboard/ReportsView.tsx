@@ -70,6 +70,7 @@ export function ReportsView({ user }: ReportsViewProps) {
   const [cabangId, setCabangId] = useState("Semua");
   const [reportData, setReportData] = useState<any | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     if (user && !user.canSeeAll && user.cabangNama) {
@@ -81,6 +82,7 @@ export function ReportsView({ user }: ReportsViewProps) {
     if (period === "custom" && (!startDate || !endDate)) return;
     setLoading(true);
     setError("");
+    setNotice("");
     try {
       const qs = new URLSearchParams({ period, cabangId });
       if (period === "custom" && startDate && endDate) {
@@ -91,6 +93,11 @@ export function ReportsView({ user }: ReportsViewProps) {
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || "Gagal memuat laporan.");
       setReportData(data);
+      if (data.meta.barisTerpotong) {
+        setNotice(
+          `Laporan hanya memuat 5.000 aduan pertama dari ${data.meta.totalBaris}. Persempit periode atau pilih cabang.`
+        );
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Gagal memuat data laporan.");
     } finally {
@@ -514,6 +521,11 @@ export function ReportsView({ user }: ReportsViewProps) {
             {error}
           </div>
         )}
+        {notice && (
+          <div className="p-3 rounded-lg bg-amber-500/12 border border-amber-500/20 text-amber-600 text-xs font-medium">
+            {notice}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Period Tabs */}
@@ -691,7 +703,10 @@ export function ReportsView({ user }: ReportsViewProps) {
                 Pratinjau Data Rekapitulasi ({reportData.rows.length} baris)
               </span>
               <span className="text-[11px] text-fg-3">
-                Menampilkan hingga 25 baris pertama • Seluruh baris disertakan saat ekspor
+                Menampilkan hingga 25 baris pertama •{" "}
+                {reportData.meta.barisTerpotong
+                  ? "Ekspor dibatasi hingga 5.000 baris"
+                  : "Seluruh baris disertakan saat ekspor"}
               </span>
             </div>
             <div className="overflow-x-auto">

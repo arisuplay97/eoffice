@@ -12,11 +12,16 @@ const TERAKHIR_KEY = "CHAT_HAPUS_OTOMATIS_TERAKHIR";
 const FOTO_TERAKHIR_KEY = "FOTO_TIKET_HAPUS_OTOMATIS_TERAKHIR";
 const JEDA_MS = 24 * 3600_000;
 const JEDA_LANJUT_MS = 10 * 60_000;
+const LOG_TEKNIS_HAPUS_TERAKHIR = "LOG_TEKNIS_HAPUS_TERAKHIR";
+const LOG_WA_SIMPAN_HARI = 180;
 const UKURAN_BATCH = 500;
 const MAKS_BATCH = 10;
+const LOG_UKURAN_BATCH = 5000;
+const LOG_MAKS_BATCH = 20;
 const STATUS_TIKET_TUNTAS: StatusAduan[] = [StatusAduan.SELESAI, StatusAduan.BATAL];
 
 let cekBerikutnya = 0;
+let cekLogBerikutnya = 0;
 
 export interface HasilHapusChat {
   jalan: boolean;
@@ -195,6 +200,95 @@ export async function bersihkanDataLama(kini = new Date()): Promise<void> {
   // Foto dulu: berkas yang masih tampil di chat lama dilepas oleh pembersihan chat sesudahnya.
   await hapusFotoTiketLama(false, kini);
   await hapusChatLama(false, kini);
+  try {
+    await bersihkanLogTeknis(kini);
+  } catch (e) {
+    console.warn("[log-teknis]", e);
+  }
+}
+
+export async function bersihkanLogTeknis(
+  kini = new Date()
+): Promise<{ jalan: boolean; kunci: number; logWa: number }> {
+  const kosong = { jalan: false, kunci: 0, logWa: 0 };
+  if (kini.getTime() < cekLogBerikutnya) return kosong;
+
+  const terakhir = await prisma.systemSetting.findUnique({
+    where: { key: LOG_TEKNIS_HAPUS_TERAKHIR },
+  });
+  const berikutnyaTersimpan = Number(String(terakhir?.value || "").split(":")[0]);
+  if (Number.isFinite(berikutnyaTersimpan) && kini.getTime() < berikutnyaTersimpan) {
+    cekLogBerikutnya = berikutnyaTersimpan;
+    return kosong;
+  }
+
+  const batasBucket = new Date(kini.getTime() - 86400_000);
+  const batasLogWa = new Date(kini.getTime() - LOG_WA_SIMPAN_HARI * 86400_000);
+  let kunci = 0;
+  let logWa = 0;
+  let sisaBucket = false;
+  let sisaLogWa = false;
+
+  for (let i = 0; i < LOG_MAKS_BATCH; i++) {
+    const terhapus = await prisma.$executeRaw`
+      DELETE FROM "RateLimitBucket"
+      WHERE id IN (
+        SELECT id FROM "RateLimitBucket"
+        WHERE "expiresAt" < ${batasBucket}
+        LIMIT ${LOG_UKURAN_BATCH}
+      )`;
+    kunci += terhapus;
+    if (terhapus < LOG_UKURAN_BATCH) break;
+    if (i === LOG_MAKS_BATCH - 1) {
+      const rows = await prisma.$queryRaw<{ ada: boolean }[]>`
+        SELECT EXISTS (
+          SELECT 1 FROM "RateLimitBucket"
+          WHERE "expiresAt" < ${batasBucket}
+          LIMIT 1
+        ) AS ada`;
+      sisaBucket = rows[0]?.ada ?? false;
+    }
+  }
+
+  for (let i = 0; i < LOG_MAKS_BATCH; i++) {
+    const terhapus = await prisma.$executeRaw`
+      DELETE FROM "WhatsAppLog"
+      WHERE id IN (
+        SELECT id FROM "WhatsAppLog"
+        WHERE "createdAt" < ${batasLogWa}
+        LIMIT ${LOG_UKURAN_BATCH}
+      )`;
+    logWa += terhapus;
+    if (terhapus < LOG_UKURAN_BATCH) break;
+    if (i === LOG_MAKS_BATCH - 1) {
+      const rows = await prisma.$queryRaw<{ ada: boolean }[]>`
+        SELECT EXISTS (
+          SELECT 1 FROM "WhatsAppLog"
+          WHERE "createdAt" < ${batasLogWa}
+          LIMIT 1
+        ) AS ada`;
+      sisaLogWa = rows[0]?.ada ?? false;
+    }
+  }
+
+  const jadwalLanjut = sisaBucket || sisaLogWa;
+  const berikutnya = kini.getTime() + (jadwalLanjut ? JEDA_LANJUT_MS : JEDA_MS);
+  const value = `${berikutnya}:${kini.getTime()}:${kunci}:${logWa}`;
+  await prisma.systemSetting.upsert({
+    where: { key: LOG_TEKNIS_HAPUS_TERAKHIR },
+    create: {
+      key: LOG_TEKNIS_HAPUS_TERAKHIR,
+      value,
+      description: "Jadwal pembersihan log teknis berikutnya",
+    },
+    update: { value },
+  });
+  cekLogBerikutnya = berikutnya;
+
+  if (kunci > 0 || logWa > 0) {
+    console.log(`[log-teknis] terhapus ${kunci} kunci kedaluwarsa, ${logWa} log WhatsApp lama`);
+  }
+  return { jalan: true, kunci, logWa };
 }
 
 /** Ringkasan pembersihan terakhir untuk tab Status Sambungan. */

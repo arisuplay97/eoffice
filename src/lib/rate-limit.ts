@@ -68,18 +68,14 @@ export async function incrementRateLimit(
  */
 export async function checkAndMarkDedup(key: string, ttlSeconds = 600): Promise<boolean> {
   try {
-    const now = new Date();
-    const existing = await prisma.rateLimitBucket.findUnique({ where: { key } });
-    if (existing && existing.expiresAt > now) {
-      return true; // Duplicate
-    }
-    const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
-    await prisma.rateLimitBucket.upsert({
-      where: { key },
-      update: { count: 1, expiresAt },
-      create: { key, count: 1, expiresAt },
-    });
-    return false;
+    const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+    const rows = await prisma.$queryRaw<{ id: string }[]>`
+      INSERT INTO "RateLimitBucket" (id, key, count, "expiresAt", "updatedAt")
+      VALUES (md5(random()::text || clock_timestamp()::text), ${key}, 1, ${expiresAt}, now())
+      ON CONFLICT (key) DO UPDATE SET count = 1, "expiresAt" = EXCLUDED."expiresAt", "updatedAt" = now()
+      WHERE "RateLimitBucket"."expiresAt" <= now()
+      RETURNING id`;
+    return rows.length === 0;
   } catch (err) {
     console.warn("[rate-limit] dedup failed (fail-open):", err);
     return false;

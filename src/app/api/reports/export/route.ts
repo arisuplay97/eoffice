@@ -11,6 +11,7 @@ import QRCode from "qrcode";
 import { StatusAduan } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
+const BATAS_BARIS_LAPORAN = 5000;
 
 function isLocalhostHost(hostOrUrl: string): boolean {
   return /(^|\/\/)(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:\d+)?(\/|$)/i.test(
@@ -149,37 +150,55 @@ export async function GET(req: NextRequest) {
       where.waktuMasuk = { gte: startDate, lte: endDate };
     }
 
-    const aduanList = await prisma.aduan.findMany({
-      where,
-      include: {
-        cabang: true,
-        penugasan: {
-          include: { petugas: true },
-          orderBy: { assignedAt: "desc" },
+    const [aduanStatistik, aduanList] = await Promise.all([
+      prisma.aduan.findMany({
+        where,
+        select: {
+          status: true,
+          waktuMasuk: true,
+          waktuRespons: true,
+          waktuSelesai: true,
+          slaJam: true,
         },
-        dokumentasi: {
-          where: { isValid: true },
-          orderBy: { createdAt: "desc" },
-          take: 1,
+      }),
+      prisma.aduan.findMany({
+        where,
+        include: {
+          cabang: true,
+          penugasan: {
+            include: { petugas: true },
+            orderBy: { assignedAt: "desc" },
+          },
+          dokumentasi: {
+            where: { isValid: true },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+          },
         },
-      },
-      orderBy: [{ cabang: { nama: "asc" } }, { waktuMasuk: "desc" }],
-      take: 1000,
-    });
+        orderBy: [{ cabang: { nama: "asc" } }, { waktuMasuk: "desc" }],
+        take: BATAS_BARIS_LAPORAN,
+      }),
+    ]);
 
-    const totalAduan = aduanList.length;
+    const totalAduan = aduanStatistik.length;
     let totalSelesai = 0;
     let totalTelatRespon = 0;
     let selesaiTepatWaktu = 0;
 
-    const rows = aduanList.map((a, idx) => {
+    for (const a of aduanStatistik) {
       const sla = calculateSlaInfo(a, now.getTime());
       const isSelesai = a.status === StatusAduan.SELESAI;
-      const isBatal = a.status === StatusAduan.BATAL;
 
       if (isSelesai) totalSelesai++;
-      if (sla.statusCode === "RESPONDED_LATE" || sla.statusCode === "ACTIVE_LATE") totalTelatRespon++;
+      if (sla.statusCode === "RESPONDED_LATE" || sla.statusCode === "ACTIVE_LATE") {
+        totalTelatRespon++;
+      }
       if (isSelesai && sla.lateHours === 0) selesaiTepatWaktu++;
+    }
+
+    const rows = aduanList.map((a, idx) => {
+      const sla = calculateSlaInfo(a, now.getTime());
+      const isBatal = a.status === StatusAduan.BATAL;
 
       let slaStatus = "Menunggu";
       if (isBatal) slaStatus = "Batal";
@@ -271,6 +290,8 @@ export async function GET(req: NextRequest) {
         generatedBy: user.nama,
         periodLabel,
         cabangLabel,
+        totalBaris: totalAduan,
+        barisTerpotong: rows.length < totalAduan,
       },
       stats: {
         totalAduan,

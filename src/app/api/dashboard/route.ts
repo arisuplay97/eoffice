@@ -14,6 +14,7 @@ import {
   SUMBER_ADUAN_LABELS,
 } from "@/lib/constants";
 import { Role, StatusAduan, SumberAduan } from "@prisma/client";
+import { bersihkanLogTeknis } from "@/lib/chat-retensi";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,8 @@ function awalHariWita(d: Date): Date {
 }
 
 const MAKS_HARI_GRAFIK = 90;
+// Batas pengaman hitungan kartu & ranking (setahun pada 50 aduan/hari ≈ 18.000).
+const BATAS_HITUNG = 25_000;
 
 function toHourKey(d: Date): string {
   return new Date(d.getTime() + WITA_MS).toISOString().slice(0, 13);
@@ -63,6 +66,7 @@ export async function GET(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
     }
+    void bersihkanLogTeknis().catch((e) => console.warn("[log-teknis]", e));
 
     const isAdmin = isAdminRole(user.role);
     const { searchParams } = new URL(req.url);
@@ -154,9 +158,18 @@ export async function GET(req: NextRequest) {
     const startOfToday = wita(Y, M, D, 0, 0, 0);
     const trendStart = awalHariWita(new Date(rangeEnd.getTime() - (trendDays - 1) * 86400000));
 
+    const rincianAduan = {
+      cabang: true,
+      penugasan: { include: { petugas: { select: { id: true, nama: true, role: true } } } },
+      statusLogs: { orderBy: { waktu: "asc" as const }, take: 5 },
+      dokumentasi: { where: { isValid: true }, orderBy: { createdAt: "desc" as const }, take: 2 },
+    };
+
     // Parallel DB queries — 100% REAL DATA, strictly RBAC-isolated for chat
     const [
-      allAduan,
+      metrikAduan,
+      aduanAktifRinci,
+      aduanSelesaiRinci,
       rankingAduanAllBranches,
       activeCountsByBranch,
       prevPeriodCount,
@@ -170,22 +183,52 @@ export async function GET(req: NextRequest) {
       activeUsers,
       allCabang,
     ] = await Promise.all([
+      // Hitungan kartu: semua tiket pada rentang, kolom seperlunya saja supaya tidak perlu dipotong.
+      prisma.aduan.findMany({
+        where: { ...baseScopeWhere, waktuMasuk: { gte: rangeStart, lte: rangeEnd } },
+        select: {
+          id: true,
+          status: true,
+          waktuMasuk: true,
+          waktuRespons: true,
+          waktuSelesai: true,
+          slaJam: true,
+          sumberAduan: true,
+          noPelanggan: true,
+          noHp: true,
+          namaPelanggan: true,
+          jenisGangguan: true,
+          rating: true,
+          statusLogs: {
+            select: { statusBaru: true, waktu: true },
+            orderBy: { waktu: "asc" },
+            take: 5,
+          },
+          _count: { select: { penugasan: true } },
+        },
+        orderBy: { waktuMasuk: "desc" },
+        take: BATAS_HITUNG,
+      }),
+      // Tabel kerja: tiket aktif (kapan pun masuknya) dengan rincian lengkap.
+      prisma.aduan.findMany({
+        where: { ...baseScopeWhere, status: { notIn: [StatusAduan.SELESAI, StatusAduan.BATAL] } },
+        include: rincianAduan,
+        orderBy: { waktuMasuk: "desc" },
+        take: 1500,
+      }),
+      // Tabel Selesai: 100 tiket terakhir yang selesai pada bulan yang dipilih.
       prisma.aduan.findMany({
         where: {
           ...baseScopeWhere,
-          OR: [
-            { waktuMasuk: { gte: rangeStart, lte: rangeEnd } },
-            { status: { notIn: [StatusAduan.SELESAI, StatusAduan.BATAL] } },
-          ],
+          status: StatusAduan.SELESAI,
+          waktuSelesai:
+            selesaiPeriod === "bulan_lalu"
+              ? { gte: wita(Y, M - 1, 1), lt: wita(Y, M, 1) }
+              : { gte: wita(Y, M, 1) },
         },
-        include: {
-          cabang: true,
-          penugasan: { include: { petugas: { select: { id: true, nama: true, role: true } } } },
-          statusLogs: { orderBy: { waktu: "asc" }, take: 5 },
-          dokumentasi: { where: { isValid: true }, orderBy: { createdAt: "desc" }, take: 2 },
-        },
-        orderBy: { waktuMasuk: "desc" },
-        take: 1500,
+        include: rincianAduan,
+        orderBy: { waktuSelesai: "desc" },
+        take: 100,
       }),
       // Aggregated non-PII metrics across all branches for Ranking Cabang leaderboard
       prisma.aduan.findMany({
@@ -209,7 +252,7 @@ export async function GET(req: NextRequest) {
             take: 4,
           },
         },
-        take: 3000,
+        take: BATAS_HITUNG,
       }),
       // Real open/active ticket counts per branch
       prisma.aduan.groupBy({
@@ -364,8 +407,19 @@ export async function GET(req: NextRequest) {
     const onlineTotalCount = branchSessions.filter((s) => s.online).length;
 
     // Enrich scoped aduan rows with authoritative SLA info
-    const enriched = allAduan.map((a) => {
-      const firstRespLog = a.statusLogs.find(
+    const denganSla = <
+      T extends {
+        status: StatusAduan;
+        waktuMasuk: Date;
+        waktuRespons: Date | null;
+        waktuSelesai: Date | null;
+        slaJam: number;
+        statusLogs?: Array<{ statusBaru: StatusAduan; waktu: Date }>;
+      },
+    >(
+      a: T
+    ) => {
+      const firstRespLog = a.statusLogs?.find(
         (l) => l.statusBaru !== StatusAduan.BARU && l.statusBaru !== StatusAduan.BATAL
       );
       const effectiveResponse = a.waktuRespons || firstRespLog?.waktu || null;
@@ -380,12 +434,11 @@ export async function GET(req: NextRequest) {
         nowMs
       );
       return { ...a, effectiveResponse, sla };
-    });
+    };
 
-    const periodEnriched = enriched.filter((a) => {
-      const t = a.waktuMasuk.getTime();
-      return t >= rangeStart.getTime() && t <= rangeEnd.getTime();
-    });
+    const enriched = aduanAktifRinci.map(denganSla);
+    const selesaiEnriched = aduanSelesaiRinci.map(denganSla);
+    const periodEnriched = metrikAduan.map(denganSla);
 
     // Core counts & metrics
     let aduanAktifDitangani = 0;
@@ -447,7 +500,7 @@ export async function GET(req: NextRequest) {
       }
 
       if (isStatusAktif(a.status)) {
-        if (a.penugasan.length === 0) {
+        if (a._count.penugasan === 0) {
           workload.notAssigned++;
         } else if (a.status === StatusAduan.BARU) {
           workload.assigned++;
@@ -878,20 +931,7 @@ export async function GET(req: NextRequest) {
     const aduanBaruList = activeAll.filter((a) => a.status === StatusAduan.BARU).slice(0, 50).map(mapRow);
     const aduanProsesList = activeAll.filter((a) => isStatusAktifDitangani(a.status)).slice(0, 50).map(mapRow);
 
-    const curMonthStart = wita(Y, M, 1);
-    const prevMonthStart = wita(Y, M - 1, 1);
-    const selesai = enriched
-      .filter((a) => {
-        if (a.status !== StatusAduan.SELESAI) return false;
-        const done = a.waktuSelesai || a.updatedAt || a.waktuMasuk;
-        if (selesaiPeriod === "bulan_lalu") {
-          return done >= prevMonthStart && done < curMonthStart;
-        }
-        return done >= curMonthStart;
-      })
-      .sort((a, b) => (b.waktuSelesai?.getTime() || 0) - (a.waktuSelesai?.getTime() || 0))
-      .slice(0, 100)
-      .map(mapRow);
+    const selesai = selesaiEnriched.map(mapRow);
 
     const dominantDisturbances = Array.from(jenisMap.entries())
       .map(([jenis, count]) => ({
@@ -901,7 +941,7 @@ export async function GET(req: NextRequest) {
       }))
       .sort((a, b) => b.count - a.count);
 
-    const pulseSignature = `${allAduan.length}~${activeAll.length}~${aduanBaruCount}~${allAduan[0]?.id || "none"}`;
+    const pulseSignature = `${metrikAduan.length}~${activeAll.length}~${aduanBaruCount}~${metrikAduan[0]?.id || enriched[0]?.id || "none"}`;
 
     // Channel distribution aligned with all 5 official aduan sources
     const channelsList = [
