@@ -175,11 +175,17 @@ export async function handleBillingInput(phone: string, text: string): Promise<W
 // BUAT ADUAN
 // ---------------------------------------------------------------------
 
+/** Keluhan cukup bila 8 huruf ke atas, atau lebih pendek tetapi jenis gangguannya dikenali (mis. "bocor", "keruh"). */
+function keluhanCukup(keterangan: unknown): boolean {
+  const k = String(keterangan || "").trim();
+  return k.length >= 8 || (k.length >= 3 && Boolean(inferJenisGangguanLabel(k)));
+}
+
 function firstMissing(d: Draft): "nama" | "noPelanggan" | "jenis" | "keterangan" | "lokasi" | null {
   if (!d.namaPelanggan) return "nama";
   if (!d.noPelanggan) return "noPelanggan";
   if (!d.jenis) return "jenis";
-  if (String(d.keterangan || "").trim().length < 8) return "keterangan";
+  if (!keluhanCukup(d.keterangan)) return "keterangan";
   if (!hasLokasiPatokan(d)) return "lokasi";
   return null;
 }
@@ -197,7 +203,7 @@ function missingReply(d: Draft): string {
       "Jenis gangguan belum terbaca.",
       "Silakan jelaskan gangguannya, contoh: *air mati*, *pipa bocor*, *air keruh*, *tekanan kecil*, *meter rusak*.",
     ],
-    keterangan: ["Keluhan belum jelas.", "Silakan tulis keluhan Anda minimal 8 huruf."],
+    keterangan: ["Keluhan belum jelas.", "Silakan tulis keluhan Anda dengan lebih lengkap."],
     lokasi: [
       "Lokasi/patokan belum terisi.",
       "Silakan ketik alamat/patokan lokasi, atau kirim *Share Location* WhatsApp.",
@@ -302,7 +308,7 @@ function mergeParsed(d: Draft, inbound: CustomerInbound): { draft: Draft; change
       if (parsed.nama && !next.namaPelanggan) next.namaPelanggan = parsed.nama;
       if (parsed.noPelanggan && !next.noPelanggan) next.noPelanggan = parsed.noPelanggan;
       if (parsed.jenis && !next.jenis) next.jenis = parsed.jenis;
-      if (parsed.keterangan && String(next.keterangan || "").length < 8) next.keterangan = parsed.keterangan;
+      if (parsed.keterangan && !keluhanCukup(next.keterangan)) next.keterangan = parsed.keterangan;
       if (parsed.lokasiDetail && !hasLokasiPatokan(next)) next.lokasiDetail = parsed.lokasiDetail;
     } else if (missing === "nama") {
       next.namaPelanggan = normalizeNamaPelangganInput(text) || undefined;
@@ -316,7 +322,7 @@ function mergeParsed(d: Draft, inbound: CustomerInbound): { draft: Draft; change
         next.jenis = "Lainnya";
         next.keterangan = text.substring(0, 500);
       }
-      if (next.jenis && String(next.keterangan || "").length < 8) next.keterangan = text;
+      if (next.jenis && !keluhanCukup(next.keterangan)) next.keterangan = text;
     } else if (missing === "keterangan") {
       next.keterangan = text;
       if (!next.jenis) next.jenis = inferJenisGangguanLabel(text) || undefined;
@@ -352,7 +358,7 @@ export async function tryStartAduanFromFreeText(inbound: CustomerInbound): Promi
   if (isCekTagihanCommand(text) || extractAduanId(text)) return null;
   const parsed = parseFastAduanText(text);
   if (!parsed.nama || parsed.nama.length < 3 || !parsed.noPelanggan || !parsed.jenis) return null;
-  if (parsed.keterangan.trim().length < 8 || !hasLokasiPatokan({ lokasiDetail: parsed.lokasiDetail })) return null;
+  if (!keluhanCukup(parsed.keterangan) || !hasLokasiPatokan({ lokasiDetail: parsed.lokasiDetail })) return null;
   if (parsed.jenis === "Tagihan" || parsed.jenis === "Sambungan Baru" || isAdminRelatedCustomerText(parsed.keterangan)) return null;
   return startBuatAduan(inbound.phone, {
     namaPelanggan: parsed.nama,

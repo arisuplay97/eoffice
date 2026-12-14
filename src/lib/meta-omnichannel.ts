@@ -128,10 +128,13 @@ async function dataAduanKurang(text: string): Promise<"NOMOR" | "KECAMATAN" | nu
 }
 
 /** Isian formulir aduan dari satu pesan; null bila no pelanggan (9 digit, awalan 01–13) atau cabang tidak ada. */
-async function bacaDataAduan(text: string) {
+async function bacaDataAduan(
+  text: string,
+  susulan: { noPelanggan?: string; cabang?: Awaited<ReturnType<typeof findCabangInText>> } = {}
+) {
   if (!text) return null;
-  const cabang = await findCabangInText(text);
-  const nopelMatch = text.match(POLA_NO_PELANGGAN);
+  const cabang = susulan.cabang || (await findCabangInText(text));
+  const nopelMatch = susulan.noPelanggan ? [susulan.noPelanggan] : text.match(POLA_NO_PELANGGAN);
   if (!cabang || !nopelMatch) return null;
   const hpMatch = text.match(/(?<!\d)(?:\+?62|0)8\d{8,11}(?!\d)/);
   const parsed = parseBalasanFormAduan(text, [
@@ -139,6 +142,36 @@ async function bacaDataAduan(text: string) {
     cabang.wilayah,
   ]) || { nama: "", keterangan: text, lokasiDetail: "" };
   return { cabang, noPelanggan: nopelMatch[0], noHp: hpMatch ? hpMatch[0] : "", ...parsed };
+}
+
+const bentukFormulir = (t: string) => t.split(/\n+/).filter((l) => l.trim()).length >= 3;
+const pesanPendek = (t: string) => t.trim().length <= 40;
+
+/**
+ * Isian aduan dari beberapa pesan pelanggan (terbaru lebih dulu): formulir terakhir, ditambah nomor pelanggan
+ * atau kecamatan yang disusulkan sesudahnya, supaya pelanggan tidak perlu mengisi ulang semua data.
+ */
+async function gabungIsianAduan(pesan: string[]) {
+  let noPelanggan = "";
+  let cabang: Awaited<ReturnType<typeof findCabangInText>> = null;
+  let formulir = "";
+  for (const t of pesan) {
+    if (bentukFormulir(t) || (await bacaDataAduan(t))) {
+      formulir = t;
+      break;
+    }
+    if (!pesanPendek(t)) continue;
+    if (!noPelanggan) noPelanggan = t.match(POLA_NO_PELANGGAN)?.[0] || "";
+    if (!cabang) cabang = await findCabangInText(t);
+  }
+  if (!formulir) return { data: null, kurang: null, adaFormulir: false };
+  const data = await bacaDataAduan(formulir, { noPelanggan, cabang });
+  const kurang: "NOMOR" | "KECAMATAN" | null = data
+    ? null
+    : noPelanggan || POLA_NO_PELANGGAN.test(formulir)
+      ? "KECAMATAN"
+      : "NOMOR";
+  return { data, kurang, adaFormulir: true };
 }
 
 /** Lokasi yang dibagikan pelanggan: lampiran lokasi (koordinat/tautan) atau tautan peta di teks. */
@@ -1079,7 +1112,38 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
 
           const payload = String(msg.quick_reply?.payload || "");
           const ketik = text.toLowerCase().replace(/[^a-z ]+/g, " ").trim();
-          const dataBaru = payload ? null : await bacaDataAduan(text);
+          // Pesan pelanggan sejak formulir ini dibuka, terbaru lebih dulu.
+          const riwayatIsian = async () => {
+            if (!linked) return [];
+            const rows = await prisma.crmMessage.findMany({
+              where: {
+                queueId: linked.id,
+                sender: "CUSTOMER",
+                createdAt: { gte: new Date((formRow?.expiresAt.getTime() ?? now.getTime()) - META_FORM_ADUAN_TTL_JAM * 3600 * 1000) },
+              },
+              orderBy: { createdAt: "desc" },
+              take: 15,
+              select: { message: true },
+            });
+            return rows.map((r) => r.message);
+          };
+          let dataBaru = payload ? null : await bacaDataAduan(text);
+          // Susulan: setelah nomor/kecamatan ditolak, pelanggan cukup mengirim bagian itu saja.
+          const percobaan =
+            !payload &&
+            Boolean(text) &&
+            !dataBaru &&
+            tahap === TAHAP_ISI_DATA &&
+            (bentukFormulir(text) || /\d{5,}/.test(text) || (pesanPendek(text) && Boolean(await findCabangInText(text))));
+          let kurangGabung: "NOMOR" | "KECAMATAN" | null = null;
+          let adaFormulir = Boolean(dataBaru);
+          if (percobaan) {
+            const lama = await riwayatIsian();
+            const gabung = await gabungIsianAduan([text, ...(lama[0] === text ? lama.slice(1) : lama)]);
+            dataBaru = gabung.data;
+            kurangGabung = gabung.kurang;
+            adaFormulir = gabung.adaFormulir;
+          }
           const pilihYa = payload === "ADUAN_YA" || /^(ya|iya|y|ok|oke|benar|betul|sudah benar|ya buat aduan)$/.test(ketik);
           const pilihLokasi = payload === "ADUAN_LOKASI" || /^(lokasi|tambah lokasi|tambahkan lokasi)$/.test(ketik);
           const pilihGanti = payload === "ADUAN_GANTI" || /^(ganti|ganti data|ubah|ubah data|salah)$/.test(ketik);
@@ -1092,8 +1156,12 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
             balasan.push({
               text:
                 kurang === "NOMOR"
-                  ? "Nomor ID Pelanggan belum sesuai. Mohon periksa kembali nomor pada lembar tagihan Anda, lalu kirim ulang data aduan dalam 1 pesan."
-                  : "Kecamatan belum kami kenali. Mohon kirim ulang data aduan dalam 1 pesan dengan nama kecamatan yang benar.",
+                  ? `Nomor ID Pelanggan belum sesuai. Mohon periksa kembali nomor pada lembar tagihan Anda, lalu ${adaFormulir ? "kirim Nomor ID Pelanggan yang benar. Data lainnya tidak perlu diisi ulang." : "kirim ulang data aduan dalam 1 pesan."}`
+                  : adaFormulir
+                    ? "Kecamatan belum kami kenali. Mohon kirim nama kecamatan Anda. Data lainnya tidak perlu diisi ulang."
+                    : bentukFormulir(text)
+                      ? "Kecamatan belum kami kenali. Mohon kirim ulang data aduan dalam 1 pesan dengan nama kecamatan yang benar."
+                      : "Data aduan belum lengkap. Mohon kirim data aduan Anda dalam 1 pesan sesuai format sebelumnya.",
               quickReplies: [
                 ...(salah.count >= 2 ? [TOMBOL_HUBUNGI_ADMIN] : []),
                 ...(cfg.menuOtomatis ? [TOMBOL_MENU_UTAMA] : []),
@@ -1152,24 +1220,8 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
             });
             await setTahap(TAHAP_LOKASI);
           } else if (tahap >= TAHAP_KONFIRMASI && (pilihYa || lokasi || lokasiTanpaTitik)) {
-            // Data aduan = isian lengkap terakhir pelanggan di percakapan ini.
-            const kandidat = linked
-              ? await prisma.crmMessage.findMany({
-                  where: {
-                    queueId: linked.id,
-                    sender: "CUSTOMER",
-                    createdAt: { gte: new Date(now.getTime() - META_FORM_ADUAN_TTL_JAM * 3600 * 1000) },
-                  },
-                  orderBy: { createdAt: "desc" },
-                  take: 15,
-                  select: { message: true },
-                })
-              : [];
-            let data: Awaited<ReturnType<typeof bacaDataAduan>> = null;
-            for (const k of kandidat) {
-              data = await bacaDataAduan(k.message);
-              if (data) break;
-            }
+            // Data aduan = formulir terakhir pelanggan di percakapan ini, berikut susulannya.
+            const { data } = await gabungIsianAduan(await riwayatIsian());
             if (!data) throw new MetaTriageOnly();
             await cekAduanAktif();
 
@@ -1222,8 +1274,8 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
                 linkButtons: [{ title: "Cek Status Aduan", url: trackingUrl }],
               });
             }
-          } else if (tahap === TAHAP_ISI_DATA && !payload && text) {
-            const kurang = await dataAduanKurang(text);
+          } else if (percobaan) {
+            const kurang = kurangGabung ?? (await dataAduanKurang(text));
             if (kurang) await tolakIsian(kurang);
           }
         } catch (err) {
