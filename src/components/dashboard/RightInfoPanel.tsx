@@ -101,7 +101,7 @@ export function RightInfoPanel({
           )}
         </div>
 
-        <div className="p-3.5 space-y-3 flex-1 flex flex-col">
+        <div className="p-3.5 space-y-3 flex-1 min-h-0 flex flex-col">
           {/* Operator */}
           <div className="flex items-center gap-3 px-0.5">
             <div className="w-10 h-10 rounded-full bg-surface-2 border border-line text-xs font-bold text-fg flex items-center justify-center shrink-0">
@@ -197,7 +197,7 @@ export function RightInfoPanel({
               )}
             </div>
 
-            <div className="divide-y divide-[color:var(--c-line)] max-h-[210px] overflow-y-auto pr-0.5">
+            <div className="divide-y divide-[color:var(--c-line)] flex-1 min-h-[180px] overflow-y-auto pr-0.5">
               {visibleSessions.length === 0 ? (
                 <div className="py-6 text-center text-xs text-fg-3">
                   {sessionFilter === "online"
