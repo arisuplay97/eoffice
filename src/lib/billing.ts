@@ -90,8 +90,9 @@ function maskText(text?: string | null): string {
   return s
     .split(/\s+/)
     .map((word) => {
-      if (word.length <= 2) return word[0] + "*";
-      return word.slice(0, 2) + "*".repeat(Math.min(5, word.length - 2));
+      // Bukan tanda bintang: WhatsApp dan Messenger membacanya sebagai tanda teks tebal.
+      if (word.length <= 2) return word[0] + "•";
+      return word.slice(0, 2) + "•".repeat(Math.min(5, word.length - 2));
     })
     .join(" ");
 }
@@ -229,6 +230,8 @@ export async function lookupCustomerBilling(rawNoPelanggan: string): Promise<Bil
         alamatSalah: true,
       };
     }
+    // Jawaban yang bukan JSON atau galat server adalah gangguan, bukan "pelanggan tidak ditemukan".
+    if (!json || res.status >= 500) throw new Error("BillingApiDown");
 
     const list = extractBillingList(json);
     const customerObj = list[0] ?? {};
@@ -242,6 +245,7 @@ export async function lookupCustomerBilling(rawNoPelanggan: string): Promise<Bil
       const cekUrl = `${baseUrl}/cekPelanggan?token=${encodeURIComponent(token)}&nosamw=${encodeURIComponent(check.value)}`;
       const cekRes = await fetch(cekUrl, { signal: AbortSignal.timeout(8_000) }).catch(() => null);
       const cekJson = cekRes ? safeParseJson(await cekRes.text()) : null;
+      if (!cekRes || !cekJson || cekRes.status >= 500) throw new Error("BillingApiDown");
       const cekList = extractBillingList(cekJson);
       const cekAda = cekList.length > 0 || isBillingTruthy(pick(cekJson, ["status", "success", "result", "ok"]));
       const cekNama = String(pick(cekList[0], K_NAMA) || pick(cekJson, K_NAMA) || "").trim();
@@ -320,6 +324,33 @@ export async function lookupCustomerBilling(rawNoPelanggan: string): Promise<Bil
   }
 }
 
+/**
+ * Apakah nomor pelanggan terdaftar di API tagihan. "TIDAK_PASTI" bila API belum diatur, bermasalah,
+ * atau melewati batas tunggu; pemanggil harus meloloskan supaya aduan tidak tertahan.
+ */
+export async function cekNoPelangganTerdaftar(
+  noPelanggan: string,
+  batasMs = 4_000
+): Promise<"TERDAFTAR" | "TIDAK_TERDAFTAR" | "TIDAK_PASTI"> {
+  const hasil = await Promise.race([
+    lookupCustomerBilling(noPelanggan).catch(() => null),
+    new Promise<null>((r) => setTimeout(() => r(null), batasMs)),
+  ]);
+  if (!hasil) return "TIDAK_PASTI";
+  if (hasil.status === "HAS_BILL" || hasil.status === "NO_BILL") return "TERDAFTAR";
+  return hasil.status === "CUSTOMER_NOT_FOUND" ? "TIDAK_TERDAFTAR" : "TIDAK_PASTI";
+}
+
+const NAMA_BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
+/** "202607" → "Juli 2026" (seperti Apps Script); bentuk lain ditampilkan apa adanya. */
+function formatPeriode(periode: string): string {
+  const t = String(periode || "").replace(/[^0-9]/g, "");
+  if (t.length !== 6) return periode || "-";
+  const bulan = Number(t.slice(4, 6));
+  return bulan >= 1 && bulan <= 12 ? `${NAMA_BULAN[bulan - 1]} ${t.slice(0, 4)}` : periode;
+}
+
 export function formatBillingWhatsAppReply(res: BillingLookupResult): string {
   const rp = (n: number) => `Rp${Math.round(n).toLocaleString("id-ID")}`;
 
@@ -350,7 +381,7 @@ export function formatBillingWhatsAppReply(res: BillingLookupResult): string {
 
   for (const item of res.items) {
     lines.push(
-      `• *${item.periode}* | Meter: ${item.meterLalu}→${item.meterKini} (${item.pemakaian} m³) | *${rp(item.total)}*`
+      `• *${formatPeriode(item.periode)}* | Meter: ${item.meterLalu}→${item.meterKini} (${item.pemakaian} m³) | *${rp(item.total)}*`
     );
   }
   if (res.totalLembar > res.items.length) {

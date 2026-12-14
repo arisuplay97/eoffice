@@ -343,7 +343,7 @@ const QUICK_TEMPLATES: Array<{ title: string; text: string; hanyaMeta?: boolean 
     // Instagram/Facebook: nomor yang diketik pelanggan setelah templat ini dibalas otomatis dengan tagihannya.
     title: "Cek Tagihan",
     hanyaMeta: true,
-    text: "Untuk cek tagihan air, silakan ketik Nomor ID Pelanggan Anda sesuai lembar tagihan (contoh: 010082341).",
+    text: "Untuk cek tagihan air, silakan ketik Nomor ID Pelanggan Anda.",
   },
   {
     title: "Penanganan Selesai",

@@ -10,7 +10,7 @@ import {
   verifyHashedToken,
 } from "@/lib/crypto";
 import { checkAndMarkDedup, incrementRateLimit, isBlockedKey, setBlockKey } from "@/lib/rate-limit";
-import { formatBillingWhatsAppReply, lookupCustomerBilling } from "@/lib/billing";
+import { cekNoPelangganTerdaftar, formatBillingWhatsAppReply, lookupCustomerBilling } from "@/lib/billing";
 import { INFO_LAYANAN_PAGES } from "@/lib/info-layanan";
 import { findAduanByFlexibleId } from "@/lib/aduan-service";
 import { buildTrackingReply } from "@/lib/wa-shared";
@@ -114,11 +114,24 @@ const TOMBOL_KONFIRMASI_ADUAN = [
   { title: "Ganti data", payload: "ADUAN_GANTI" },
 ];
 
+const POLA_NO_PELANGGAN = /(?<!\d)(?:0[1-9]|1[0-3])\d{7}(?!\d)/;
+
+/**
+ * Bagian yang membuat isian formulir aduan ditolak. Null bila pesan bukan percobaan mengisi
+ * (mis. "sebentar ya"), supaya obrolan biasa tidak dibalas bot.
+ */
+async function dataAduanKurang(text: string): Promise<"NOMOR" | "KECAMATAN" | null> {
+  const baris = text.split(/\n+/).filter((l) => l.trim()).length;
+  if (baris < 3 && !/\d{5,}/.test(text)) return null;
+  if (!POLA_NO_PELANGGAN.test(text)) return "NOMOR";
+  return (await findCabangInText(text)) ? null : "KECAMATAN";
+}
+
 /** Isian formulir aduan dari satu pesan; null bila no pelanggan (9 digit, awalan 01–13) atau cabang tidak ada. */
 async function bacaDataAduan(text: string) {
   if (!text) return null;
   const cabang = await findCabangInText(text);
-  const nopelMatch = text.match(/(?<!\d)(?:0[1-9]|1[0-3])\d{7}(?!\d)/);
+  const nopelMatch = text.match(POLA_NO_PELANGGAN);
   if (!cabang || !nopelMatch) return null;
   const hpMatch = text.match(/(?<!\d)(?:\+?62|0)8\d{8,11}(?!\d)/);
   const parsed = parseBalasanFormAduan(text, [
@@ -229,7 +242,7 @@ const META_TAGIHAN_MAKS_PER_JAM = 5;
 export const metaTagihanKey = (queueKey: string) => `META_TAGIHAN_${queueKey.toLowerCase()}`;
 
 export const META_TAGIHAN_MINTA_NOMOR =
-  "Untuk cek tagihan air, silakan ketik Nomor ID Pelanggan Anda sesuai lembar tagihan (contoh: 010082341).";
+  "Untuk cek tagihan air, silakan ketik Nomor ID Pelanggan Anda.";
 
 /** Balasan admin berupa templat "Cek Tagihan". */
 export function isMetaTagihanText(text: string): boolean {
@@ -238,6 +251,7 @@ export function isMetaTagihanText(text: string): boolean {
 
 /** Alur menu otomatis (setelah launching): menu utama terbuka, menunggu ID tiket. */
 const metaMenuKey = (queueKey: string) => `META_MENU_${queueKey.toLowerCase()}`;
+const metaAduanSalahKey = (queueKey: string) => `META_ADUAN_SALAH_${queueKey.toLowerCase()}`;
 const metaBantuanKey = (queueKey: string) => `META_BANTUAN_${queueKey.toLowerCase()}`;
 const metaProgresKey = (queueKey: string) => `META_PROGRES_${queueKey.toLowerCase()}`;
 
@@ -261,13 +275,13 @@ export const META_FORM_ADUAN_ISI = [
   "Keluhan:",
 ].join("\n");
 
-/** Teks WhatsApp untuk DM: tanda tebal dan petunjuk khusus WhatsApp dibuang (Instagram/Messenger tidak merendernya). */
+/** Teks WhatsApp untuk DM: petunjuk khusus WhatsApp dan emotikon dibuang; tanda tebal (*teks*) dipertahankan karena Instagram/Messenger merendernya. */
 function teksUntukDm(teks: string): string {
   return teks
     .split("\n")
     .filter((l) => !/ketik \*(menu|lihat foto)\*/i.test(l))
     .join("\n")
-    .replace(/(^|[\s(])\*(?=\S)([^*\n]+?)\*(?=[\s.,:)!]|$)/gm, "$1$2")
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]+[ \t]*/gu, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -278,16 +292,18 @@ function formatTagihanMeta(res: Awaited<ReturnType<typeof lookupCustomerBilling>
 
 /** Sapaan menu: kalimatnya mengikuti sapaan menu utama WhatsApp. */
 function sapaanMenu(nama: string): string {
-  const n = /^(ig|fb) user \d+$/i.test(nama) || !/[a-z]/i.test(nama) ? "Pelanggan" : nama;
+  // Nama akun (@nama) dipakai tanpa @ supaya tidak tampil sebagai tautan sebutan; tanda tebal dibuang dari nama.
+  const bersih = nama.replace(/^@+/, "").replace(/[*`]/g, "").trim();
+  const n = /^(ig|fb)( user)? \d+$/i.test(bersih) || !/[a-z]/i.test(bersih) ? "Pelanggan" : bersih;
   return [
-    `Halo ${n} 👋`,
-    "Selamat datang di SIAGA TIARA — Layanan Digital PERUMDAM Tirta Ardhia Rinjani.",
+    `Halo *${n}* 😊`,
+    "Selamat datang di *SIAGA TIARA* - Layanan Digital PERUMDAM Tirta Ardhia Rinjani.",
     "",
     "Silakan pilih layanan yang Anda butuhkan:",
-    "1. Buat Aduan — Laporkan gangguan air / pipa bocor",
-    "2. Cek Progres Aduan — Pantau progres tiket aduan Anda",
-    "3. Cek Tagihan — Informasi rincian tagihan rekening air",
-    "4. Info Layanan — Cara bayar, sambungan baru, tangki, dll",
+    "1. *Buat Aduan* - Laporkan gangguan air / pipa bocor",
+    "2. *Cek Progres Aduan* - Pantau progres tiket aduan Anda",
+    "3. *Cek Tagihan* - Informasi rincian tagihan rekening air",
+    "4. *Info Layanan* - Cara bayar, sambungan baru, tangki, dll",
     "",
     "Ketuk tombol di bawah atau balas dengan angka 1–4.",
   ].join("\n");
@@ -900,7 +916,7 @@ async function sendMetaPengumuman(params: {
   if (active.length === 0) return;
 
   const text = [
-    ...active.map((p) => `📢 INFO LAYANAN: ${p.judul}\n${p.isi}`),
+    ...active.map((p) => `INFO LAYANAN: ${p.judul}\n${p.isi}`),
     "Pesan Anda tetap kami terima dan akan dibalas petugas.",
   ]
     .join("\n\n")
@@ -1068,8 +1084,46 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           const pilihLokasi = payload === "ADUAN_LOKASI" || /^(lokasi|tambah lokasi|tambahkan lokasi)$/.test(ketik);
           const pilihGanti = payload === "ADUAN_GANTI" || /^(ganti|ganti data|ubah|ubah data|salah)$/.test(ketik);
 
+          const salahKey = metaAduanSalahKey(queueKey);
+          // Jumlah digit dan awalan nomor sengaja tidak disebut, supaya nomor asal tidak bisa disesuaikan.
+          // Tombol Hubungi Admin baru muncul pada isian salah yang kedua.
+          const tolakIsian = async (kurang: "NOMOR" | "KECAMATAN") => {
+            const salah = await incrementRateLimit(salahKey, META_FORM_ADUAN_TTL_JAM * 3600);
+            balasan.push({
+              text:
+                kurang === "NOMOR"
+                  ? "Nomor ID Pelanggan belum sesuai. Mohon periksa kembali nomor pada lembar tagihan Anda, lalu kirim ulang data aduan dalam 1 pesan."
+                  : "Kecamatan belum kami kenali. Mohon kirim ulang data aduan dalam 1 pesan dengan nama kecamatan yang benar.",
+              quickReplies: [
+                ...(salah.count >= 2 ? [TOMBOL_HUBUNGI_ADMIN] : []),
+                ...(cfg.menuOtomatis ? [TOMBOL_MENU_UTAMA] : []),
+              ],
+            });
+            if (tahap !== TAHAP_ISI_DATA) await setTahap(TAHAP_ISI_DATA);
+          };
+          // Nomor dicek ke API tagihan; bila API bermasalah, isian diloloskan dengan pemeriksaan bentuk saja.
+          let nomorDitolak: "TIDAK_TERDAFTAR" | "BATAS" | "" = "";
           if (dataBaru) {
+            const jatah = await incrementRateLimit(`META_ADUAN_CEK_RL_${queueKey.toLowerCase()}`, 3600, META_TAGIHAN_MAKS_PER_JAM);
+            if (!jatah.allowed) nomorDitolak = "BATAS";
+            else if ((await cekNoPelangganTerdaftar(dataBaru.noPelanggan)) === "TIDAK_TERDAFTAR") nomorDitolak = "TIDAK_TERDAFTAR";
+          }
+
+          if (payload === "MENU_ADMIN") {
+            await Promise.all([setBlockKey(formKey, 0), setBlockKey(salahKey, 0)]);
+            balasan.push({
+              text: "Baik, percakapan ini kami teruskan ke admin. Silakan tulis pertanyaan atau keluhan Anda di sini; admin kami akan membalas pada jam layanan.",
+            });
+          } else if (nomorDitolak === "BATAS") {
+            balasan.push({
+              text: "Data aduan belum dapat kami proses. Silakan ketuk Hubungi Admin untuk dibantu petugas kami.",
+              quickReplies: [TOMBOL_HUBUNGI_ADMIN, ...(cfg.menuOtomatis ? [TOMBOL_MENU_UTAMA] : [])],
+            });
+          } else if (nomorDitolak) {
+            await tolakIsian("NOMOR");
+          } else if (dataBaru) {
             await cekAduanAktif();
+            await setBlockKey(salahKey, 0);
             balasan.push({
               text: [
                 "Mohon periksa data aduan Anda:",
@@ -1153,7 +1207,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
             const trackingUrl = buildTrackingUrl(createdTicketId);
             balasan.push({
               text: [
-                `✅ ADUAN ANDA BERHASIL DIBUAT`,
+                `ADUAN ANDA BERHASIL DIBUAT`,
                 `ID Tiket: ${createdTicketId}`,
                 `Jenis: ${JENIS_GANGGUAN_LABELS[created.aduan.jenisGangguan]}`,
                 `Status: Baru`,
@@ -1168,6 +1222,9 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
                 linkButtons: [{ title: "Cek Status Aduan", url: trackingUrl }],
               });
             }
+          } else if (tahap === TAHAP_ISI_DATA && !payload && text) {
+            const kurang = await dataAduanKurang(text);
+            if (kurang) await tolakIsian(kurang);
           }
         } catch (err) {
           if (!(err instanceof MetaTriageOnly)) console.warn("[meta] auto-ticket failed:", err);

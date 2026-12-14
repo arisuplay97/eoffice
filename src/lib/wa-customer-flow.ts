@@ -163,7 +163,7 @@ export async function handleAwaitId(phone: string, text: string, session: WaSess
 
 export async function startCekTagihan(phone: string): Promise<WaReply> {
   await setSessionState(phone, "BILLING_AWAIT_NOPEL", {});
-  return send(phone, "💳 *CEK TAGIHAN AIR*\nSilakan ketik *Nomor Pelanggan* Anda (contoh: `0010082341`):", "BILLING_AWAIT_NOPEL");
+  return send(phone, "💳 *CEK TAGIHAN AIR*\nSilakan ketik *Nomor Pelanggan* Anda sesuai lembar tagihan (angka saja):", "BILLING_AWAIT_NOPEL");
 }
 
 export async function handleBillingInput(phone: string, text: string): Promise<WaReply> {
@@ -217,7 +217,7 @@ function dataPrompt(d: Draft): string {
     "Keluhan: ...",
     "Lokasi/Patokan: ...",
     "",
-    "_Contoh: Budi Santoso, 0010082341, Pipa bocor depan rumah, Jl. Gajah Mada dekat Masjid_",
+    "_Contoh: Budi Santoso, 01XXXXXXXX, Pipa bocor depan rumah, Jl. Gajah Mada dekat Masjid_",
     "",
     "Ketik *kembali* untuk memilih cabang lagi.",
   ].join("\n");

@@ -593,7 +593,7 @@ async function notifyMetaCustomerManualCreated(
     const { sendMetaMessage } = await import("@/lib/meta-omnichannel");
     const trackingUrl = buildTrackingUrl(aduanId);
     const text = [
-      `✅ ADUAN ANDA BERHASIL DIBUAT`,
+      `ADUAN ANDA BERHASIL DIBUAT`,
       `ID Tiket: ${aduanId}`,
       `Jenis: ${JENIS_GANGGUAN_LABELS[jenisGangguan]}`,
       `Status: Baru`,
@@ -646,7 +646,7 @@ async function notifyMetaCustomerDone(
       select: { jenisGangguan: true },
     });
     const text = [
-      `✅ ADUAN ANDA TELAH SELESAI`,
+      `ADUAN ANDA TELAH SELESAI`,
       `ID Tiket: ${aduanId}`,
       ...(aduan ? [`Jenis: ${JENIS_GANGGUAN_LABELS[aduan.jenisGangguan]}`] : []),
       `Status: Selesai`,

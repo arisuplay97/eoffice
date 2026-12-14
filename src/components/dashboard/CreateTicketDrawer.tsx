@@ -488,7 +488,7 @@ export function CreateTicketDrawer({
                             type="text"
                             value={form.noPelanggan}
                             onChange={(e) => setForm({ ...form, noPelanggan: e.target.value })}
-                            placeholder="0010082341"
+                            placeholder="Nomor pelanggan"
                             className="field pl-9 font-mono"
                           />
                         </div>
