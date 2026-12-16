@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
@@ -157,6 +157,7 @@ export default function DashboardPage() {
 
   // Data State
   const [data, setData] = useState<DashboardPayload | null>(null);
+  const dashboardRequest = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -227,6 +228,9 @@ export default function DashboardPage() {
 
   const fetchDashboard = useCallback(
     async (silent = false) => {
+      dashboardRequest.current?.abort();
+      const request = new AbortController();
+      dashboardRequest.current = request;
       if (!silent) setLoading((prev) => (data ? prev : true));
       setRefreshing(true);
       setError(null);
@@ -244,6 +248,7 @@ export default function DashboardPage() {
 
         const res = await fetch(`/api/dashboard?${qs.toString()}`, {
           cache: "no-store",
+          signal: request.signal,
         });
         if (res.status === 401) {
           router.push("/login");
@@ -253,12 +258,15 @@ export default function DashboardPage() {
         if (!res.ok || !json.ok) {
           throw new Error(json.error || "Gagal memuat data dashboard.");
         }
-        setData(json as DashboardPayload);
+        if (!request.signal.aborted) setData(json as DashboardPayload);
       } catch (err: unknown) {
+        if (request.signal.aborted) return;
         setError(err instanceof Error ? err.message : "Gagal terhubung ke server.");
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (!request.signal.aborted) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -267,6 +275,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     fetchDashboard(false);
+    return () => dashboardRequest.current?.abort();
   }, [fetchDashboard]);
 
   // Auto-refresh every 45s (status online dijaga oleh PresenceHeartbeat di layout)

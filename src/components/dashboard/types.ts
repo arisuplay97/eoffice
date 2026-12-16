@@ -96,16 +96,23 @@ export interface BranchRankingItem {
   restricted?: boolean;
 }
 
+interface VolumeKpi {
+  value: number;
+  previous: number | null;
+  delta: number | null;
+  sparkline: number[];
+}
+
 export interface DashboardPayload {
   ok: boolean;
   generatedAt: string;
   pulseSignature: string;
   user: DashboardUser;
   kpis: {
-    totalConversations: { value: number; delta: number; sparkline: number[] };
-    openConversations: { value: number; delta: number };
+    totalConversations: VolumeKpi;
+    openConversations: { value: number; delta: number | null };
     waitingForResponse: { value: number; overdueCount: number; nearSlaCount: number };
-    resolvedConversations: { value: number; delta: number; resolutionRate: number; sparkline: number[] };
+    resolvedConversations: VolumeKpi & { resolvedFromIncoming: number; resolutionRate: number };
     avgResponseTime: { hours: number; label: string; targetHours: number; onTimePercent: number };
     customerSatisfaction: { percent: number; ratedCount: number; slaCompliance: number };
   };

@@ -81,6 +81,32 @@
 }
 
 @layer components {
+  .theme-switch-scene {
+    --eyes-open: calc(100% * 31 / 35);
+    background-image: url("/animations/tema.webp");
+    background-size: 3600% 200%;
+    background-position: var(--eyes-open) top;
+  }
+
+  .dark .theme-switch-scene {
+    background-position-y: bottom;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .theme-switch-scene {
+      animation: theme-blink 10s steps(4, end) infinite;
+    }
+  }
+
+  @keyframes theme-blink {
+    0%, 16%, 18.4%, 49%, 51.4%, 53%, 55.4%, 80%, 82.4%, 100% {
+      background-position-x: var(--eyes-open);
+    }
+    16.8%, 17.4%, 49.8%, 50.4%, 53.8%, 54.4%, 80.8%, 81.4% {
+      background-position-x: 100%;
+    }
+  }
+
   /* Razor-Sharp Bento Surfaces */
   .card {
     @apply bg-surface rounded-xl border border-line shadow-card;

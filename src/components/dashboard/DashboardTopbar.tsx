@@ -4,17 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Bell,
-  Moon,
   PanelRightClose,
   PanelRightOpen,
   Plus,
   RefreshCw,
   Search,
-  Sun,
   X,
 } from "lucide-react";
-import { useTheme } from "@/components/ThemeProvider";
 import type { AduanBaru } from "@/hooks/useAduanBaru";
+import { ThemeSwitch } from "./ThemeSwitch";
 import type { DashboardSectionKey, DashboardUser } from "./types";
 
 interface DashboardTopbarProps {
@@ -60,7 +58,6 @@ export function DashboardTopbar({
   notifications,
   onSelectNotification,
 }: DashboardTopbarProps) {
-  const { theme, toggleTheme } = useTheme();
   const [notifOpen, setNotifOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -90,18 +87,13 @@ export function DashboardTopbar({
   }, [notifOpen]);
 
   return (
-    <header className="sticky top-0 z-20 h-14 bg-surface/85 backdrop-blur-md border-b border-line px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
-      {/* Left: Mobile Trigger + Clean Breadcrumb */}
-      <div className="flex items-center gap-2.5 shrink-0">
-        <div className="flex items-center gap-2 text-[13.5px] whitespace-nowrap">
-          <span className="font-semibold text-fg">
-            {SECTION_LABELS[activeSection] || "Dashboard"}
-          </span>
-        </div>
-      </div>
+    <header className="sticky top-0 z-20 h-14 bg-surface/85 backdrop-blur-md border-b border-line px-2 min-[375px]:px-4 sm:px-6 flex items-center justify-between gap-1 sm:gap-3 shrink-0">
+      <span className="truncate text-[13.5px] font-semibold text-fg">
+        {SECTION_LABELS[activeSection] || "Dashboard"}
+      </span>
 
       {/* Center: Command Search Input */}
-      <div className="flex-1 min-w-[200px] max-w-[440px] hidden md:block">
+      <div className="flex-1 min-w-0 max-w-[440px] hidden md:block">
         <div className="relative flex items-center">
           <Search className="w-4 h-4 text-fg-3 absolute left-3 pointer-events-none" />
           <input
@@ -130,7 +122,7 @@ export function DashboardTopbar({
       </div>
 
       {/* Right: Comfortable 36px Action Controls + Primary CTA */}
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex items-center min-[375px]:gap-1 shrink-0">
         <button
           type="button"
           onClick={onRefresh}
@@ -140,14 +132,7 @@ export function DashboardTopbar({
           <RefreshCw className={`w-4 h-4 text-fg-2 ${refreshing ? "animate-spin text-primary" : ""}`} />
         </button>
 
-        <button
-          type="button"
-          onClick={toggleTheme}
-          title={theme === "dark" ? "Mode Terang" : "Mode Gelap"}
-          className="btn-ghost h-9 w-9 p-0"
-        >
-          {theme === "dark" ? <Sun className="w-4 h-4 text-fg-2" /> : <Moon className="w-4 h-4 text-fg-2" />}
-        </button>
+        <ThemeSwitch />
 
         {/* Notification Bell */}
         <div className="relative" ref={notifRef}>

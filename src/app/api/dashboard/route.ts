@@ -19,8 +19,8 @@ import { bersihkanLogTeknis } from "@/lib/chat-retensi";
 export const dynamic = "force-dynamic";
 
 
-function calcPercentDelta(current: number, previous: number): number {
-  if (previous <= 0) return current > 0 ? 100 : 0;
+function calcPercentDelta(current: number, previous: number | null): number | null {
+  if (!previous) return null;
   return Math.round(((current - previous) / previous) * 100);
 }
 
@@ -123,16 +123,16 @@ export async function GET(req: NextRequest) {
       const span = Math.max(1, Math.round((rangeEnd.getTime() + 1 - rangeStart.getTime()) / 86400000));
       trendDays = Math.min(MAKS_HARI_GRAFIK, span);
     } else if (period === "all") {
-      rangeStart = new Date(2020, 0, 1);
+      rangeStart = wita(2020, 0, 1);
       trendDays = MAKS_HARI_GRAFIK;
     } else {
       rangeStart = wita(Y, M, 1, 0, 0, 0);
       trendDays = D;
     }
 
-    const spanMs = Math.max(86400000, rangeEnd.getTime() - rangeStart.getTime());
+    const spanMs = Math.max(86400000, rangeEnd.getTime() + 1 - rangeStart.getTime());
     const prevStart = new Date(rangeStart.getTime() - spanMs);
-    const prevEnd = new Date(rangeStart.getTime() - 1);
+    const previousWindow = { gte: prevStart, lt: rangeStart };
 
     // Branch scoping for tickets/KPIs
     const baseScopeWhere: Record<string, unknown> = {};
@@ -262,14 +262,14 @@ export async function GET(req: NextRequest) {
         },
         _count: { _all: true },
       }),
-      prisma.aduan.count({
-        where: { ...baseScopeWhere, waktuMasuk: { gte: prevStart, lte: prevEnd } },
+      period === "all" ? null : prisma.aduan.count({
+        where: { ...baseScopeWhere, waktuMasuk: previousWindow },
       }),
-      prisma.aduan.count({
+      period === "all" ? null : prisma.aduan.count({
         where: {
           ...baseScopeWhere,
           status: StatusAduan.SELESAI,
-          waktuSelesai: { gte: prevStart, lte: prevEnd },
+          waktuSelesai: previousWindow,
         },
       }),
       // Aduan Selesai: tiket yang diselesaikan pada rentang ini (sama dengan garis Selesai di grafik).
@@ -601,13 +601,6 @@ export async function GET(req: NextRequest) {
         if (outIdx !== undefined) trendBuckets[outIdx].outgoing++;
       }
     }
-
-    const last7 = trendBuckets.slice(-7);
-    const sparklines = {
-      total: last7.map((b) => b.incoming),
-      resolved: last7.map((b) => b.resolved),
-      outgoing: last7.map((b) => b.outgoing),
-    };
 
     // Comprehensive Branch Ranking across ALL 12 branches (real data)
     const enrichedAllBranches = rankingAduanAllBranches.map((a) => {
@@ -972,12 +965,15 @@ export async function GET(req: NextRequest) {
       kpis: {
         totalConversations: {
           value: totalConversations,
-          delta: calcPercentDelta(periodEnriched.length, prevPeriodCount),
-          sparkline: sparklines.total,
+          previous: prevPeriodCount,
+          delta: calcPercentDelta(totalConversations, prevPeriodCount),
+          sparkline: trendBuckets.map((b) => b.incoming),
         },
         openConversations: {
           value: openConversations,
-          delta: calcPercentDelta(openConversations, Math.max(1, prevPeriodCount - prevResolvedCount)),
+          delta: prevPeriodCount !== null && prevResolvedCount !== null
+            ? calcPercentDelta(openConversations, Math.max(0, prevPeriodCount - prevResolvedCount))
+            : null,
         },
         waitingForResponse: {
           value: waitingForResponse,
@@ -986,9 +982,11 @@ export async function GET(req: NextRequest) {
         },
         resolvedConversations: {
           value: resolvedConversations,
-          delta: calcPercentDelta(selesaiDalamRentang, prevResolvedCount),
+          previous: prevResolvedCount,
+          delta: calcPercentDelta(resolvedConversations, prevResolvedCount),
+          resolvedFromIncoming: aduanSelesaiCount,
           resolutionRate,
-          sparkline: sparklines.resolved,
+          sparkline: trendBuckets.map((b) => b.resolved),
         },
         avgResponseTime: {
           hours: Math.round(avgResponseHours * 10) / 10,

@@ -32,7 +32,7 @@ function GlowSparkline({ data, color }: { data: number[]; color: string }) {
     .join(" ");
 
   return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="overflow-visible shrink-0">
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="min-w-0 overflow-visible">
       <polyline
         fill="none"
         stroke={color}
@@ -46,17 +46,27 @@ function GlowSparkline({ data, color }: { data: number[]; color: string }) {
   );
 }
 
-function DeltaMicro({ value, invertGood = false }: { value: number; invertGood?: boolean }) {
-  const isPos = value >= 0;
-  const isGood = invertGood ? !isPos : isPos;
+function DeltaMicro({ metric }: { metric: DashboardPayload["kpis"]["totalConversations"] }) {
+  const { delta, previous } = metric;
+  if (previous == null || delta == null || delta === 0) {
+    return (
+      <span className="text-[10px] text-fg-3 tabular">
+        {previous == null ? "Semua periode" : `Sebelumnya ${previous.toLocaleString("id-ID")}`}
+      </span>
+    );
+  }
+  const up = delta > 0;
+  const Arrow = up ? ArrowUpRight : ArrowDownRight;
   return (
     <span
-      className={`inline-flex items-center gap-0.5 text-[10.5px] font-medium tabular ${
-        isGood ? "text-emerald-500" : "text-amber-500"
-      }`}
+      className="inline-flex items-center gap-1 text-[10px] text-fg-3 tabular"
+      title={`Periode sebelumnya: ${previous.toLocaleString("id-ID")}`}
     >
-      {isPos ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
-      {isPos ? `+${value}%` : `${value}%`}
+      <span className={`inline-flex items-center gap-0.5 font-medium ${up ? "text-emerald-500" : "text-amber-500"}`}>
+        <Arrow className="w-3 h-3" />
+        {up ? "+" : ""}{delta.toLocaleString("id-ID")}%
+      </span>
+      <span>dari {previous.toLocaleString("id-ID")}</span>
     </span>
   );
 }
@@ -96,13 +106,12 @@ export function KpiGrid({ kpis, loading }: KpiGridProps) {
           <Layers className="w-3.5 h-3.5 text-sky-400 shrink-0" />
         </div>
         <div className="relative mt-2 flex items-end justify-between gap-1.5">
-          <div className="min-w-0">
+          <div className="shrink-0">
             <div className="text-[22px] xl:text-[24px] font-semibold tracking-tight text-fg leading-none">
               <AnimatedNumber value={kpis.totalConversations.value} />
             </div>
-            <div className="mt-1.5 flex items-center gap-1 truncate">
-              <DeltaMicro value={kpis.totalConversations.delta} />
-              <span className="text-[10px] text-fg-3 truncate">vs lalu</span>
+            <div className="mt-1.5 flex items-center">
+              <DeltaMicro metric={kpis.totalConversations} />
             </div>
           </div>
           <GlowSparkline data={kpis.totalConversations.sparkline} color="#F97316" />
@@ -158,11 +167,14 @@ export function KpiGrid({ kpis, loading }: KpiGridProps) {
           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
         </div>
         <div className="relative mt-2">
-          <div className="flex items-baseline justify-between gap-1.5">
-            <span className="text-[22px] xl:text-[24px] font-semibold tracking-tight text-fg leading-none">
+          <div className="flex flex-wrap items-baseline justify-between gap-1.5">
+            <span
+              className="text-[22px] xl:text-[24px] font-semibold tracking-tight text-fg leading-none"
+              title="Semua aduan yang selesai pada periode ini, termasuk aduan dari periode sebelumnya"
+            >
               <AnimatedNumber value={kpis.resolvedConversations.value} />
             </span>
-            <DeltaMicro value={kpis.resolvedConversations.delta} />
+            <DeltaMicro metric={kpis.resolvedConversations} />
           </div>
           <div className="mt-2 flex items-center gap-2">
             <div className="flex-1 h-1.5 rounded-full bg-surface-2 overflow-hidden">
@@ -177,7 +189,9 @@ export function KpiGrid({ kpis, loading }: KpiGridProps) {
               className="text-[10px] font-medium text-fg-2 tabular"
               title="Bagian tiket yang masuk pada rentang ini dan sudah tuntas"
             >
-              {kpis.resolvedConversations.resolutionRate}% tuntas
+              {kpis.totalConversations.value > 0
+                ? `${kpis.resolvedConversations.resolvedFromIncoming} dari ${kpis.totalConversations.value} tuntas`
+                : "Tidak ada aduan masuk"}
             </span>
           </div>
         </div>
