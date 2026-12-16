@@ -25,7 +25,7 @@ export function ThemeSwitch() {
       aria-label="Mode gelap"
       aria-checked={theme === "dark"}
       title={theme === "dark" ? "Beralih ke mode terang" : "Beralih ke mode gelap"}
-      className="group flex items-center h-11 w-16 sm:w-[76px] rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      className="group flex items-center h-9 w-12 sm:w-14 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       onClick={switchTheme}
     >
       <span

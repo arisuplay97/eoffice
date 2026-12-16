@@ -720,12 +720,11 @@ async function notifyMetaCustomerDone(
   }
 }
 
-/** Pesan Kendala/Ditunda beserta alasannya ke Messenger/Instagram DM; hanya dalam jendela 24 jam Meta. */
-async function notifyMetaCustomerHold(
+async function sendMetaCustomerStatusText(
   queue: MetaQueueRef,
   aduanId: string,
-  status: typeof StatusAduan.KENDALA | typeof StatusAduan.DITUNDA,
-  catatan?: string | null
+  buildText: () => Promise<string>,
+  options: { dedupeProgress?: boolean; failureMessage: string }
 ): Promise<string> {
   const enabled = await getRuntimeSettingBool("NOTIF_STATUS_PELANGGAN_ENABLED", true);
   if (!enabled) return "DISABLED";
@@ -734,24 +733,20 @@ async function notifyMetaCustomerHold(
     const { getMetaConfig, sendMetaMessage } = await import("@/lib/meta-omnichannel");
     const cfg = await getMetaConfig();
     if (!cfg.autoReplyEnabled) return "DISABLED";
+    if (options.dedupeProgress) {
+      const existing = await prisma.crmMessage.findFirst({
+        where: {
+          queueId: queue.id,
+          sender: "ADMIN",
+          message: {
+            startsWith: `ADUAN ANDA SEDANG DITANGANI\nID Tiket: ${aduanId}\n`,
+          },
+        },
+      });
+      if (existing) return "ALREADY_SENT";
+    }
+    const text = await buildText();
     const trackingUrl = buildTrackingUrl(aduanId);
-    const aduan = await prisma.aduan.findUnique({
-      where: { id: aduanId },
-      select: { jenisGangguan: true },
-    });
-    const reason = catatan?.trim().slice(0, 300);
-    const kendala = status === StatusAduan.KENDALA;
-    const text = [
-      kendala ? "ADUAN ANDA MENEMUI KENDALA" : "ADUAN ANDA DITUNDA SEMENTARA",
-      `ID Tiket: ${aduanId}`,
-      `Jenis: ${aduan ? JENIS_GANGGUAN_LABELS[aduan.jenisGangguan] : "-"}`,
-      `Status: ${kendala ? "Kendala" : "Ditunda"}`,
-      ...(reason ? [`${ALASAN_LABEL[status]}: ${reason}`] : []),
-      ``,
-      kendala
-        ? "Petugas tetap melanjutkan penanganan secepatnya. Kami mohon maaf atas ketidaknyamanan ini."
-        : "Penanganan akan dilanjutkan pada jadwal berikutnya. Kami mohon maaf atas ketidaknyamanan ini.",
-    ].join("\n");
     const channel = queue.phone.startsWith("ig:") ? "INSTAGRAM" : "FACEBOOK";
     const res = await sendMetaMessage({ channel, recipientId: queue.phone, text });
     if (!res.ok) return res.skipped ? "SKIPPED" : "FAILED";
@@ -773,9 +768,69 @@ async function notifyMetaCustomerHold(
     });
     return "META_SENT";
   } catch (err) {
-    console.warn("[meta] notifikasi kendala/ditunda gagal:", err);
+    console.warn(options.failureMessage, err);
     return "FAILED";
   }
+}
+
+/** Pesan Kendala/Ditunda beserta alasannya ke Messenger/Instagram DM; hanya dalam jendela 24 jam Meta. */
+async function notifyMetaCustomerHold(
+  queue: MetaQueueRef,
+  aduanId: string,
+  status: typeof StatusAduan.KENDALA | typeof StatusAduan.DITUNDA,
+  catatan?: string | null
+): Promise<string> {
+  return sendMetaCustomerStatusText(
+    queue,
+    aduanId,
+    async () => {
+      const aduan = await prisma.aduan.findUnique({
+        where: { id: aduanId },
+        select: { jenisGangguan: true },
+      });
+      const reason = catatan?.trim().slice(0, 300);
+      const kendala = status === StatusAduan.KENDALA;
+      return [
+        kendala ? "ADUAN ANDA MENEMUI KENDALA" : "ADUAN ANDA DITUNDA SEMENTARA",
+        `ID Tiket: ${aduanId}`,
+        `Jenis: ${aduan ? JENIS_GANGGUAN_LABELS[aduan.jenisGangguan] : "-"}`,
+        `Status: ${kendala ? "Kendala" : "Ditunda"}`,
+        ...(reason ? [`${ALASAN_LABEL[status]}: ${reason}`] : []),
+        ``,
+        kendala
+          ? "Petugas tetap melanjutkan penanganan secepatnya. Kami mohon maaf atas ketidaknyamanan ini."
+          : "Penanganan akan dilanjutkan pada jadwal berikutnya. Kami mohon maaf atas ketidaknyamanan ini.",
+      ].join("\n");
+    },
+    { failureMessage: "[meta] notifikasi kendala/ditunda gagal:" }
+  );
+}
+
+/** Notifikasi saat laporan mulai ditangani; hanya dikirim sekali dalam jendela 24 jam Meta. */
+async function notifyMetaCustomerProgress(queue: MetaQueueRef, aduanId: string): Promise<string> {
+  return sendMetaCustomerStatusText(
+    queue,
+    aduanId,
+    async () => {
+      const aduan = await prisma.aduan.findUnique({
+        where: { id: aduanId },
+        select: { jenisGangguan: true },
+      });
+      return [
+        "ADUAN ANDA SEDANG DITANGANI",
+        `ID Tiket: ${aduanId}`,
+        `Jenis: ${aduan ? JENIS_GANGGUAN_LABELS[aduan.jenisGangguan] : "-"}`,
+        "Status: Dalam Pengerjaan",
+        "Petugas: Tim Teknis PERUMDAM",
+        ``,
+        "Tim kami sedang menangani laporan Anda di lapangan.",
+      ].join("\n");
+    },
+    {
+      dedupeProgress: true,
+      failureMessage: "[meta] notifikasi penanganan gagal:",
+    }
+  );
 }
 
 /**
@@ -801,7 +856,7 @@ export async function notifyCustomerStatusUpdated(params: {
       .catch((err) => console.warn("[crm] gagal menandai chat selesai:", err));
   }
 
-  // Aduan Facebook/Instagram memakai DM untuk Kendala, Ditunda, dan Selesai—tidak lewat WhatsApp.
+  // Aduan Facebook/Instagram memakai DM untuk Direspons, Proses, Dalam Pengerjaan, Kendala, Ditunda, dan Selesai—tidak lewat WhatsApp.
   const metaQueue = await findMetaQueueForAduan(params.aduanId, params.noHp);
   if (metaQueue) {
     if (params.newStatus === StatusAduan.KENDALA || params.newStatus === StatusAduan.DITUNDA) {
@@ -809,6 +864,17 @@ export async function notifyCustomerStatusUpdated(params: {
         waSent: false,
         fcmSent: false,
         reason: await notifyMetaCustomerHold(metaQueue, params.aduanId, params.newStatus, params.catatan),
+      };
+    }
+    if (
+      params.newStatus === StatusAduan.DIRESPONS ||
+      params.newStatus === StatusAduan.PROSES ||
+      params.newStatus === StatusAduan.DALAM_PENGERJAAN
+    ) {
+      return {
+        waSent: false,
+        fcmSent: false,
+        reason: await notifyMetaCustomerProgress(metaQueue, params.aduanId),
       };
     }
     if (params.newStatus !== StatusAduan.SELESAI) {
