@@ -946,7 +946,7 @@ async function fetchMetaSenderName(
   }
 }
 
-/** Balas Pengumuman Layanan yang sedang aktif, paling sering sekali per PENGUMUMAN_REPEAT_HOURS per akun. */
+/** Tampilkan pengumuman aktif bersama menu utama, dibatasi PENGUMUMAN_REPEAT_HOURS per akun. */
 async function sendMetaPengumuman(params: {
   channel: "FACEBOOK" | "INSTAGRAM";
   senderId: string;
@@ -970,12 +970,11 @@ async function sendMetaPengumuman(params: {
   for (const p of active) {
     if (parts.join("\n\n").length >= 998) break;
     const claim = await reserveAnnouncement(p, params.queueKey, true);
-    if (!claim) continue;
-    if (claim.fresh) reserved.push(claim.key);
+    if (claim?.fresh) reserved.push(claim.key);
     parts.push(`INFO LAYANAN: ${p.judul}\n${p.isi}`);
   }
   if (!parts.length) return;
-  const text = [...parts, "Pesan Anda tetap kami terima dan akan dibalas petugas."].join("\n\n").slice(0, 1000);
+  const text = [...parts, "Mohon maaf atas ketidaknyamanannya."].join("\n\n").slice(0, 1000);
 
   const res = await sendMetaMessage({ channel: params.channel, recipientId: params.senderId, text });
   if (!res.ok) {
@@ -1105,6 +1104,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
         buttonText?: string;
         linkButtons?: { title: string; url: string }[];
       }[] = [];
+      let menuDitampilkan = false;
       // Di tahap lokasi, kiriman lokasi yang titiknya tidak diserahkan Meta tetap membuat tiket (tanpa titik peta).
       const lokasiTanpaTitik =
         tahap === TAHAP_LOKASI && !lokasi && (adaLampiranLokasi || tidakTerbaca);
@@ -1424,6 +1424,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
               setBlockKey(infoKey, 0),
             ]);
             balasan.push({ text: sapaanMenu(senderName), quickReplies: META_MENU_UTAMA });
+            menuDitampilkan = true;
           } else if (cfg.menuOtomatis && /^[a-z0-9-]{5,16}$/i.test(text) && /[a-z]/i.test(text) && (await isBlockedKey(progresKey))) {
             const aduan = await findAduanByFlexibleId(text);
             if (aduan) {
@@ -1468,6 +1469,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
                 setBlockKey(infoKey, 0),
               ]);
               balasan.push({ text: sapaanMenu(senderName), quickReplies: META_MENU_UTAMA });
+              menuDitampilkan = true;
             } else if (menuTerbuka && text && !(await isBlockedKey(bantuanKey))) {
               // Menu masih terbuka tetapi ketikan bukan pilihan: tawarkan admin, satu kali saja.
               await setBlockKey(bantuanKey, 3600);
@@ -1552,6 +1554,14 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
         },
       });
 
+      if (menuDitampilkan && cfg.pengumumanEnabled && token) {
+        try {
+          await sendMetaPengumuman({ channel, senderId, queueKey, queueId: queue.id });
+        } catch (err) {
+          console.warn("[meta] pengumuman gagal:", err);
+        }
+      }
+
       if (token) {
         for (const b of balasan) {
           const res = await sendMetaMessage({ channel, recipientId: senderId, ...b });
@@ -1560,14 +1570,6 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
               data: { queueId: queue.id, sender: "ADMIN", message: b.text },
             });
           }
-        }
-      }
-
-      if (cfg.pengumumanEnabled && token) {
-        try {
-          await sendMetaPengumuman({ channel, senderId, queueKey, queueId: queue.id });
-        } catch (err) {
-          console.warn("[meta] pengumuman gagal:", err);
         }
       }
 

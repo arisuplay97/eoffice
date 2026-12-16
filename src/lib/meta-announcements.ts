@@ -63,8 +63,8 @@ function deliveryKey(id: string, phone: string) {
 // The unique key also serializes automatic replies and concurrent manual sends.
 export async function reserveAnnouncement(p: PengumumanLayanan, phone: string, automatic = false) {
   const key = deliveryKey(p.id, phone);
-  // An earlier automatic reply may repeat under PENGUMUMAN_REPEAT_HOURS;
-  // a manual send must never repeat in either direction.
+  // Automatic menu reminders may repeat and can display when a manual reservation exists;
+  // manual sends still require a fresh reservation.
   const automaticMarker = 2;
   const { count } = await prisma.rateLimitBucket.createMany({
     data: [{ key, count: automatic ? automaticMarker : 1, expiresAt: p.selesai }],
