@@ -16,6 +16,7 @@ import {
   Plug,
   Plus,
   Save,
+  Send,
   Smartphone,
   Trash2,
   Users,
@@ -181,6 +182,26 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
       setSaving(false);
     }
   };
+
+  const publishAnnouncement = async (openDmAfterPublish: boolean) => {
+    const json = await postAction({ action: "create_announcement", ...annForm });
+    if (!json) return;
+    setAnnForm((prev) => ({ ...prev, judul: "", isi: "" }));
+    const announcement = json.announcement;
+    const now = Date.now();
+    if (
+      openDmAfterPublish &&
+      isSuper &&
+      announcement?.status === "AKTIF" &&
+      new Date(announcement.mulai).getTime() <= now &&
+      new Date(announcement.selesai).getTime() > now
+    ) {
+      setDmTarget(announcement);
+    }
+  };
+
+  const announcementStartsInFuture =
+    Boolean(annForm.mulai) && new Date(annForm.mulai).getTime() > Date.now();
 
   const navItems = [
     { key: "runtime" as const, label: "SLA & Operasional", desc: "Target SLA, jam kerja & batas spam", icon: Clock },
@@ -666,24 +687,31 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
                             label="Cegah aduan massal duplikat via Bot WhatsApp"
                           />
                         </div>
+                        {isSuper && (
+                          <button
+                            type="button"
+                            disabled={
+                              saving ||
+                              !annForm.judul ||
+                              !annForm.isi ||
+                              announcementStartsInFuture
+                            }
+                            title={
+                              announcementStartsInFuture
+                                ? "Hanya untuk pengumuman yang sudah mulai"
+                                : undefined
+                            }
+                            onClick={() => publishAnnouncement(true)}
+                            className="btn-outline h-9 px-4"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            Kirim ke DM Pelanggan
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={saving || !annForm.judul || !annForm.isi}
-                          onClick={async () => {
-                            const json = await postAction({ action: "create_announcement", ...annForm });
-                            if (!json) return;
-                            setAnnForm((prev) => ({ ...prev, judul: "", isi: "" }));
-                            const announcement = json.announcement;
-                            const now = Date.now();
-                            if (
-                              isSuper &&
-                              announcement?.status === "AKTIF" &&
-                              new Date(announcement.mulai).getTime() <= now &&
-                              new Date(announcement.selesai).getTime() > now
-                            ) {
-                              setDmTarget(announcement);
-                            }
-                          }}
+                          onClick={() => publishAnnouncement(false)}
                           className="btn-solid h-9 px-4"
                         >
                           Terbitkan Pengumuman
