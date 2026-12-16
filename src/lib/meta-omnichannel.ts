@@ -1,4 +1,5 @@
 import { markChatWaiting } from "@/lib/chat-sla";
+import { DM_WINDOW_MS, releaseAnnouncement, reserveAnnouncement } from "@/lib/meta-announcements";
 import crypto from "node:crypto";
 import { StatusAduan, SumberAduan } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -287,6 +288,8 @@ const metaMenuKey = (queueKey: string) => `META_MENU_${queueKey.toLowerCase()}`;
 const metaAduanSalahKey = (queueKey: string) => `META_ADUAN_SALAH_${queueKey.toLowerCase()}`;
 const metaBantuanKey = (queueKey: string) => `META_BANTUAN_${queueKey.toLowerCase()}`;
 const metaProgresKey = (queueKey: string) => `META_PROGRES_${queueKey.toLowerCase()}`;
+const metaInfoKey = (queueKey: string) => `META_INFO_${queueKey.toLowerCase()}`;
+const KETIK_MENU = "Ketik MENU untuk kembali ke menu utama.";
 
 const META_MENU_UTAMA = [
   { title: "Buat Aduan", payload: "MENU_ADUAN" },
@@ -339,6 +342,17 @@ function sapaanMenu(nama: string): string {
     "4. *Info Layanan* - Cara bayar, sambungan baru, tangki, dll",
     "",
     "Ketuk tombol di bawah atau balas dengan angka 1–4.",
+  ].join("\n");
+}
+
+function daftarInfoLayanan(): string {
+  const judul = Object.values(INFO_LAYANAN_PAGES).map((p, i) => `${i + 1}. ${p.title}`);
+  return [
+    "Silakan pilih informasi yang Anda butuhkan:",
+    ...judul,
+    "",
+    `Ketuk tombol di bawah atau balas dengan angka 1–${judul.length}.`,
+    KETIK_MENU,
   ].join("\n");
 }
 
@@ -748,6 +762,8 @@ export async function sendMetaMessage(params: {
   channel: "FACEBOOK" | "INSTAGRAM";
   recipientId: string;
   text: string;
+  update?: boolean;
+  deadline?: number;
   mediaUrl?: string;
   mediaType?: "image" | "video";
   /** Tombol link di bawah pesan (maks. 3). Bila ditolak Meta, `text` dikirim sebagai teks biasa. */
@@ -756,7 +772,7 @@ export async function sendMetaMessage(params: {
   buttonText?: string;
   /** Tombol balasan cepat (maks. 13, judul maks. 20 karakter). Bila ditolak Meta, teks dikirim tanpa tombol. */
   quickReplies?: { title: string; payload: string }[];
-}): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
+}): Promise<{ ok: boolean; skipped?: boolean; error?: string; uncertain?: boolean }> {
   const cfg = await getMetaConfig();
   const token =
     params.channel === "FACEBOOK" ? cfg.facebookPageToken : cfg.instagramAccessToken;
@@ -856,6 +872,7 @@ export async function sendMetaMessage(params: {
       console.warn("[meta] tombol ditolak, kirim teks biasa:", btnJson?.error?.message || btnRes.status);
     }
 
+    if (params.deadline && Date.now() >= params.deadline) return { ok: false, skipped: true };
     const kirimTeks = (quickReplies?: { title: string; payload: string }[]) =>
       fetch(`${GRAPH_API_BASE}/${encodeURIComponent(endpointNode)}/messages`, {
         method: "POST",
@@ -864,7 +881,7 @@ export async function sendMetaMessage(params: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          messaging_type: "RESPONSE",
+          messaging_type: params.update && params.channel === "FACEBOOK" ? "UPDATE" : "RESPONSE",
           recipient: { id: cleanRecipient },
           message: {
             text: params.text.slice(0, 1900),
@@ -889,11 +906,11 @@ export async function sendMetaMessage(params: {
       json = (await res.json().catch(() => ({}))) as Record<string, any>;
     }
     if (!res.ok || json.error) {
-      return { ok: false, error: json?.error?.message || `HTTP ${res.status}` };
+      return { ok: false, uncertain: res.status >= 500, error: json?.error?.message || `HTTP ${res.status}` };
     }
     return { ok: true };
   } catch (err: unknown) {
-    return { ok: false, error: err instanceof Error ? err.message : "Network error" };
+    return { ok: false, uncertain: true, error: err instanceof Error ? err.message : "Network error" };
   }
 }
 
@@ -948,15 +965,21 @@ async function sendMetaPengumuman(params: {
   });
   if (active.length === 0) return;
 
-  const text = [
-    ...active.map((p) => `INFO LAYANAN: ${p.judul}\n${p.isi}`),
-    "Pesan Anda tetap kami terima dan akan dibalas petugas.",
-  ]
-    .join("\n\n")
-    .slice(0, 1000);
+  const parts: string[] = [];
+  const reserved: string[] = [];
+  for (const p of active) {
+    if (parts.join("\n\n").length >= 998) break;
+    const claim = await reserveAnnouncement(p, params.queueKey, true);
+    if (!claim) continue;
+    if (claim.fresh) reserved.push(claim.key);
+    parts.push(`INFO LAYANAN: ${p.judul}\n${p.isi}`);
+  }
+  if (!parts.length) return;
+  const text = [...parts, "Pesan Anda tetap kami terima dan akan dibalas petugas."].join("\n\n").slice(0, 1000);
 
   const res = await sendMetaMessage({ channel: params.channel, recipientId: params.senderId, text });
   if (!res.ok) {
+    if (!res.uncertain) await Promise.all(reserved.map(releaseAnnouncement));
     console.warn("[meta] pengumuman tidak terkirim:", res.error);
     return;
   }
@@ -1059,7 +1082,9 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
       const queueKey = `${prefix}:${senderId}`;
       const senderName = await fetchMetaSenderName(channel, senderId, token);
       const now = new Date();
-      const windowExpiresAt = new Date(now.getTime() + 24 * 3600 * 1000);
+      const timestamp = Number(ev.timestamp);
+      const lastCustomerAt = timestamp > 0 && timestamp <= +now ? new Date(timestamp) : now;
+      const windowExpiresAt = new Date(+lastCustomerAt + DM_WINDOW_MS);
 
       let createdTicketId: string | undefined;
       // Tiket hanya dibuat dari alur yang dibuka admin dengan templat "Minta Data Pelanggan" di Chat Pelanggan:
@@ -1265,6 +1290,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
                 `Status: Baru`,
                 ``,
                 `Tim PERUMDAM Tirta Ardhia Rinjani akan segera menindaklanjuti laporan Anda. Simpan ID Tiket di atas untuk memantau perkembangan.`,
+                ...(cfg.menuOtomatis ? ["", KETIK_MENU] : []),
               ].join("\n"),
             });
             if (trackingUrl) {
@@ -1290,10 +1316,22 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           const tagihanKey = metaTagihanKey(queueKey);
           const menuKey = metaMenuKey(queueKey);
           const progresKey = metaProgresKey(queueKey);
+          const infoKey = metaInfoKey(queueKey);
           const payload = String(msg.quick_reply?.payload || "");
           const ketik = text.toLowerCase().replace(/\s+/g, " ").trim();
           const menuTerbuka = cfg.menuOtomatis && (await isBlockedKey(menuKey));
-          const angka = menuTerbuka && /^[1-4]$/.test(ketik) ? ["MENU_ADUAN", "MENU_PROGRES", "MENU_TAGIHAN", "MENU_INFO"][Number(ketik) - 1] : "";
+          const infoTerbuka = cfg.menuOtomatis && (await isBlockedKey(infoKey));
+          const infoIds = Object.keys(INFO_LAYANAN_PAGES);
+          const nomorInfo = infoTerbuka && /^\d{1,2}$/.test(ketik) ? Number(ketik) : 0;
+          const infoPilih = payload.startsWith("INFO_")
+            ? payload
+            : nomorInfo >= 1 && nomorInfo <= infoIds.length
+              ? `INFO_${infoIds[nomorInfo - 1]}`
+              : "";
+          const angka =
+            !infoTerbuka && menuTerbuka && /^[1-4]$/.test(ketik)
+              ? ["MENU_ADUAN", "MENU_PROGRES", "MENU_TAGIHAN", "MENU_INFO"][Number(ketik) - 1]
+              : "";
           const pilih = cfg.menuOtomatis ? payload || angka : "";
           const tagihanTerbuka = await isBlockedKey(tagihanKey);
           const nomor = text.match(/^\D{0,20}(\d{6,12})\D{0,5}$/)?.[1];
@@ -1301,9 +1339,16 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
 
           // Tombol kembali hanya ada setelah launching; di alur templat tidak ada menu untuk dituju.
           const kembali = cfg.menuOtomatis ? [TOMBOL_MENU_UTAMA] : [];
-          const balasProgres = (aduan: NonNullable<Awaited<ReturnType<typeof findAduanByFlexibleId>>>) => {
+          const balasProgres = (
+            aduan: NonNullable<Awaited<ReturnType<typeof findAduanByFlexibleId>>>,
+            statusLogs: { statusBaru: StatusAduan; keterangan: string | null; waktu: Date | string }[] =
+              aduan.statusLogs
+          ) => {
             const url = buildTrackingUrl(aduan.id);
-            balasan.push({ text: teksUntukDm(buildTrackingReply(aduan)), ...(url ? {} : { quickReplies: kembali }) });
+            balasan.push({
+              text: teksUntukDm(buildTrackingReply({ ...aduan, statusLogs })),
+              ...(url ? {} : { quickReplies: kembali }),
+            });
             if (url) {
               balasan.push({
                 text: `Pantau progres aduan Anda:\n${url}`,
@@ -1315,43 +1360,69 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           };
 
           if (pilih === "MENU_ADUAN") {
-            await setBlockKey(formKey, META_FORM_ADUAN_TTL_JAM * 3600);
+            await Promise.all([
+              setBlockKey(infoKey, 0),
+              setBlockKey(formKey, META_FORM_ADUAN_TTL_JAM * 3600),
+            ]);
             balasan.push({ text: META_FORM_ADUAN_ISI, quickReplies: kembali });
           } else if (pilih === "MENU_PROGRES") {
+            await setBlockKey(infoKey, 0);
             const antre = await prisma.chatAdminQueue.findUnique({ where: { phone: queueKey }, select: { aduanId: true } });
             const terakhir = await prisma.aduan.findFirst({
               where: { OR: [{ noHp: queueKey }, ...(antre?.aduanId ? [{ id: antre.aduanId }] : [])] },
               orderBy: { waktuMasuk: "desc" },
-              select: { id: true },
+              select: {
+                id: true,
+                statusLogs: {
+                  where: { statusBaru: { in: [StatusAduan.KENDALA, StatusAduan.DITUNDA] } },
+                  orderBy: { waktu: "desc" },
+                  take: 5,
+                  select: { statusBaru: true, keterangan: true, waktu: true },
+                },
+              },
             });
             const aduan = terakhir ? await findAduanByFlexibleId(terakhir.id) : null;
-            if (aduan) balasProgres(aduan);
+            if (aduan) balasProgres(aduan, terakhir?.statusLogs || []);
             else {
               await setBlockKey(progresKey, 3600);
               balasan.push({ text: "Silakan ketik ID Tiket aduan Anda (contoh: PRY7K2A).", quickReplies: kembali });
             }
           } else if (pilih === "MENU_TAGIHAN") {
-            await setBlockKey(tagihanKey, META_TAGIHAN_TTL_JAM * 3600);
+            await Promise.all([
+              setBlockKey(infoKey, 0),
+              setBlockKey(tagihanKey, META_TAGIHAN_TTL_JAM * 3600),
+            ]);
             balasan.push({ text: META_TAGIHAN_MINTA_NOMOR, quickReplies: kembali });
           } else if (payload === "MENU_ADMIN") {
             // Pelanggan memilih admin: menu ditutup supaya pesan berikutnya tidak dijawab bot.
-            await Promise.all([setBlockKey(menuKey, 0), setBlockKey(progresKey, 0), setBlockKey(tagihanKey, 0)]);
+            await Promise.all([
+              setBlockKey(menuKey, 0),
+              setBlockKey(progresKey, 0),
+              setBlockKey(tagihanKey, 0),
+              setBlockKey(infoKey, 0),
+            ]);
             balasan.push({
               text: "Baik, percakapan ini kami teruskan ke admin. Silakan tulis pertanyaan atau keluhan Anda di sini; admin kami akan membalas pada jam layanan.",
             });
           } else if (pilih === "MENU_INFO") {
-            balasan.push({ text: "Silakan pilih informasi yang Anda butuhkan:", quickReplies: [...tombolInfo, ...kembali] });
-          } else if (cfg.menuOtomatis && payload.startsWith("INFO_") && INFO_LAYANAN_PAGES[payload.slice(5)]) {
+            await setBlockKey(infoKey, 3600);
+            balasan.push({ text: daftarInfoLayanan(), quickReplies: [...tombolInfo, ...kembali] });
+          } else if (cfg.menuOtomatis && infoPilih && INFO_LAYANAN_PAGES[infoPilih.slice(5)]) {
+            await setBlockKey(infoKey, 3600);
             balasan.push({
-              text: teksUntukDm(INFO_LAYANAN_PAGES[payload.slice(5)].body),
+              text: `${teksUntukDm(INFO_LAYANAN_PAGES[infoPilih.slice(5)].body)}\n\n${KETIK_MENU}`,
               quickReplies: [
-                ...(INFO_LAYANAN_PAGES[payload.slice(5)].showAdminBtn ? [TOMBOL_HUBUNGI_ADMIN] : []),
+                ...(INFO_LAYANAN_PAGES[infoPilih.slice(5)].showAdminBtn ? [TOMBOL_HUBUNGI_ADMIN] : []),
                 { title: "Info Lainnya", payload: "MENU_INFO" },
                 TOMBOL_MENU_UTAMA,
               ],
             });
           } else if (cfg.menuOtomatis && (payload === "MENU_UTAMA" || ketik === "menu")) {
-            await Promise.all([setBlockKey(menuKey, 3600), setBlockKey(metaBantuanKey(queueKey), 0)]);
+            await Promise.all([
+              setBlockKey(menuKey, 3600),
+              setBlockKey(metaBantuanKey(queueKey), 0),
+              setBlockKey(infoKey, 0),
+            ]);
             balasan.push({ text: sapaanMenu(senderName), quickReplies: META_MENU_UTAMA });
           } else if (cfg.menuOtomatis && /^[a-z0-9-]{5,16}$/i.test(text) && /[a-z]/i.test(text) && (await isBlockedKey(progresKey))) {
             const aduan = await findAduanByFlexibleId(text);
@@ -1391,7 +1462,11 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
             const bantuanKey = metaBantuanKey(queueKey);
             if (!tagihanTerbuka && (!lama?.lastCustomerAt || now.getTime() - lama.lastCustomerAt.getTime() > 24 * 3600 * 1000)) {
               // Chat pertama (atau setelah 24 jam tidak chat): sapaan + menu layanan, satu kali.
-              await Promise.all([setBlockKey(menuKey, 3600), setBlockKey(bantuanKey, 0)]);
+              await Promise.all([
+                setBlockKey(menuKey, 3600),
+                setBlockKey(bantuanKey, 0),
+                setBlockKey(infoKey, 0),
+              ]);
               balasan.push({ text: sapaanMenu(senderName), quickReplies: META_MENU_UTAMA });
             } else if (menuTerbuka && text && !(await isBlockedKey(bantuanKey))) {
               // Menu masih terbuka tetapi ketikan bukan pilihan: tawarkan admin, satu kali saja.
@@ -1416,7 +1491,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           aduanId: createdTicketId || undefined,
           context: channel === "FACEBOOK" ? "Facebook Messenger" : "Instagram DM",
           lastCustomerMessage: teksTersimpan,
-          lastCustomerAt: now,
+          lastCustomerAt,
           windowExpiresAt,
           unreadCount: { increment: 1 },
         },
@@ -1428,7 +1503,7 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
           aduanId: createdTicketId || null,
           context: channel === "FACEBOOK" ? "Facebook Messenger" : "Instagram DM",
           lastCustomerMessage: teksTersimpan,
-          lastCustomerAt: now,
+          lastCustomerAt,
           windowExpiresAt,
           unreadCount: 1,
         },

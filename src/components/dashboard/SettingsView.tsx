@@ -16,6 +16,7 @@ import {
   Plug,
   Plus,
   Save,
+  Send,
   Smartphone,
   Trash2,
   Users,
@@ -34,6 +35,8 @@ const ROLE_NAMA: Record<string, string> = {
   ADMIN_CABANG: "Staf Cabang",
   DIREKSI: "Direksi",
 };
+
+import { AnnouncementDmDialog, type DmAnnouncement } from "./AnnouncementDmDialog";
 
 const StatusSambungan = dynamic(() => import("./StatusSambungan").then((m) => m.StatusSambungan), { ssr: false });
 
@@ -111,6 +114,7 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
     id: string;
     label: string;
   } | null>(null);
+  const [dmTarget, setDmTarget] = useState<DmAnnouncement | null>(null);
 
   const loadSettings = async () => {
     if (!isAdmin) return;
@@ -696,6 +700,19 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
                             <p className="text-xs text-fg-2 mt-1 leading-relaxed">{a.isi}</p>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
+                            {isSuper &&
+                              a.status === "AKTIF" &&
+                              new Date(a.mulai).getTime() <= Date.now() &&
+                              new Date(a.selesai).getTime() > Date.now() && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDmTarget(a)}
+                                  className="btn-outline h-8 px-3 text-[11.5px]"
+                                >
+                                  <Send className="w-3.5 h-3.5" />
+                                  Kirim ke DM IG/FB
+                                </button>
+                              )}
                             <ToggleSwitch
                               checked={a.status === "AKTIF"}
                               disabled={saving}
@@ -1014,6 +1031,8 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
           </div>
         </EditDialog>
       )}
+
+      {dmTarget && <AnnouncementDmDialog announcement={dmTarget} onClose={() => setDmTarget(null)} />}
 
       {/* Confirm Delete Modal */}
       <ConfirmDialog

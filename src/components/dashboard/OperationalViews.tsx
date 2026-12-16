@@ -352,7 +352,7 @@ export function OperationalViews(props: OperationalViewsProps) {
   }
 
   if (section === "announcements") {
-    return <SettingsView isAdmin={isAdmin} onUpdated={onRefreshDashboard} only="pengumuman" />;
+    return <SettingsView isAdmin={isAdmin} isSuper={isSuper} onUpdated={onRefreshDashboard} only="pengumuman" />;
   }
 
   // INTEGRATIONS & AUTOMATION (ADMIN ONLY — Stripe Developer Dashboard Aesthetic)

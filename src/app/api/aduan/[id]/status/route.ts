@@ -17,7 +17,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       prioritas: body.prioritas ? String(body.prioritas) : undefined,
       unit: body.unit ? String(body.unit) : undefined,
       noHp: body.noHp ? String(body.noHp) : undefined,
-      catatan: body.catatan !== undefined ? String(body.catatan) : undefined,
+      catatan: body.catatan !== undefined ? String(body.catatan ?? "") : undefined,
       fotoUrl: body.fotoUrl ? String(body.fotoUrl) : undefined,
       tipeFoto: body.tipeFoto ? String(body.tipeFoto) : undefined,
       petugasId: body.petugasId ? String(body.petugasId) : undefined,
@@ -27,6 +27,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       source: "DASHBOARD_WEB",
       enforceMandatoryPhoto: body.enforceMandatoryPhoto === true,
       lockedCabangId: !user.canSeeAll ? user.cabangId : null,
+      requireHoldReason: true,
     });
 
     return NextResponse.json({

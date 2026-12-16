@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   AlertTriangle,
@@ -99,6 +99,8 @@ export function TicketDrawer({
   const [unit, setUnit] = useState("Teknik");
   const [noHp, setNoHp] = useState("");
   const [catatan, setCatatan] = useState("");
+  const [reasonError, setReasonError] = useState("");
+  const reasonInputRef = useRef<HTMLInputElement>(null);
   const [tipeFoto, setTipeFoto] = useState("FOTO_PROSES");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedPetugasIds, setSelectedPetugasIds] = useState<string[]>([]);
@@ -113,6 +115,16 @@ export function TicketDrawer({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [rejecting, setRejecting] = useState(false);
+
+  const requiresHoldReason =
+    Boolean(detail) &&
+    status !== detail?.status &&
+    (status === "KENDALA" || status === "DITUNDA");
+  const holdReasonLabel = status === "KENDALA" ? "Alasan Kendala" : "Alasan Penundaan";
+  const holdReasonPlaceholder =
+    status === "KENDALA"
+      ? "Contoh: menunggu suku cadang pipa 4 inci"
+      : "Contoh: dijadwalkan ulang besok pagi karena hujan deras";
 
   const [trackingCopied, setTrackingCopied] = useState(false);
   const copyTrackingUrl = async () => {
@@ -156,6 +168,7 @@ export function TicketDrawer({
       setTab(initialTab);
       setFeedback(null);
       setCatatan("");
+      setReasonError("");
       setSelectedFile(null);
       setAlasanAlih("");
       loadDetail(aduanId);
@@ -181,6 +194,15 @@ export function TicketDrawer({
   const handleSaveAction = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!aduanId) return;
+    const statusDiubahAdmin = status !== detail?.status;
+    const requiresHoldReason =
+      statusDiubahAdmin && (status === "KENDALA" || status === "DITUNDA");
+    if (requiresHoldReason && !catatan.trim()) {
+      setReasonError("Alasan wajib diisi.");
+      reasonInputRef.current?.focus();
+      return;
+    }
+    setReasonError("");
     const wasSelesai = detail?.status === "SELESAI";
     setSavingAction(true);
     setFeedback(null);
@@ -205,7 +227,6 @@ export function TicketDrawer({
         }
         autoStatus = upJson.autoTransitionedTo || null;
       }
-      const statusDiubahAdmin = status !== detail?.status;
       const finalStatus = statusDiubahAdmin ? status : autoStatus || status;
 
       const res = await fetch(`/api/aduan/${aduanId}/status`, {
@@ -258,9 +279,14 @@ export function TicketDrawer({
 
       setTab("ringkasan");
     } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Gagal menyimpan perubahan.";
+      if (requiresHoldReason && message.includes("Alasan wajib diisi")) {
+        setReasonError(message);
+        reasonInputRef.current?.focus();
+      }
       setFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : "Gagal menyimpan perubahan.",
+        text: message,
       });
     } finally {
       setSavingAction(false);
@@ -680,6 +706,7 @@ export function TicketDrawer({
                                   type="button"
                                   onClick={() => {
                                     setStatus(opt.value);
+                                    setReasonError("");
                                     if (opt.value === "DIRESPONS") setTipeFoto("FOTO_RESPONS");
                                     else if (opt.value === "SELESAI") setTipeFoto("FOTO_SELESAI");
                                   }}
@@ -820,14 +847,38 @@ export function TicketDrawer({
                             />
                           </div>
                           <div>
-                            <label className="label">Catatan Tindak Lanjut</label>
+                            <label className="label">
+                              {requiresHoldReason ? holdReasonLabel : "Catatan Tindak Lanjut"}
+                              {requiresHoldReason && <span className="ml-1 text-rose-500">*</span>}
+                            </label>
                             <input
+                              ref={reasonInputRef}
                               type="text"
                               value={catatan}
-                              onChange={(e) => setCatatan(e.target.value)}
-                              placeholder="Hasil pengecekan / perbaikan lapangan..."
-                              className="field"
+                              onChange={(e) => {
+                                setCatatan(e.target.value);
+                                if (reasonError) setReasonError("");
+                              }}
+                              placeholder={
+                                requiresHoldReason
+                                  ? holdReasonPlaceholder
+                                  : "Hasil pengecekan / perbaikan lapangan..."
+                              }
+                              maxLength={requiresHoldReason ? 300 : undefined}
+                              aria-invalid={Boolean(reasonError)}
+                              aria-describedby={reasonError ? "hold-reason-error" : undefined}
+                              className={`field ${reasonError ? "border-rose-500 focus:border-rose-500" : ""}`}
                             />
+                            {requiresHoldReason && (
+                              <p className="mt-1 text-[11px] text-fg-3">
+                                Alasan ini ditampilkan ke pelanggan saat cek aduan.
+                              </p>
+                            )}
+                            {reasonError && (
+                              <p id="hold-reason-error" className="mt-1 text-[11px] text-rose-500" role="alert">
+                                {reasonError}
+                              </p>
+                            )}
                           </div>
                         </div>
 

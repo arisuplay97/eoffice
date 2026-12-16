@@ -54,6 +54,8 @@ interface TrackedAduan {
   keterangan: string | null;
   status: string;
   statusLabel: string;
+  alasanStatus: string | null;
+  alasanStatusLabel: string | null;
   waktuMasuk: string;
   waktuSelesai: string | null;
   waktuRespons: string | null;
@@ -87,7 +89,7 @@ const CONFETTI = [
 const SPARKS = [[10, 18, 0], [90, 12, 0.7], [84, 44, 1.4], [20, 52, 2.1], [48, 30, 1.0]];
 
 const WAIT_H = 802;
-type HeroScene = "wait" | "work" | "done";
+type HeroScene = "wait" | "work" | "hold" | "done";
 
 /** Ilustrasi petugas: layanan pelanggan (diterima), perbaikan pipa (berjalan), atau perayaan (selesai). Semua gerak berulang. */
 function HeroArt({ scene, idle }: { scene: HeroScene; idle: boolean }) {
@@ -114,7 +116,20 @@ function HeroArt({ scene, idle }: { scene: HeroScene; idle: boolean }) {
           <span key={x} className="lk-art-confetti" data-shape={i % 3} style={{ left: `${x}%`, background: c, animationDelay: `${d}s` }} />
         ))}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="lk-art-img" src={done ? "/lacak/petugas-done.webp" : "/lacak/petugas-progress.webp"} alt="" width={900} height={done ? 837 : 847} draggable={false} />
+      <img
+        className="lk-art-img"
+        src={
+          done
+            ? "/lacak/petugas-done.webp"
+            : scene === "hold"
+            ? "/lacak/petugas-hold.webp"
+            : "/lacak/petugas-progress.webp"
+        }
+        alt=""
+        width={900}
+        height={done ? 837 : scene === "hold" ? 826 : 847}
+        draggable={false}
+      />
       {done ? (
         <>
           <span className="lk-art-stream" />
@@ -167,7 +182,7 @@ const STATUS_COPY: Record<string, { title: string; body: string }> = {
   },
   DITUNDA: {
     title: "Pengerjaan ditunda sementara",
-    body: "Penanganan dijadwalkan ulang. Lihat catatan petugas pada riwayat di bawah.",
+    body: "Penanganan dijadwalkan ulang. Petugas akan melanjutkan secepatnya.",
   },
   SELESAI: {
     title: "Aduan selesai ditangani",
@@ -616,9 +631,26 @@ export default function LacakClient({ id, k }: { id: string; k: string }) {
                 </button>
               </div>
               <h1 className="lk-display mt-3.5 text-[23px] font-extrabold leading-[1.15] tracking-[-0.02em] sm:mt-5 sm:text-[32px]">{copy.title}</h1>
-              <p className="lk-hero-body mt-2 max-w-[400px] text-[13.5px] leading-relaxed sm:text-[15px]">{copy.body}</p>
+              {hold && aduan.alasanStatus ? (
+                <div className="lk-hold-reason mt-3 max-w-[400px] rounded-2xl px-3.5 py-3 sm:mt-4 sm:px-4">
+                  <p className="lk-hold-reason-label text-[10px] font-bold uppercase tracking-[0.12em]">
+                    {aduan.alasanStatusLabel ||
+                      (aduan.status === "KENDALA" ? "Alasan kendala" : "Alasan penundaan")}
+                  </p>
+                  <p className="lk-hold-reason-text mt-1 text-[13px] leading-relaxed sm:text-[14px]">
+                    {aduan.alasanStatus}
+                  </p>
+                </div>
+              ) : (
+                <p className="lk-hero-body mt-2 max-w-[400px] text-[13.5px] leading-relaxed sm:text-[15px]">
+                  {copy.body}
+                </p>
+              )}
             </div>
-            <HeroArt scene={done ? "done" : aduan.status === "BARU" ? "wait" : "work"} idle={cancelled || hold} />
+            <HeroArt
+              scene={done ? "done" : aduan.status === "BARU" ? "wait" : hold ? "hold" : "work"}
+              idle={cancelled || hold}
+            />
           </div>
 
           <div className="lk-board">

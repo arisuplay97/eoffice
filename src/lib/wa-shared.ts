@@ -102,6 +102,33 @@ const STATUS_PROGRESS: Record<StatusAduan, string> = {
   BATAL: "Aduan dibatalkan.",
 };
 
+export const ALASAN_LABEL: Record<
+  typeof StatusAduan.KENDALA | typeof StatusAduan.DITUNDA,
+  string
+> = {
+  KENDALA: "Alasan kendala",
+  DITUNDA: "Alasan penundaan",
+};
+
+export function alasanStatus(
+  status: StatusAduan,
+  logs?: { statusBaru: StatusAduan; keterangan: string | null; waktu: Date | string }[] | null
+): string | null {
+  if (status !== StatusAduan.KENDALA && status !== StatusAduan.DITUNDA) return null;
+
+  let newest: { waktu: number; keterangan: string } | null = null;
+  for (const log of logs || []) {
+    if (log.statusBaru !== status) continue;
+    const keterangan = log.keterangan?.trim() || "";
+    if (!keterangan || keterangan.startsWith("Status diperbarui dari")) continue;
+    const waktu = log.waktu instanceof Date ? log.waktu.getTime() : new Date(log.waktu).getTime();
+    const order = Number.isFinite(waktu) ? waktu : Number.NEGATIVE_INFINITY;
+    if (!newest || order > newest.waktu) newest = { waktu: order, keterangan };
+  }
+
+  return newest?.keterangan.slice(0, 300) || null;
+}
+
 export interface TrackingAduan {
   id: string;
   status: StatusAduan;
@@ -112,16 +139,25 @@ export interface TrackingAduan {
   waktuSelesai: Date | null;
   linkMaps: string | null;
   cabang: { nama: string };
+  statusLogs?: { statusBaru: StatusAduan; keterangan: string | null; waktu: Date | string }[] | null;
 }
 
 /** buildWhatsAppTrackingReply_ : tanpa data internal (prioritas, unit, catatan). */
 export function buildTrackingReply(d: TrackingAduan, docCount = 0, trackingUrl = ""): string {
+  const alasan = alasanStatus(d.status, d.statusLogs);
   const lines = [
     "🔎 *Status Aduan SIAGA TIARA*",
     "",
     `ID Aduan: *${d.id}*`,
     `Status: ${STATUS_ICON[d.status]} *${STATUS_LABELS[d.status]}*`,
     `Tahap: ${STATUS_PROGRESS[d.status]}`,
+    ...(
+      alasan
+        ? [
+            `${ALASAN_LABEL[d.status as typeof StatusAduan.KENDALA | typeof StatusAduan.DITUNDA]}: ${alasan}`,
+          ]
+        : []
+    ),
     "",
     `Nama: ${d.namaPelanggan || "-"}`,
     `Cabang: ${d.cabang.nama}`,

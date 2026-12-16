@@ -5,6 +5,7 @@ import { JENIS_GANGGUAN_LABELS, STATUS_LABELS } from "@/lib/constants";
 import { checkRateLimit, incrementRateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/client-ip";
 import { isValidTrackingKey } from "@/lib/tracking";
+import { ALASAN_LABEL, alasanStatus } from "@/lib/wa-shared";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +64,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Link pantau tidak valid." }, { status: 404 });
   }
 
+  const reason = alasanStatus(aduan.status, aduan.statusLogs);
+  const reasonLabel =
+    aduan.status === StatusAduan.KENDALA || aduan.status === StatusAduan.DITUNDA
+      ? ALASAN_LABEL[aduan.status]
+      : null;
+
   return NextResponse.json({
     ok: true,
     aduan: {
@@ -73,6 +80,8 @@ export async function GET(req: NextRequest) {
       keterangan: aduan.keterangan,
       status: aduan.status,
       statusLabel: STATUS_LABELS[aduan.status],
+      alasanStatus: reason,
+      alasanStatusLabel: reason ? reasonLabel : null,
       waktuMasuk: aduan.waktuMasuk.toISOString(),
       waktuSelesai: aduan.waktuSelesai ? aduan.waktuSelesai.toISOString() : null,
       rating: aduan.rating,

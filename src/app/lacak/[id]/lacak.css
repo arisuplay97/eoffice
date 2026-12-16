@@ -209,6 +209,18 @@
 .lk-hero-body {
   color: #3d5368;
 }
+.lk-hold-reason {
+  border: 1px solid rgba(185, 106, 6, 0.18);
+  background: rgba(255, 248, 230, 0.82);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 8px 18px -16px rgba(125, 76, 10, 0.55);
+}
+.lk-hold-reason-label {
+  color: #96600e;
+}
+.lk-hold-reason-text {
+  color: #533b1d;
+  overflow-wrap: anywhere;
+}
 .lk-hero-pill {
   color: var(--lk-accent);
   background: rgba(255, 255, 255, 0.82);
@@ -252,6 +264,15 @@
   margin: 2px -16px -6px 0;
 }
 .lk-art[data-scene="work"] .lk-art-shadow {
+  display: none;
+}
+.lk-art[data-scene="hold"] {
+  align-self: flex-end;
+  width: min(76%, 286px);
+  margin: 2px -4px -6px 0;
+  aspect-ratio: 900 / 826;
+}
+.lk-art[data-scene="hold"] .lk-art-shadow {
   display: none;
 }
 .lk-art[data-scene="wait"] {
@@ -467,6 +488,12 @@
     right: 0;
     bottom: -12px;
     width: 336px;
+    margin: 0;
+  }
+  .lk-art[data-scene="hold"] {
+    right: 0;
+    bottom: -12px;
+    width: 320px;
     margin: 0;
   }
   .lk-board {
@@ -933,6 +960,9 @@
     animation: lk-work 1.5s ease-in-out infinite;
   }
   .lk-art[data-scene="work"][data-idle="true"] .lk-art-img {
+    animation: lk-idle 4.5s ease-in-out infinite;
+  }
+  .lk-art[data-scene="hold"] .lk-art-img {
     animation: lk-idle 4.5s ease-in-out infinite;
   }
   .lk-art[data-scene="done"] .lk-art-img {

@@ -120,7 +120,16 @@ export async function replyStatusById(phone: string, rawId: string): Promise<WaR
 export async function startCekStatus(phone: string): Promise<WaReply> {
   const recent = await prisma.aduan.findFirst({
     where: phoneWhere(phone),
-    include: { cabang: true, dokumentasi: { where: { isValid: true }, select: { id: true } } },
+    include: {
+      cabang: true,
+      dokumentasi: { where: { isValid: true }, select: { id: true } },
+      statusLogs: {
+        where: { statusBaru: { in: ["KENDALA", "DITUNDA"] } },
+        orderBy: { waktu: "desc" },
+        take: 5,
+        select: { statusBaru: true, keterangan: true, waktu: true },
+      },
+    },
     orderBy: { waktuMasuk: "desc" },
   });
   if (!recent) {

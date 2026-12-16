@@ -16,6 +16,7 @@ import { getRuntimeSettingNumber } from "@/lib/settings";
 import { TIPE_DOKUMENTASI_LABELS } from "@/lib/aduan-rules";
 import { JENIS_GANGGUAN_LABELS, STATUS_LABELS } from "@/lib/constants";
 import { lookupCustomerBilling } from "@/lib/billing";
+import { alasanStatus } from "@/lib/wa-shared";
 
 /**
  * Tiara Mobile API V12.13 Drop-in Compatible Dispatcher
@@ -339,7 +340,7 @@ export async function handleMobileTrackAduan(
     return fail("NOT_FOUND", "Aduan tidak ditemukan.");
   }
 
-  // Strictly non-PII projection: NO namaPelanggan, NO noHp, NO noPelanggan, NO alamat/keterangan, NO petugas name/caption
+  // Strictly non-PII projection: NO personal/customer or internal details; admin-written hold reasons are intentionally public.
   return ok({
     id: aduan.id,
     status: STATUS_LABELS[aduan.status] || aduan.status,
@@ -347,6 +348,7 @@ export async function handleMobileTrackAduan(
     cabang: aduan.cabang.nama,
     createdAt: formatWitaDateTime(aduan.waktuMasuk),
     completedAt: aduan.waktuSelesai ? formatWitaDateTime(aduan.waktuSelesai) : null,
+    alasanStatus: alasanStatus(aduan.status, aduan.statusLogs),
     statusLogs: aduan.statusLogs.slice(0, 50).map((log) => ({
       waktu: formatWitaDateTime(log.waktu),
       status: STATUS_LABELS[log.statusBaru] || log.statusBaru,
