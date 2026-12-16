@@ -16,7 +16,6 @@ import {
   Plug,
   Plus,
   Save,
-  Send,
   Smartphone,
   Trash2,
   Users,
@@ -174,10 +173,10 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
       setFeedback({ type: "ok", text: json.message || "Perubahan berhasil disimpan." });
       await loadSettings();
       onUpdated?.();
-      return true;
+      return json;
     } catch (e: unknown) {
       setFeedback({ type: "err", text: e instanceof Error ? e.message : "Gagal menyimpan." });
-      return false;
+      return null;
     } finally {
       setSaving(false);
     }
@@ -583,7 +582,7 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
                           Buat Pengumuman Gangguan
                         </h3>
                         <p className="text-[11.5px] text-fg-3 mt-0.5">
-                          Ditampilkan ke pelanggan melalui aplikasi Tiara Mobile, Bot WhatsApp, serta chat Instagram dan Facebook.
+                          Tampil di Tiara Mobile dan dibalas otomatis saat pelanggan chat WhatsApp, Instagram, atau Facebook. Setelah terbit, pengumuman bisa langsung dikirim ke DM IG/FB.
                         </p>
                       </div>
 
@@ -671,8 +670,19 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
                           type="button"
                           disabled={saving || !annForm.judul || !annForm.isi}
                           onClick={async () => {
-                            const ok = await postAction({ action: "create_announcement", ...annForm });
-                            if (ok) setAnnForm((prev) => ({ ...prev, judul: "", isi: "" }));
+                            const json = await postAction({ action: "create_announcement", ...annForm });
+                            if (!json) return;
+                            setAnnForm((prev) => ({ ...prev, judul: "", isi: "" }));
+                            const announcement = json.announcement;
+                            const now = Date.now();
+                            if (
+                              isSuper &&
+                              announcement?.status === "AKTIF" &&
+                              new Date(announcement.mulai).getTime() <= now &&
+                              new Date(announcement.selesai).getTime() > now
+                            ) {
+                              setDmTarget(announcement);
+                            }
                           }}
                           className="btn-solid h-9 px-4"
                         >
@@ -700,19 +710,6 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
                             <p className="text-xs text-fg-2 mt-1 leading-relaxed">{a.isi}</p>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            {isSuper &&
-                              a.status === "AKTIF" &&
-                              new Date(a.mulai).getTime() <= Date.now() &&
-                              new Date(a.selesai).getTime() > Date.now() && (
-                                <button
-                                  type="button"
-                                  onClick={() => setDmTarget(a)}
-                                  className="btn-outline h-8 px-3 text-[11.5px]"
-                                >
-                                  <Send className="w-3.5 h-3.5" />
-                                  Kirim ke DM IG/FB
-                                </button>
-                              )}
                             <ToggleSwitch
                               checked={a.status === "AKTIF"}
                               disabled={saving}

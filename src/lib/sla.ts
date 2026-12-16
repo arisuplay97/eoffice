@@ -170,7 +170,7 @@ export function calculateSlaInfo(
     statusClass: cls,
     responded,
     slaJam: slaHours,
-    responseHours: Math.round(hours * 10) / 10,
+    responseHours: hours,
     durationHours: Math.round(hours * 10) / 10,
     lateHours: Math.round(lateHours * 10) / 10,
     remainingHours: Math.round(remainingHours * 10) / 10,

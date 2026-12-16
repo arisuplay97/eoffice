@@ -159,11 +159,16 @@ export function AnnouncementDmDialog({
         className="relative z-10 flex max-h-[calc(100vh-2rem)] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-line-strong bg-surface shadow-pop"
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
-          <div className="min-w-0">
-            <h3 id="dm-announcement-title" className="text-sm font-semibold text-fg">
-              Kirim ke DM IG/FB
-            </h3>
-            <p className="mt-0.5 truncate text-[11px] text-fg-3">{announcement.judul}</p>
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-500">
+              <CheckCircle2 className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <h3 id="dm-announcement-title" className="text-sm font-semibold text-fg">
+                Pengumuman diterbitkan
+              </h3>
+              <p className="mt-0.5 truncate text-[11px] text-fg-3">{announcement.judul}</p>
+            </div>
           </div>
           <button type="button" disabled={sending} onClick={onClose} className="btn-ghost h-7 w-7 p-0" aria-label="Tutup">
             <X className="h-4 w-4" />
@@ -199,6 +204,11 @@ export function AnnouncementDmDialog({
         ) : (
           <>
             <div className="space-y-4 overflow-y-auto p-5">
+              <p className="text-xs leading-relaxed text-fg-2">
+                Sudah tampil di Tiara Mobile dan balasan otomatis WhatsApp, Instagram, dan Facebook.
+              </p>
+              <h4 className="text-[13px] font-semibold text-fg">Kirim juga sekarang ke DM IG/FB?</h4>
+
               <div className="space-y-2">
                 <p className="label">Penerima</p>
                 <Choice
@@ -317,7 +327,7 @@ export function AnnouncementDmDialog({
               ) : (
                 <>
                   <button type="button" onClick={onClose} className="btn-outline h-8 px-3.5">
-                    Batal
+                    Lewati
                   </button>
                   <button
                     type="button"
