@@ -368,6 +368,8 @@ export interface MetaOmnichannelConfig {
   pengumumanEnabled: boolean;
   /** Setelah launching: sapaan dan menu layanan muncul sendiri di chat pertama, tanpa templat dari admin. */
   menuOtomatis: boolean;
+  /** Cocokkan nomor pelanggan aduan Instagram/Facebook dengan data tagihan. */
+  cekNopelAduan: boolean;
   facebookConfigured: boolean;
   instagramConfigured: boolean;
 }
@@ -399,6 +401,7 @@ export async function getMetaConfig(): Promise<MetaOmnichannelConfig> {
   const autoReplyEnabled = (rt.META_AUTO_REPLY_ENABLED || "YA").toUpperCase() !== "TIDAK";
   const pengumumanEnabled = (rt.META_PENGUMUMAN_ENABLED || "YA").toUpperCase() !== "TIDAK";
   const menuOtomatis = (rt.META_MENU_OTOMATIS || "TIDAK").toUpperCase() === "YA";
+  const cekNopelAduan = (rt.META_CEK_NOPEL_ADUAN || "YA").toUpperCase() !== "TIDAK";
 
   return {
     verifyTokenHashOrEnv,
@@ -411,6 +414,7 @@ export async function getMetaConfig(): Promise<MetaOmnichannelConfig> {
     autoReplyEnabled,
     pengumumanEnabled,
     menuOtomatis,
+    cekNopelAduan,
     facebookConfigured: Boolean(facebookPageToken),
     instagramConfigured: Boolean(explicitIgToken || (instagramAccountId && facebookPageToken)),
   };
@@ -1194,9 +1198,9 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
             });
             if (tahap !== TAHAP_ISI_DATA) await setTahap(TAHAP_ISI_DATA);
           };
-          // Nomor dicek ke API tagihan; bila API bermasalah, isian diloloskan dengan pemeriksaan bentuk saja.
+          // Pencocokan nomor aduan ke API tagihan dapat dimatikan; format nomor tetap selalu divalidasi.
           let nomorDitolak: "TIDAK_TERDAFTAR" | "BATAS" | "" = "";
-          if (dataBaru) {
+          if (cfg.cekNopelAduan && dataBaru) {
             const jatah = await incrementRateLimit(`META_ADUAN_CEK_RL_${queueKey.toLowerCase()}`, 3600, META_TAGIHAN_MAKS_PER_JAM);
             if (!jatah.allowed) nomorDitolak = "BATAS";
             else if ((await cekNoPelangganTerdaftar(dataBaru.noPelanggan)) === "TIDAK_TERDAFTAR") nomorDitolak = "TIDAK_TERDAFTAR";

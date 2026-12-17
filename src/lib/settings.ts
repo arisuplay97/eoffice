@@ -112,6 +112,10 @@ export const DEFAULT_RUNTIME_SETTINGS: Record<string, { value: string; descripti
     value: "TIDAK",
     description: "Sapaan dan menu layanan (aduan, progres, tagihan, info) muncul otomatis di chat pertama Instagram/Facebook",
   },
+  META_CEK_NOPEL_ADUAN: {
+    value: "YA",
+    description: "Cocokkan Nomor ID Pelanggan aduan Instagram/Facebook ke data tagihan",
+  },
   PENGUMUMAN_AUTO_NONAKTIF_EXPIRED: {
     value: "YA",
     description: "Otomatis nonaktifkan pengumuman layanan yang sudah lewat masa berlaku",
