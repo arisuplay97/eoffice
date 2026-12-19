@@ -12,7 +12,7 @@ import { getAllRuntimeSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
-const GRAPH = "https://graph.facebook.com/v21.0";
+const GRAPH = "https://graph.facebook.com/v27.0";
 const STATE_COOKIE = "meta_oauth_state";
 const SCOPES = [
   "pages_show_list",
@@ -20,6 +20,7 @@ const SCOPES = [
   "pages_manage_metadata",
   "pages_read_engagement",
   "instagram_basic",
+  "instagram_manage_comments",
   "instagram_manage_messages",
   "business_management",
 ].join(",");
@@ -75,7 +76,7 @@ export async function GET(req: NextRequest) {
       return backToSettings(req, false, searchParams.get("error_description") || "Login Facebook dibatalkan.");
     }
     const state = crypto.randomBytes(24).toString("hex");
-    const dialog = new URL("https://www.facebook.com/v21.0/dialog/oauth");
+    const dialog = new URL("https://www.facebook.com/v27.0/dialog/oauth");
     dialog.searchParams.set("client_id", appId);
     dialog.searchParams.set("redirect_uri", redirectUri);
     dialog.searchParams.set("state", state);

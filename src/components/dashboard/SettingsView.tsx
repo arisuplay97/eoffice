@@ -418,6 +418,14 @@ export function SettingsView({ isAdmin, isSuper = false, onUpdated, only, extra,
                             description="Nyala: nomor pada aduan Instagram/Facebook dicek ke data tagihan, nomor yang tidak terdaftar diminta kirim ulang. Mati: nomor hanya dicek formatnya, seperti WhatsApp. Cek Tagihan tetap jalan."
                           />
                         </div>
+                        <div className="border-t border-line px-5 py-3.5">
+                          <ToggleSwitch
+                            checked={(runtimeForm.META_IG_AUTO_KOMENTAR || "TIDAK").toUpperCase() === "YA"}
+                            onChange={(val) => setYn("META_IG_AUTO_KOMENTAR", val)}
+                            label="Balas Otomatis Komentar Instagram (Air Mati / Tekanan Kecil)"
+                            description="Nyala: komentar Instagram yang menyebut air mati, tidak mengalir, atau tekanan kecil otomatis dibalas untuk mengarahkan pelanggan mengirim DM. Mati: komentar tidak dibalas otomatis oleh bot."
+                          />
+                        </div>
                       </>
                     )}
 

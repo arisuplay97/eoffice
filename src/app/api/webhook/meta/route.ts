@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
     service: "SIAGA TIARA Meta Omnichannel Webhook (Facebook Messenger & Instagram DM)",
     facebookConfigured: cfg.facebookConfigured,
     instagramConfigured: cfg.instagramConfigured,
-    graphVersion: "v21.0",
+    graphVersion: "v27.0",
   });
 }
 

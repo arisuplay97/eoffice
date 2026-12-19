@@ -3,7 +3,7 @@ import { callSharedAi, getAiConfig } from "@/lib/ai";
 import { getMetaConfig } from "@/lib/meta-omnichannel";
 import { getAllRuntimeSettings, upsertRuntimeSetting } from "@/lib/settings";
 
-const GRAPH = "https://graph.facebook.com/v21.0";
+const GRAPH = "https://graph.facebook.com/v27.0";
 
 export type MedsosSumber = "BERITA" | "IG_KOMENTAR" | "FB_KOMENTAR" | "IG_TAG" | "FB_TAG";
 export type MedsosSentimen = "POSITIF" | "NETRAL" | "NEGATIF";

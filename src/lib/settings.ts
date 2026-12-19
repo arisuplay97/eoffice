@@ -116,6 +116,10 @@ export const DEFAULT_RUNTIME_SETTINGS: Record<string, { value: string; descripti
     value: "YA",
     description: "Cocokkan Nomor ID Pelanggan aduan Instagram/Facebook ke data tagihan",
   },
+  META_IG_AUTO_KOMENTAR: {
+    value: "TIDAK",
+    description: "Balas otomatis komentar Instagram kategori air mati / tidak mengalir / tekanan kecil untuk mengarahkan ke DM",
+  },
   PENGUMUMAN_AUTO_NONAKTIF_EXPIRED: {
     value: "YA",
     description: "Otomatis nonaktifkan pengumuman layanan yang sudah lewat masa berlaku",

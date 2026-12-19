@@ -402,7 +402,7 @@ export function OperationalViews(props: OperationalViewsProps) {
         title: "Webhook Meta (Facebook & Instagram)",
         method: "GET / POST",
         url: `${baseUrl}/api/webhook/meta`,
-        desc: "Verifikasi Meta Graph v21.0, validasi HMAC-SHA256, sinkronisasi pesan ke Chat Pelanggan (CRM).",
+        desc: "Verifikasi Meta Graph v27.0, validasi HMAC-SHA256, sinkronisasi pesan ke Chat Pelanggan (CRM).",
         testUrl: "/api/webhook/meta",
       },
       {
@@ -423,7 +423,7 @@ export function OperationalViews(props: OperationalViewsProps) {
               <div>
                 <h2 className="text-[13.5px] font-semibold text-fg flex items-center gap-2">
                   <Globe className="w-4 h-4 text-sky-400" />
-                  Koneksi Meta — Messenger &amp; Instagram DM (Graph v21.0)
+                  Koneksi Meta — Messenger &amp; Instagram DM (Graph v27.0)
                 </h2>
                 <p className="text-[11.5px] text-fg-3 mt-0.5">
                   Token dienkripsi AES-256-GCM di server dan tidak pernah dikirim balik ke browser.

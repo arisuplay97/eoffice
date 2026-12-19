@@ -21,7 +21,7 @@ import { buildTrackingUrl } from "@/lib/tracking";
 import { JENIS_GANGGUAN_LABELS } from "@/lib/constants";
 
 /**
- * Meta Graph API v21.0 Connector — Facebook Messenger & Instagram DM Omnichannel
+ * Meta Graph API v27.0 Connector — Facebook Messenger & Instagram DM Omnichannel
  * Security Hardened:
  * - ZERO hardcoded verify tokens or access tokens
  * - META_VERIFY_TOKEN disimpan sebagai hash SHA-256 satu arah (timingSafeEqual)
@@ -256,7 +256,7 @@ function decodeURIComponentAman(v: string) {
   }
 }
 
-const GRAPH_API_BASE = "https://graph.facebook.com/v21.0";
+const GRAPH_API_BASE = "https://graph.facebook.com/v27.0";
 
 /** Lama balasan pelanggan atas formulir aduan masih dijadikan tiket. */
 export const META_FORM_ADUAN_TTL_JAM = 24;
@@ -370,6 +370,8 @@ export interface MetaOmnichannelConfig {
   menuOtomatis: boolean;
   /** Cocokkan nomor pelanggan aduan Instagram/Facebook dengan data tagihan. */
   cekNopelAduan: boolean;
+  /** Balas otomatis komentar IG kategori air mati / tidak mengalir / tekanan kecil ke DM. */
+  igAutoKomentar: boolean;
   facebookConfigured: boolean;
   instagramConfigured: boolean;
 }
@@ -402,6 +404,7 @@ export async function getMetaConfig(): Promise<MetaOmnichannelConfig> {
   const pengumumanEnabled = (rt.META_PENGUMUMAN_ENABLED || "YA").toUpperCase() !== "TIDAK";
   const menuOtomatis = (rt.META_MENU_OTOMATIS || "TIDAK").toUpperCase() === "YA";
   const cekNopelAduan = (rt.META_CEK_NOPEL_ADUAN || "YA").toUpperCase() !== "TIDAK";
+  const igAutoKomentar = (rt.META_IG_AUTO_KOMENTAR || "TIDAK").toUpperCase() === "YA";
 
   return {
     verifyTokenHashOrEnv,
@@ -415,6 +418,7 @@ export async function getMetaConfig(): Promise<MetaOmnichannelConfig> {
     pengumumanEnabled,
     menuOtomatis,
     cekNopelAduan,
+    igAutoKomentar,
     facebookConfigured: Boolean(facebookPageToken),
     instagramConfigured: Boolean(explicitIgToken || (instagramAccountId && facebookPageToken)),
   };
@@ -992,11 +996,146 @@ async function sendMetaPengumuman(params: {
   });
 }
 
+const IG_KOMENTAR_AIR_MATI_FRASA = [
+  "air mati",
+  "airnya mati",
+  "mati air",
+  "pdam mati",
+  "aliran mati",
+  "keran mati",
+  "kran mati",
+  "air macet",
+  "airnya macet",
+  "aliran macet",
+  "air mampet",
+  "air seret",
+  "air kecil",
+  "airnya kecil",
+  "aliran kecil",
+  "tekanan kecil",
+  "tekanan rendah",
+  "tekanan lemah",
+  "air tidak mengalir",
+  "air tak mengalir",
+  "air belum mengalir",
+  "tidak mengalir",
+  "tak mengalir",
+  "belum mengalir",
+  "tidak ngalir",
+  "tak ngalir",
+  "belum ngalir",
+  "blm ngalir",
+  "gak ngalir",
+  "ga ngalir",
+  "gk ngalir",
+  "nggak ngalir",
+  "ndak ngalir",
+  "nda ngalir",
+  "g ngalir",
+  "belum lancar",
+  "tidak lancar",
+  "gak lancar",
+  "ga lancar",
+  "nggak lancar",
+  "kapan ngalir",
+  "kapan mengalir",
+  "mana airnya",
+  "air tidak keluar",
+  "air tak keluar",
+  "air gak keluar",
+  "air ga keluar",
+  "air nggak keluar",
+  "air belum keluar",
+  "tidak keluar air",
+  "gak keluar air",
+  "ga keluar air",
+  "nggak keluar air",
+];
+
+/** Deteksi komentar IG kategori 1: Air Mati / Tidak Mengalir / Tekanan Kecil. */
+export function isKomentarAirMatiAtauKecil(text: string): boolean {
+  const norm = text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!norm) return false;
+
+  // Abaikan komentar kabar baik jika tidak mengandung kata keluhan/negasi.
+  const kabarBaik = /\b(sudah|udah|sdh)\s+(mengalir|ngalir|lancar|normal|nyala|deras)\b/.test(norm);
+  const adaNegasiAtauKeluhan =
+    /\b(belum|blm|masih|mati|macet|kecil|pelan|lemah|rendah|seret|mampet|tersendat|tidak|tak|gak|ga|gk|nggak|ndak|nda)\b/.test(
+      norm
+    );
+  if (kabarBaik && !adaNegasiAtauKeluhan) return false;
+
+  if (IG_KOMENTAR_AIR_MATI_FRASA.some((f) => new RegExp(`\\b${f}\\b`).test(norm))) {
+    return true;
+  }
+
+  const subjekAir = /\b(air|airnya|aliran|alirannya|tekanan|keran|kran|pdam|suplai|ledeng)\b/.test(norm);
+  const kondisiMatiKecil =
+    /\b(mati|macet|kecil|pelan|lemah|rendah|seret|mampet|tersendat|netes|menetes|kering|kosong|berhenti|stop|putus|padam|drop)\b/.test(
+      norm
+    );
+  return subjekAir && kondisiMatiKecil;
+}
+
+/** Pilih variasi balasan komentar IG untuk kategori Air Mati / Tidak Mengalir / Tekanan Kecil agar tidak kaku/spam. */
+export function pilihTemplateBalasanKomentarIg(username?: string | null): string {
+  const bersih = String(username || "")
+    .replace(/^@+/, "")
+    .replace(/\s+/g, "")
+    .trim();
+  const sapaan = bersih ? `Kak @${bersih}` : "Kak";
+  const templates = [
+    `Halo ${sapaan}, mohon maaf atas ketidaknyamanannya 🙏 Untuk pengecekan gangguan air di lokasi Kakak, silakan kirim DM ke akun ini ya.`,
+    `Mohon maaf atas gangguannya, ${sapaan}. Agar bisa segera kami bantu tindak lanjuti, boleh kirimkan detail kendala dan lokasinya lewat DM ya 😊`,
+    `Hai ${sapaan}, terima kasih sudah menginformasikan. Supaya tim SIAGA TIARA bisa langsung mengecek kondisi aliran di wilayah Kakak, silakan lanjut lewat DM ya 🙏`,
+    `Kami mohon maaf atas kendala aliran air yang dialami, ${sapaan}. Yuk kirim pesan ke DM kami agar bisa segera kami catat dan tindak lanjuti.`,
+    `Terima kasih atas laporannya, ${sapaan} 🙏 Demi kenyamanan dan keamanan data Kakak, silakan sampaikan detail alamat dan keluhannya melalui DM ya.`,
+  ];
+  return templates[crypto.randomInt(templates.length)];
+}
+
+/** Balas komentar Instagram publik lewat Graph API v27.0 (`POST /{comment_id}/replies`). */
+export async function balasKomentarInstagram(
+  commentId: string,
+  pesan: string,
+  token: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch(`${GRAPH_API_BASE}/${encodeURIComponent(commentId)}/replies`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ message: pesan }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data?.error) {
+      return {
+        ok: false,
+        error: String(data?.error?.message || `Meta Graph HTTP ${res.status}`).slice(0, 200),
+      };
+    }
+    return { ok: true };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Gagal membalas komentar Instagram",
+    };
+  }
+}
+
 export async function processMetaWebhook(body: Record<string, any>): Promise<{
   ok: boolean;
   channel: string;
   processed: number;
   ticketsCreated: string[];
+  commentsReplied: number;
 }> {
   const objectType = String(body.object || "").toLowerCase();
   const channel: "FACEBOOK" | "INSTAGRAM" =
@@ -1007,9 +1146,53 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
 
   const entries = Array.isArray(body.entry) ? body.entry : [];
   let processed = 0;
+  let commentsReplied = 0;
   const ticketsCreated: string[] = [];
 
   for (const entry of entries) {
+    if (channel === "INSTAGRAM" && cfg.igAutoKomentar && token) {
+      const changes = Array.isArray(entry.changes) ? entry.changes : [];
+      const entryId = String(entry.id || "").trim();
+      for (const ch of changes) {
+        if (String(ch?.field || "").toLowerCase() !== "comments") continue;
+        const val = ch?.value;
+        if (!val || typeof val !== "object") continue;
+        const commentId = String(val.id || "").trim();
+        const commentText = String(val.text || "").trim();
+        if (!commentId || !commentText) continue;
+        // Abaikan balasan bertingkat agar tidak memicu thread berulang.
+        if (val.parent_id) continue;
+        const fromId = String(val.from?.id || "").trim();
+        if (fromId && (fromId === cfg.instagramAccountId || (entryId && fromId === entryId))) {
+          continue;
+        }
+        if (!isKomentarAirMatiAtauKecil(commentText)) continue;
+
+        const isDupComment = await checkAndMarkDedup(`META_IG_KOMENTAR_DEDUP_${commentId}`, 86400);
+        if (isDupComment) continue;
+
+        const mediaId = String(val.media?.id || "global").trim();
+        if (fromId) {
+          // Maksimal 1 balasan otomatis per pengguna per postingan dalam 6 jam.
+          const userCooldown = await checkAndMarkDedup(
+            `META_IG_KOMENTAR_CD_${mediaId}_${fromId}`,
+            21600
+          );
+          if (userCooldown) continue;
+        }
+
+        const username = String(val.from?.username || "").trim();
+        const replyText = pilihTemplateBalasanKomentarIg(username);
+        const replyRes = await balasKomentarInstagram(commentId, replyText, token);
+        if (replyRes.ok) {
+          commentsReplied++;
+          processed++;
+        } else {
+          console.warn("[meta] auto-balas komentar IG gagal:", commentId, replyRes.error);
+        }
+      }
+    }
+
     const messagingEvents = Array.isArray(entry.messaging) ? entry.messaging : [];
     for (const ev of messagingEvents) {
       const msg = ev.message;
@@ -1581,5 +1764,5 @@ export async function processMetaWebhook(body: Record<string, any>): Promise<{
     }
   }
 
-  return { ok: true, channel, processed, ticketsCreated };
+  return { ok: true, channel, processed, ticketsCreated, commentsReplied };
 }
